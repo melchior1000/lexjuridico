@@ -13408,6 +13408,18 @@ async function _executarCicloAlertas() {
 }
 
 setTimeout(_executarCicloAlertas, 2*60*1000);
+// Tarefas interrompidas (reinício do servidor) ou esquecidas na fila voltam a rodar sozinhas,
+// sem depender de alguém abrir a tela de Trabalho (auditoria 01/12/2026).
+async function _recuperarTarefas(){
+  try{
+    const {recoverAndRunTasks}=require('./lib/office-routes');
+    const r=await recoverAndRunTasks({records:recordStore,engine:taskEngine,processStore,pje:pjeMonitor,oab:lexOab,
+      onTaskResult:notice=>avisarTitular(notice),log:msg=>console.warn('[Tarefas]',msg)},'admin');
+    if(r?.recuperadas)console.log('[Tarefas] recuperadas: '+r.recuperadas+'; executadas: '+r.executadas);
+  }catch(e){console.warn('[Tarefas] recuperação falhou: '+(e?.message||e));}
+}
+setTimeout(()=>_recuperarTarefas(), 45*1000);
+setInterval(()=>_recuperarTarefas(), 60*1000);
 setInterval(_executarFollowupClientesPendentes, 60*60*1000);
 setInterval(()=>{ aiBudget.verificar().catch(e=>console.warn('[IA teto] '+(e?.message||e))); }, 5*60*1000);
 setTimeout(()=>{ aiBudget.verificar().catch(()=>{}); }, 60*1000);
