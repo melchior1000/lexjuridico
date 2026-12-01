@@ -1112,20 +1112,17 @@ function _numeroPlanoWhats(numero) {
 function _validarOab(oab) {
   return /^[0-9]{4,6}\/[A-Z]{2}$/.test(String(oab||'').trim().toUpperCase());
 }
+// Auditoria 01/12/2026: "banco falhou" não pode virar "configuração padrão" (WhatsApp
+// desligado, OABs vazias, lista de contas vazia). Sem cópia em memória, a falha sobe.
 async function _carregarConfigPersistida(chave, padrao) {
-  try {
-    const rows = await sbGet(_configTabela(), { chave }, { limit: 1, order: 'atualizado_em.desc' });
-    if(rows && rows[0] && rows[0].valor) {
-      const v = rows[0].valor;
-      const obj = (typeof v === 'string') ? JSON.parse(v) : v;
-      _configMemCache[chave] = obj;
-      return {...padrao, ...(obj||{})};
-    }
-  } catch(e) {
-    const mem = _configMemCache[chave];
-    if(mem) return {...padrao, ...(mem||{})};
+  const r = await require('./lib/config-persistida').lerConfigPersistida(sbRaw, _configTabela(), chave);
+  if(r.ok) {
+    if(r.valor) { _configMemCache[chave] = r.valor; return {...padrao, ...(r.valor||{})}; }
+    return {...padrao};
   }
-  return {...padrao};
+  const mem = _configMemCache[chave];
+  if(mem) return {...padrao, ...(mem||{})};
+  throw new Error('Banco indisponível ao ler a configuração "'+chave+'" ('+r.erro+').');
 }
 async function _salvarConfigPersistida(chave, valor) {
   requireSuccess(await sbUpsert(_configTabela(), { chave, valor, atualizado_em: new Date().toISOString() }, 'chave'), 'Salvar configuração');
@@ -1524,19 +1521,26 @@ async function baixarTelegram(fileId) {
 // ── EVOLUTION (WhatsApp) ──
 // podeEnviar (opcional): conferência feita DEPOIS de acordar a conexão, logo antes de sair —
 // usada pelas mensagens automáticas (o contato pode ter pedido para parar nesse meio tempo).
+// Todo "não enviado" diz por quê no log (antes: quatro causas diferentes, nenhum registro).
+// O mesmo motivo só se repete a cada 10 min para não inundar o log.
+const _avisoWhatsApp = require('./lib/config-persistida').criarAvisoComIntervalo({log:m=>console.warn(m)});
+function _motivoWhatsApp(motivo, detalhe) {
+  _avisoWhatsApp(motivo, '[WhatsApp] não enviado — '+motivo+(detalhe ? ': '+String(detalhe).slice(0,200) : ''));
+}
 async function envWhatsApp(texto, numero, {podeEnviar} = {}) {
-  if(!EVO_URL || !EVO_KEY || !EVO_INST || !numero) return false;
+  if(!EVO_URL || !EVO_KEY || !EVO_INST || !numero) { _motivoWhatsApp('nao_configurado', !numero ? 'sem número de destino' : 'faltam EVOLUTION_URL/EVOLUTION_KEY/EVOLUTION_INSTANCE'); return false; }
   try {
-    if(LEX_WHATSAPP_NUMBER && !await _inicializarConexaoWhatsApp()) return false;
-    if(typeof podeEnviar === 'function' && !(await podeEnviar())) return false;
+    if(LEX_WHATSAPP_NUMBER && !await _inicializarConexaoWhatsApp()) { _motivoWhatsApp('conexao_fechada', 'estado '+((typeof _estadoWhatsApp!=='undefined'&&_estadoWhatsApp?.estado)||'desconhecido')+((typeof _configRuntime!=='undefined'&&_configRuntime?.whatsapp?.ativo) ? '' : '; canal desativado na configuração')); return false; }
+    if(typeof podeEnviar === 'function' && !(await podeEnviar())) { _motivoWhatsApp('envio_cancelado', 'o contato pediu para parar ou a mensagem perdeu a validade'); return false; }
     const r = await requestJson(evolutionEndpoint(EVO_URL, 'message/sendText/'+encodeURIComponent(EVO_INST)), {
       method:'POST', data:{number:numero, text:String(texto).substring(0,4000)}, headers:{apikey:EVO_KEY}
     });
     const ok = !!(r?.key?.id && !r.error);
+    if(!ok) { _motivoWhatsApp('sem_confirmacao_do_provedor', r?.error || r?.message || 'resposta sem identificador da mensagem'); return false; }
     // Falha ao fechar a prévia nunca muda o resultado do envio (que já aconteceu).
-    if(ok) { try { if(isOperatorDestination(numero,process.env.LEX_OPERATOR_WHATSAPP)) await _encerrarPreviasPorOutroAssunto(texto,'whatsapp'); } catch(_) { /* envio confirmado */ } }
-    return ok;
-  } catch(e) { console.warn('[WhatsApp] envio nao confirmado'); return false; }
+    try { if(isOperatorDestination(numero,process.env.LEX_OPERATOR_WHATSAPP)) await _encerrarPreviasPorOutroAssunto(texto,'whatsapp'); } catch(_) { /* envio confirmado */ }
+    return true;
+  } catch(e) { _motivoWhatsApp('erro_de_rede', e?.message || e); return false; }
 }
 
 async function envWhatsAppArq(buf, nome, numero, mimetype) {
@@ -6275,7 +6279,7 @@ async function processarMensagem(ctx, dados) {
         vivoDeps.tools=lex_agente_vivo.lexToolsFor(vivoDeps,{profile:operatorProfile,requestId:ctx.eventId||CRYPTO.randomUUID(),canal:ctx.canal,chatId});
         const casoId=processos.find(p=>String(p.id)===String(mem.casoAtual)||String(p.nome||'').toLowerCase()===String(mem.casoAtual||'').toLowerCase())?.id||null;
         const out=await lex_agente_vivo.conversarLex(vivoDeps,{mensagem:txt,historico:mem.hist,processo_id:casoId,canal:ctx.canal});
-        const answer=String(out?.texto||'').trim()||'Feito. (A ferramenta executou, mas não devolveu texto.)';
+        const answer=String(out?.texto||'').trim()||'Não executei nada desta vez e a IA não devolveu resposta. Pode repetir o pedido?';
         mem.hist.push({role:'user',content:txt},{role:'assistant',content:answer});
         if(mem.hist.length>30)mem.hist=mem.hist.slice(-30);
         salvarMemoria(ctx.chatId,ctx.threadId);
@@ -11430,7 +11434,7 @@ const server = http.createServer(async (req, res) => {
       }
       const out = await lex_agente_vivo.tratarRota(req, res, vivoUrl, {
         req, res, body: bodyAgv, perfil: pfAgv, conta: contaDoToken(getToken(req)), processos, CORS,
-        ANTHROPIC_KEY: AK, https, lerBody,records:recordStore,engine:taskEngine,processStore,onTaskResult:notice=>avisarTitular(notice),
+        ANTHROPIC_KEY: AK, https, lerBody,records:recordStore,engine:taskEngine,processStore,pje: pjeMonitor,oab: lexOab,onTaskResult:notice=>avisarTitular(notice),
         log:msg=>console.warn('[LEX Core]',msg),onIaErro:e=>creditGuard.registrarErro(e),
         sbGet: (t,q)=>sbRows(t,Object.fromEntries(Object.entries(q||{}).map(([k,v])=>[k,'eq.'+v]))),
         sbReq,
@@ -13409,6 +13413,18 @@ async function _executarCicloAlertas() {
 
 setTimeout(_executarCicloAlertas, 2*60*1000);
 setInterval(_executarFollowupClientesPendentes, 60*60*1000);
+// Tarefas interrompidas (reinício do servidor) ou esquecidas na fila voltam a rodar sozinhas,
+// sem depender de alguém abrir a tela de Trabalho (auditoria 01/12/2026).
+async function _recuperarTarefas(){
+  try{
+    const {recoverAndRunTasks}=require('./lib/office-routes');
+    const r=await recoverAndRunTasks({records:recordStore,engine:taskEngine,processStore,pje:pjeMonitor,oab:lexOab,
+      onTaskResult:notice=>avisarTitular(notice),log:msg=>console.warn('[Tarefas]',msg)},'admin');
+    if(r?.recuperadas)console.log('[Tarefas] recuperadas: '+r.recuperadas+'; executadas: '+r.executadas);
+  }catch(e){console.warn('[Tarefas] recuperação falhou: '+(e?.message||e));}
+}
+setTimeout(()=>_recuperarTarefas(), 45*1000);
+setInterval(()=>_recuperarTarefas(), 60*1000);
 setInterval(()=>{ aiBudget.verificar().catch(e=>console.warn('[IA teto] '+(e?.message||e))); }, 5*60*1000);
 setTimeout(()=>{ aiBudget.verificar().catch(()=>{}); }, 60*1000);
 setInterval(()=>{ receptionRadar.executar().catch(e=>console.warn('[Radar recepção] '+(e?.message||e))); }, 30*60*1000);
@@ -13430,18 +13446,33 @@ setInterval(async ()=>{
     await _varrerAndamentosPjeAgora();
   } catch(e) { console.warn('[pje] varredura automatica falhou:', e.message); }
 }, _PJE_VARREDURA_HORAS * 60 * 60 * 1000);
-setTimeout(async ()=>{
+// Carga inicial com nova tentativa: banco fora na subida não deixa o WhatsApp desligado até
+// alguém abrir a tela de status (auditoria 01/12/2026).
+setTimeout(()=>require('./lib/config-persistida').carregarComNovaTentativa({
+  rotulo:'a configuração do WhatsApp e do PJe',
+  log:m=>console.warn(m),
+  ler:async()=>{
+    try {
+      return {ok:true, valor:{
+        whatsapp: await _carregarConfigPersistida('whatsapp', WHATSAPP_CONFIG),
+        secretario_whatsapp: await _carregarConfigPersistida('secretario_whatsapp', SECRETARIO_WHATSAPP_CONFIG),
+        pje: await _carregarConfigPersistida('pje', PJE_CONFIG)
+      }};
+    } catch(e) { return {ok:false, erro:e.message}; }
+  },
+  aplicar:async(cfg)=>{
   try {
-    _configRuntime.whatsapp = await _carregarConfigPersistida('whatsapp', WHATSAPP_CONFIG);
-    _configRuntime.secretario_whatsapp = await _carregarConfigPersistida('secretario_whatsapp', SECRETARIO_WHATSAPP_CONFIG);
-    _configRuntime.pje = await _carregarConfigPersistida('pje', PJE_CONFIG);
+    _configRuntime.whatsapp = cfg.whatsapp;
+    _configRuntime.secretario_whatsapp = cfg.secretario_whatsapp;
+    _configRuntime.pje = cfg.pje;
     if(_configRuntime.whatsapp.ativo && (LEX_WHATSAPP_NUMBER || _configRuntime.whatsapp.numero)) {
       await require('./scripts/bootstrap-evolution-instance');
       await _inicializarConexaoWhatsApp();
       console.log('[LEX Evolution] verificação inicial: '+_estadoWhatsApp.estado+'; conectado='+!!_estadoWhatsApp.conectado+'; webhook_configurado='+!!(WHATSAPP_WEBHOOK_SECRET||_configRuntime.whatsapp.webhook_secret));
     }
   } catch(e) { console.warn('[config] carga inicial falhou:', e.message); }
-}, 2000);
+  }
+}), 2000);
 
 // ════════════════════════════════════════════════════════════════════════════
 // SUPERVISÃO

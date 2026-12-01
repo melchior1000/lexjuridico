@@ -178,6 +178,7 @@ test('envio automático confere de novo depois de acordar a conexão do WhatsApp
   const src=fs.readFileSync(path.join(__dirname,'..','bot.js'),'utf8');
   const i=src.indexOf('async function envWhatsApp(texto, numero, {podeEnviar} = {})');
   assert.ok(i>0);
-  const corpo=src.slice(i,i+500);
+  // Função inteira (antes: 500 caracteres; a auditoria de 01/12/2026 acrescentou o motivo de cada recusa).
+  const corpo=src.slice(i,src.indexOf('async function envWhatsAppArq(',i));
   assert.ok(corpo.indexOf('_inicializarConexaoWhatsApp()')<corpo.indexOf('await podeEnviar()'),'checagem depois da conexão');
 });

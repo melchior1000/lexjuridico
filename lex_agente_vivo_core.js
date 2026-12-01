@@ -815,7 +815,37 @@ async function resolverToolUse(deps, payload) {
     resultado.toolsUsadas.forEach(t => todasTools.push(t));
     (resultado.buscasWeb || []).forEach(b => todasBuscas.push(b));
   }
-  return { texto: textoAcumulado.trim(), toolsUsadas: todasTools, buscasWeb: todasBuscas, stop_reason: resultado.stop_reason };
+  // Laço esgotado com a IA ainda pedindo ferramenta: os pedidos da última resposta NÃO
+  // foram executados. Não podem constar como usados (auditoria 01/12/2026).
+  let pendentes = [];
+  if (resultado.stop_reason === 'tool_use') {
+    const naoExecutadas = new Set((resultado.toolsUsadas || []).map(t => t.id));
+    pendentes = (resultado.toolsUsadas || []).map(t => t.name);
+    for (let i = todasTools.length - 1; i >= 0; i--) if (naoExecutadas.has(todasTools[i].id)) todasTools.splice(i, 1);
+  }
+  return { texto: textoAcumulado.trim(), toolsUsadas: todasTools, buscasWeb: todasBuscas, stop_reason: resultado.stop_reason, pendentes };
+}
+
+// Nome legível de ferramenta ("criar_tarefa" -> "criar tarefa").
+function nomeFerramenta(nome) {
+  return String(nome || '').replace(/_/g, ' ');
+}
+
+// Resposta honesta quando a IA não devolve texto ou não termina: nunca fabrica sucesso.
+function respostaHonesta(texto, toolsUsadas, pendentes) {
+  const fala = String(texto || '').trim();
+  const executadas = [...new Set((toolsUsadas || []).map(t => t.name).filter(n => n && n !== 'propor_atualizacao'))];
+  const propostas = (toolsUsadas || []).some(t => t.name === 'propor_atualizacao');
+  const avisoPendente = pendentes && pendentes.length
+    ? 'Não concluí essa ordem: ela precisou de mais passos do que o limite permite, e ' +
+      (pendentes.length > 1 ? 'estas ações não foram executadas: ' : 'esta ação não foi executada: ') +
+      [...new Set(pendentes)].map(nomeFerramenta).join(', ') + '. Peça de novo, uma coisa de cada vez.'
+    : '';
+  if (fala) return avisoPendente ? fala + '\n\n⚠️ ' + avisoPendente : fala;
+  if (avisoPendente) return avisoPendente;
+  if (executadas.length) return 'Executei: ' + executadas.map(nomeFerramenta).join(', ') + ', mas a IA não devolveu o resumo. Confira o resultado em Trabalho antes de seguir.';
+  if (propostas) return 'Preparei uma proposta de atualização, mas nada foi gravado no processo ainda.';
+  return 'Não executei nada desta vez e a IA não devolveu resposta. Pode repetir o pedido?';
 }
 
 // Extrai texto + tools de uma resposta Anthropic
@@ -897,7 +927,7 @@ async function conversarLex(deps, { processo_id, mensagem, historico, movimentos
   if (deps.tools && deps.tools.ctx) deps.tools.ctx.mensagem_titular = String(mensagem || '');
   const resolvido = await resolverToolUse(deps, payload);
   const { toolsUsadas, stop_reason } = resolvido;
-  let texto = resolvido.texto;
+  let texto = respostaHonesta(resolvido.texto, resolvido.toolsUsadas, resolvido.pendentes);
   // Mensagem ao cliente preparada nesta resposta: o código mostra o texto EXATO e o
   // destinatário logo abaixo da fala da IA. É isso — e só isso — que o "pode" do titular envia.
   const ctxTools = deps.tools && deps.tools.ctx;
@@ -914,7 +944,7 @@ async function conversarLex(deps, { processo_id, mensagem, historico, movimentos
     } catch (_) { /* sem prévia, nada fica armado para envio */ }
   }
   const propostas = toolsUsadas.filter(t => t.name === 'propor_atualizacao').map(t => ({ id: t.id, ...t.input }));
-  return { texto, toolsUsadas, proposta: propostas[0] || null, propostas, modelo, stop_reason };
+  return { texto, toolsUsadas, proposta: propostas[0] || null, propostas, modelo, stop_reason, pendentes: resolvido.pendentes || [] };
 }
 
 async function handlerConversar(req, res, body, deps) {
