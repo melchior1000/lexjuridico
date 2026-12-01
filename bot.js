@@ -6275,7 +6275,7 @@ async function processarMensagem(ctx, dados) {
         vivoDeps.tools=lex_agente_vivo.lexToolsFor(vivoDeps,{profile:operatorProfile,requestId:ctx.eventId||CRYPTO.randomUUID(),canal:ctx.canal,chatId});
         const casoId=processos.find(p=>String(p.id)===String(mem.casoAtual)||String(p.nome||'').toLowerCase()===String(mem.casoAtual||'').toLowerCase())?.id||null;
         const out=await lex_agente_vivo.conversarLex(vivoDeps,{mensagem:txt,historico:mem.hist,processo_id:casoId,canal:ctx.canal});
-        const answer=String(out?.texto||'').trim()||'Feito. (A ferramenta executou, mas não devolveu texto.)';
+        const answer=String(out?.texto||'').trim()||'Não executei nada desta vez e a IA não devolveu resposta. Pode repetir o pedido?';
         mem.hist.push({role:'user',content:txt},{role:'assistant',content:answer});
         if(mem.hist.length>30)mem.hist=mem.hist.slice(-30);
         salvarMemoria(ctx.chatId,ctx.threadId);
