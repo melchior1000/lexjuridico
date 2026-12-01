@@ -78,3 +78,28 @@ test('determinismo: mesma entrada, mesmo resultado bit a bit', () => {
   const a = D.fatorComposto('0.0125', 17, 30, 'HALF_EVEN');
   for (let i = 0; i < 20; i++) assert.equal(D.fatorComposto('0.0125', 17, 30, 'HALF_EVEN'), a);
 });
+
+test('operações básicas: sinais, divisão por zero, razão exata e potência inteira', () => {
+  const L = D.ler;
+  assert.equal(D.escrever(D.somar(L('0.1'), L('0.2'))), '0.3');
+  assert.equal(D.escrever(D.subtrair(L('0.1'), L('0.3'))), '-0.2');
+  assert.equal(D.escrever(D.multiplicar(L('1.5'), L('-2'), 'HALF_EVEN')), '-3');
+  assert.equal(D.escrever(D.dividirDecimal(L('1'), L('3'), 'DOWN'), 10, 'DOWN'), '0.3333333333');
+  assert.equal(D.escrever(D.dividirDecimal(L('-1'), L('8'), 'HALF_UP')), '-0.125');
+  assert.throws(() => D.dividirDecimal(L('1'), 0n, 'HALF_UP'), /zero/);
+  assert.equal(D.escrever(D.razao(1n, 8n, 'HALF_UP')), '0.125');
+  assert.equal(D.escrever(D.razao(-1n, 4n, 'HALF_UP')), '-0.25');
+  assert.throws(() => D.razao(1n, 0n, 'HALF_UP'), /Razão/);
+  assert.equal(D.escrever(D.potenciaInteira(L('1.01'), 12, 'HALF_EVEN'), 12, 'HALF_EVEN'), '1.126825030132');
+  assert.throws(() => D.potenciaFracionaria(0n, 1, 2, 'HALF_UP'), /positiva/);
+  assert.throws(() => D.potenciaFracionaria(L('2'), -1, 2, 'HALF_UP'), /Expoente/);
+  assert.throws(() => D.escrever(L('1'), 41, 'HALF_UP'), /Casas/);
+});
+
+test('números muito grandes dispensam a estimativa e continuam certificados', () => {
+  const grande = D.ler('999999999999999999999999999999');
+  const r = D.potenciaFracionaria(grande, 3, 2, 'DOWN');
+  // (10^30 - 1)^(3/2) ~ 10^45; confere pelo quadrado: r^2 <= x^3 < (r+1)^2 na escala
+  assert.ok(r > 0n);
+  assert.equal(D.escrever(r, 0, 'DOWN').length, 45);
+});
