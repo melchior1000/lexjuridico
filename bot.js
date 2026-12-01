@@ -11434,7 +11434,7 @@ const server = http.createServer(async (req, res) => {
       }
       const out = await lex_agente_vivo.tratarRota(req, res, vivoUrl, {
         req, res, body: bodyAgv, perfil: pfAgv, conta: contaDoToken(getToken(req)), processos, CORS,
-        ANTHROPIC_KEY: AK, https, lerBody,records:recordStore,engine:taskEngine,processStore,onTaskResult:notice=>avisarTitular(notice),
+        ANTHROPIC_KEY: AK, https, lerBody,records:recordStore,engine:taskEngine,processStore,pje: pjeMonitor,oab: lexOab,onTaskResult:notice=>avisarTitular(notice),
         log:msg=>console.warn('[LEX Core]',msg),onIaErro:e=>creditGuard.registrarErro(e),
         sbGet: (t,q)=>sbRows(t,Object.fromEntries(Object.entries(q||{}).map(([k,v])=>[k,'eq.'+v]))),
         sbReq,
@@ -13412,6 +13412,7 @@ async function _executarCicloAlertas() {
 }
 
 setTimeout(_executarCicloAlertas, 2*60*1000);
+setInterval(_executarFollowupClientesPendentes, 60*60*1000);
 // Tarefas interrompidas (reinício do servidor) ou esquecidas na fila voltam a rodar sozinhas,
 // sem depender de alguém abrir a tela de Trabalho (auditoria 01/12/2026).
 async function _recuperarTarefas(){
@@ -13424,7 +13425,6 @@ async function _recuperarTarefas(){
 }
 setTimeout(()=>_recuperarTarefas(), 45*1000);
 setInterval(()=>_recuperarTarefas(), 60*1000);
-setInterval(_executarFollowupClientesPendentes, 60*60*1000);
 setInterval(()=>{ aiBudget.verificar().catch(e=>console.warn('[IA teto] '+(e?.message||e))); }, 5*60*1000);
 setTimeout(()=>{ aiBudget.verificar().catch(()=>{}); }, 60*1000);
 setInterval(()=>{ receptionRadar.executar().catch(e=>console.warn('[Radar recepção] '+(e?.message||e))); }, 30*60*1000);
