@@ -106,6 +106,8 @@ const Andamentos = require('./lib/andamentos');
 const Datajud = require('./lib/datajud');
 const {createDeadlineScheduler} = require('./lib/deadline-scheduler');
 const { createSupabaseRequest, requireSuccess, rowsFromResult } = require('./lib/supabase');
+const { createLeituraEstrita } = require('./lib/config-estrita');
+const { createRevogacaoPorPerfil } = require('./lib/revogacao-perfil');
 const { modelsFor, channelModelsFor, legalModelFor, admission: aiAdmission } = require('./lib/ai-runtime');
 const {readDocument,mustBlockReading,unreadMessage} = require('./lib/document-reader');
 const http = require('http');
@@ -851,8 +853,11 @@ const creditGuard=createCreditGuard({
 });
 // Contas individuais da equipe (e-mail + senha por pessoa).
 const LexUsers = require('./lib/lex-users');
+// Leitura ESTRITA: banco fora vira erro, nunca lista vazia (uma lista vazia lida com o banco
+// fora era gravada por cima de todas as contas na próxima criação de conta).
+const _lerContasEquipe = createLeituraEstrita({dbReq:(...a)=>sbReq(...a), tabela:()=>_configTabela(), rowsFromResult});
 const equipeLex = LexUsers.createUserStore({
-  load:()=>_carregarConfigPersistida('usuarios_lex',{lista:[]}),
+  load:()=>_lerContasEquipe('usuarios_lex',{lista:[]}),
   save:v=>_salvarConfigPersistida('usuarios_lex',v)
 });
 // Carrega depois do boot (o banco ainda não está pronto aqui) e relê a cada 5 min.
@@ -9834,6 +9839,9 @@ function validarToken(token) {
     if(u && !equipeLex.ativo(u)) return null;
     // Login compartilhado desligado: sessões antigas sem conta individual caem.
     if(!u && typeof equipeLex!=='undefined' && equipeLex.perfilDesligado()) return null;
+    // Perfil compartilhado revogado depois que este token foi emitido.
+    const revogacaoPerfil = _revogacaoPerfilLex();
+    if(revogacaoPerfil && revogacaoPerfil.barrado(p, ts, u)) return null;
     if(typeof p !== 'string' || !Object.hasOwn(PERMS, p)) return null;
     if(!Number.isSafeInteger(ts) || ts <= 0 || ts > Date.now()) return null;
     const agora = Date.now();
@@ -9855,6 +9863,27 @@ function validarToken(token) {
     global._sessaoAtividade.set(token, agora);
     return p;
   } catch(e) { return null; }
+}
+// Revogar o acesso de um perfil compartilhado (Revogar na tela e troca de senha do perfil).
+function _revogacaoPerfilLex() {
+  if(!global._revogacaoPerfil && typeof createRevogacaoPorPerfil === 'function') global._revogacaoPerfil = createRevogacaoPorPerfil();
+  return global._revogacaoPerfil || null;
+}
+function revogarSessoesDoPerfilLex(perfil) {
+  const revogacao = _revogacaoPerfilLex();
+  if(revogacao) revogacao.revogarPerfil(perfil);
+  let encerradas = 0;
+  if(global._sessaoAtividade) for(const tk of [...global._sessaoAtividade.keys()]) {
+    try {
+      const d = JSON.parse(Buffer.from(String(tk),'base64url').toString());
+      if(d && d.p === perfil && !d.u) {
+        global._sessaoAtividade.delete(tk); global._tokensRevogados.add(tk);
+        try { encerrarSseDoTokenLex(tk); } catch(e) {}
+        encerradas++;
+      }
+    } catch(e) {}
+  }
+  return encerradas;
 }
 // Poda: sessão inativa há mais de AUTH_IDLE_MS sai do mapa; token revogado cujo
 // carimbo (ts) já passou de AUTH_IDLE_MS não precisa mais ficar na lista, pois
@@ -10941,7 +10970,9 @@ const server = http.createServer(async (req, res) => {
       if(perfil !== 'admin' && !conferirSenhaLex(b.senhaAtual, await obterSenhaValida(alvo))) { res.writeHead(401,corsHeaders(req)); res.end(JSON.stringify({error:'Senha atual incorreta'})); return; }
       if(typeof b.novaSenha !== 'string' || b.novaSenha.length < 8) { res.writeHead(400,corsHeaders(req)); res.end(JSON.stringify({error:'Senha deve ter pelo menos 8 caracteres'})); return; }
       if(!await salvarSenhaSupabase(alvo,b.novaSenha)) { res.writeHead(502,corsHeaders(req)); res.end(JSON.stringify({error:'Banco nao confirmou a gravacao'})); return; }
-      res.writeHead(200,corsHeaders(req)); res.end(JSON.stringify({ok:true,msg:'Senha alterada com sucesso'}));
+      // Senha nova: quem entrou com a senha antiga deste perfil sai (antes seguia dentro).
+      const sessoesEncerradas = revogarSessoesDoPerfilLex(alvo);
+      res.writeHead(200,corsHeaders(req)); res.end(JSON.stringify({ok:true,msg:'Senha alterada com sucesso',sessoes_encerradas:sessoesEncerradas}));
     } catch(e) { res.writeHead(502,corsHeaders(req)); res.end(JSON.stringify({error:'Falha ao alterar senha'})); }
     return;
   }
@@ -12710,7 +12741,22 @@ if(url==='/api/memoria' && req.method==='GET') {
   if(url==='/api/revogar' && req.method==='POST') {
     try {
       const tk = getToken(req);
-      if(!tk || !validarToken(tk)) { res.writeHead(401,corsHeaders(req)); res.end(JSON.stringify({error:'Token invalido'})); return; }
+      const perfilRv = tk ? validarToken(tk) : null;
+      if(!tk || !perfilRv) { res.writeHead(401,corsHeaders(req)); res.end(JSON.stringify({error:'Token invalido'})); return; }
+      const bRv = await lerBody(req).catch(()=>({}));
+      const alvoRv = bRv && typeof bRv.perfilAlvo === 'string' ? bRv.perfilAlvo : '';
+      // Com perfil alvo diferente do próprio: revoga o acesso DAQUELE perfil (antes revogava a
+      // sessão de quem clicou). Mesmas regras da troca da senha compartilhada.
+      if(alvoRv && alvoRv !== perfilRv) {
+        const contaRv = contaDoToken(tk);
+        if(perfilRv !== 'admin' || (contaRv && !equipeLex.senior(contaRv))) { res.writeHead(403,corsHeaders(req)); res.end(JSON.stringify({error:'Só o titular ou o advogado sênior revoga o acesso de outro perfil.'})); return; }
+        if(!Object.hasOwn(SENHAS_WEB, alvoRv)) { res.writeHead(400,corsHeaders(req)); res.end(JSON.stringify({error:'Perfil invalido'})); return; }
+        const novaSenha = CRYPTO.randomBytes(9).toString('base64url');
+        if(!await salvarSenhaSupabase(alvoRv, novaSenha)) { res.writeHead(502,corsHeaders(req)); res.end(JSON.stringify({error:'Banco nao confirmou a nova senha; o acesso NAO foi revogado.'})); return; }
+        const encerradas = revogarSessoesDoPerfilLex(alvoRv);
+        res.writeHead(200,corsHeaders(req)); res.end(JSON.stringify({ok:true, msg:'Acesso revogado', novaSenha, sessoes_encerradas:encerradas}));
+        return;
+      }
       if(!global._tokensRevogados) global._tokensRevogados = new Set();
       global._tokensRevogados.add(tk);
       if(global._sessaoAtividade) global._sessaoAtividade.delete(tk);
