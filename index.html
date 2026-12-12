@@ -3192,15 +3192,13 @@ function renderGestaoSenhas(){
         <div class="cfg-title">PJE / OAB / DATAJUD</div>
       </div>
       <div class="form-row">
-        <div class="fg"><label class="fl">OAB (XXXXXX/UF)</label><input class="fi" id="pje-oab" value="${getPjeAdvCfg().oab_numero||''}" placeholder="123456/SP"></div>
+        <div class="fg"><label class="fl">OAB (XXXXXX/UF)</label><input class="fi" id="pje-oab" value="${getPjeAdvCfg().oab_numero||''}" placeholder="123456/MG"></div>
         <div class="fg"><label class="fl">Nome do advogado</label><input class="fi" id="pje-oab-nome" value="${getPjeAdvCfg().oab_nome||''}" placeholder="Nome completo"></div>
       </div>
       <div class="fg">
         <label class="fl">Tribunais favoritos</label>
         <div style="display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--text2)">
-          <label><input id="pje-trib-TJSP" type="checkbox" ${(getPjeAdvCfg().tribunais||[]).includes('TJSP')?'checked':''}> TJSP</label>
-          <label><input id="pje-trib-TRT-2" type="checkbox" ${(getPjeAdvCfg().tribunais||[]).includes('TRT-2')?'checked':''}> TRT-2</label>
-          <label><input id="pje-trib-TRF-3" type="checkbox" ${(getPjeAdvCfg().tribunais||[]).includes('TRF-3')?'checked':''}> TRF-3</label>
+          ${pjeTribunaisTela().map(t=>'<label><input id="pje-trib-'+t+'" type="checkbox" '+((getPjeAdvCfg().tribunais||[]).includes(t)?'checked':'')+'> '+t+'</label>').join('')}
         </div>
       </div>
       <div class="toggle-wrap" style="margin-bottom:10px">
@@ -3598,12 +3596,14 @@ async function parearWhatsapp(){
   finally{parearWhatsapp.emCurso=false;}
 }
 
+// Tribunais do escritório (MG/DF) primeiro; os de SP ficam para quem já os tinha marcado.
+function pjeTribunaisTela(){return['TJMG','TJDFT','TRF-1','TRF-6','TRT-3','TRT-10','STJ','TJSP','TRT-2','TRF-3'];}
 async function salvarPjeAvancado(){
   const oab = (document.getElementById('pje-oab')?.value||'').trim().toUpperCase();
   const nome = (document.getElementById('pje-oab-nome')?.value||'').trim();
   const auto = !!document.getElementById('pje-auto-consulta')?.checked;
-  const tribunais = ['TJSP','TRT-2','TRF-3'].filter(t => !!document.getElementById('pje-trib-'+t)?.checked);
-  if(oab && !/^[0-9]{4,6}\/[A-Z]{2}$/.test(oab)){ toast('OAB inválida (XXXXXX/UF)','erro'); return; }
+  const tribunais = pjeTribunaisTela().filter(t => !!document.getElementById('pje-trib-'+t)?.checked);
+  if(oab && !/^[0-9]{3,7}\/[A-Z]{2}$/.test(oab)){ toast('OAB inválida (XXXXXX/UF)','erro'); return; }
   savePjeAdvCfg({oab_numero:oab,oab_nome:nome,tribunais,auto_consulta:auto});
   const tk = getAuthToken() || '';
   const r = await fetchComTimeout(SERVIDOR + '/api/pje/configurar', {
@@ -3611,8 +3611,8 @@ async function salvarPjeAvancado(){
     headers:{'Content-Type':'application/json','Authorization':'Bearer '+tk},
     body: JSON.stringify({oab_numero:oab,oab_nome:nome,tribunais,auto_consulta:auto})
   }, 10000);
-  if(!r.ok){ toast('Falha ao salvar PJe','erro'); return; }
-  toast('Configuração PJe salva','ok');
+  if(!r.ok){ let msg='Falha ao salvar PJe'; try{ const d=await r.json(); if(d?.error) msg=d.error; }catch(_){ } toast(msg,'erro'); return; }
+  toast(oab?'OAB salva. O LEX já começou a ler as intimações dos últimos 30 dias.':'Configuração PJe salva','ok');
 }
 
 async function verificarAndamentosAgora(){

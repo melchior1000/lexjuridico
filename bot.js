@@ -922,7 +922,7 @@ const deadlineScheduler=createDeadlineScheduler({
   notify:async text=>{const ok=await avisarTitular(text).catch(()=>false);if(!ok)await notificationDigest.enqueue(text,CHAT_ID||'central');return ok},
   log:msg=>console.warn(msg)
 });
-// Vigia do Diário (lib/djen-vigia.js): lê de 2 em 2 horas (6h–22h), avisa na hora o que chegou,
+// Vigia do Diário (lib/djen-vigia.js): lê de hora em hora (6h–22h), avisa na hora o que chegou,
 // prepara a sugestão de prazo das novas e dá ALARME se o Diário de hoje não foi lido até as 8h.
 const djenVigia=require('./lib/djen-vigia').createDjenVigia({records:recordStore,sbReq,processStore,
   oabs:()=>{try{return require('./lib/djen-monitor').parseOabs()}catch{return[]}},
@@ -1110,7 +1110,8 @@ function _numeroPlanoWhats(numero) {
   return String(numero||'').replace(/\D/g,'');
 }
 function _validarOab(oab) {
-  return /^[0-9]{4,6}\/[A-Z]{2}$/.test(String(oab||'').trim().toUpperCase());
+  // 3 a 7 dígitos, como a leitura do Diário aceita (lexOab.set); antes 4 a 6 recusava OAB válida.
+  return /^[0-9]{3,7}\/[A-Z]{2}$/.test(String(oab||'').trim().toUpperCase());
 }
 async function _carregarConfigPersistida(chave, padrao) {
   try {
@@ -1487,10 +1488,12 @@ async function envTelegram(texto, tId, chatId) {
   try {
     const r = await requestJson('https://api.telegram.org/bot'+TK+'/sendMessage', {method:'POST',data:pay});
     const ok = r?.ok === true && Number.isSafeInteger(r.result?.message_id);
+    // Motivo da recusa no registro (antes a falha era muda e não dava para saber por que parou).
+    if(!ok) console.warn('[Telegram] envio recusado: '+String(r?.description||r?.error_code||'sem confirmação').slice(0,160));
     // Falha ao fechar a prévia nunca muda o resultado do envio (que já aconteceu).
     if(ok && String(chatId||CHAT_ID)===String(CHAT_ID)) { try { await _encerrarPreviasPorOutroAssunto(texto,'telegram'); } catch(_) { /* envio confirmado */ } }
     return ok;
-  } catch(e) { console.warn('[Telegram] envio nao confirmado'); return false; }
+  } catch(e) { console.warn('[Telegram] envio nao confirmado: '+String(e?.message||'erro').split(TK||'\u0000').join('***').slice(0,160)); return false; }
 }
 
 async function envTelegramArq(buf, nome, tId, chatId) {
@@ -11992,6 +11995,8 @@ if(url==='/api/memoria' && req.method==='GET') {
     try {
       const pfP = validarToken(getToken(req));
       if(!pfP) { res.writeHead(401,corsHeaders(req)); res.end(JSON.stringify({error:'Nao autenticado'})); return; }
+      // OAB decide de quem são as intimações lidas: só perfil com configuração (antes qualquer login).
+      if(!PERMS[pfP]?.podeConfig) { res.writeHead(403,corsHeaders(req)); res.end(JSON.stringify({error:'Sem permissão para alterar a OAB do escritório.'})); return; }
       const b = await lerBody(req);
       const oab = String(b.oab_numero||'').trim().toUpperCase();
       if(oab && !_validarOab(oab)) { res.writeHead(400,corsHeaders(req)); res.end(JSON.stringify({error:'Formato OAB invalido. Use XXXXXX/UF'})); return; }
@@ -12000,14 +12005,24 @@ if(url==='/api/memoria' && req.method==='GET') {
         ..._configRuntime.pje,
         ativo: true,
         oab_numero: oab || null,
+        // A leitura do Diário usa a lista "oabs" antes de oab_numero: trocar a OAB na tela deixava a
+        // antiga sendo lida e a nova ignorada. A tela manda uma OAB; a lista passa a ser ela.
+        oabs: oab ? [oab] : [],
         oab_nome: b.oab_nome || null,
         tribunais_favoritos: tribunais,
         auto_consulta: (typeof b.auto_consulta==='boolean') ? b.auto_consulta : _configRuntime.pje.auto_consulta,
         certificado_tipo: 'A3',
         atualizado_em: new Date().toISOString()
       };
+      const oabAnterior = String(_configRuntime.pje?.oab_numero||'');
       await _salvarConfigPersistida('pje', nextPje);
       _configRuntime.pje=nextPje;
+      // OAB nova: primeira leitura do Diário (últimos 30 dias) já, sem esperar a próxima rodada.
+      if(oab && oab!==oabAnterior && !process.env.DJEN_OABS){
+        const [num,uf]=oab.split('/');
+        require('./lib/djen-monitor').syncDjen({processStore,sbReq,oabs:[{oab:num,uf}],clientOptions:{base:process.env.DJEN_BASE,gatewayKey:process.env.DJEN_GATEWAY_KEY,initialLookbackDays:30}})
+          .then(()=>djenAlerts.tick()).catch(e=>console.warn('[Diário] primeira leitura da OAB nova falhou: '+e.message));
+      }
       res.writeHead(200,corsHeaders(req));
       res.end(JSON.stringify({ok:true, config:_configRuntime.pje}));
     } catch(e) { res.writeHead(_statusErroLex(e),corsHeaders(req)); res.end(JSON.stringify({error:e.message})); }
@@ -12020,7 +12035,7 @@ if(url==='/api/memoria' && req.method==='GET') {
       if(!pfP) { res.writeHead(401,corsHeaders(req)); res.end(JSON.stringify({error:'Nao autenticado'})); return; }
       const cfgP = await _carregarConfigPersistida('pje', PJE_CONFIG);
       _configRuntime.pje = {..._configRuntime.pje, ...cfgP};
-      const tribunais = (_configRuntime.pje.tribunais_favoritos||[]).length ? _configRuntime.pje.tribunais_favoritos : ['TJSP','TRT-2','TRF-3'];
+      const tribunais = (_configRuntime.pje.tribunais_favoritos||[]).length ? _configRuntime.pje.tribunais_favoritos : ['TJMG','TJDFT','TRF-1','TRF-6'];
       res.writeHead(200,corsHeaders(req));
       res.end(JSON.stringify({
         ok:true,
@@ -12711,7 +12726,9 @@ if(url==='/api/memoria' && req.method==='GET') {
       const tk = getToken(req);
       const perfil = validarToken(tk);
       if(!perfil) { res.writeHead(401,corsHeaders(req)); res.end(JSON.stringify({error:'Token invalido ou expirado'})); return; }
-      const novoToken = gerarToken(perfil);
+      // Conta individual continua individual: antes o token novo saía sem a conta, e quem fosse
+      // desligado da equipe seguia entrando pela renovação (validarToken só confere conta com "u").
+      const novoToken = gerarToken(perfil, contaDoToken(tk) || undefined);
       res.writeHead(200,corsHeaders(req)); res.end(JSON.stringify({ok:true, token:novoToken, perfil}));
     } catch(e) { res.writeHead(_statusErroLex(e),corsHeaders(req)); res.end(JSON.stringify({error:e.message})); }
     return;
@@ -13627,7 +13644,14 @@ setTimeout(() => {
 console.log('[LEX] Motor Proativo agendado — verificação a cada 6h, 7h-22h (economia API)');
 deadlineScheduler.start();
 djenVigia.start();
-// Bom dia no WhatsApp do titular (o Telegram já recebe o resumo periódico).
+// Bom dia e painel: WhatsApp do titular e, se o WhatsApp não confirmar (Evolution fora do ar),
+// o Telegram. Antes iam só pelo WhatsApp e, com ele parado, não chegavam por canal nenhum.
+async function entregarAoTitularComReserva(text){
+  if(process.env.LEX_OPERATOR_WHATSAPP&&await envWhatsApp(text,process.env.LEX_OPERATOR_WHATSAPP).catch(()=>false))return true;
+  if(CHAT_ID&&await envTelegram(text,null,CHAT_ID).catch(()=>false))return true;
+  return false;
+}
+const _titularTemCanal=()=>!!(process.env.LEX_OPERATOR_WHATSAPP||(TK&&CHAT_ID));
 // Desligar com LEX_BOM_DIA=0; hora com LEX_BOM_DIA_HORA (padrão 7h).
 const morningBrief=createMorningBrief({
   records:recordStore,
@@ -13635,20 +13659,20 @@ const morningBrief=createMorningBrief({
   compose:now=>dailyBriefText({records:recordStore,engine:taskEngine,processStore,pje:pjeMonitor},{
     now,workQueue:()=>executeNaturalOfficeCommand({records:recordStore,engine:taskEngine,processStore,log:()=>{}},{text:'veja o que precisa de mim',profile:'admin'})
   }).then(text=>'☀️ Bom dia! '+text),
-  deliver:text=>envWhatsApp(text,process.env.LEX_OPERATOR_WHATSAPP),
+  deliver:entregarAoTitularComReserva,
   log:msg=>console.warn(msg)
 });
-if(process.env.LEX_OPERATOR_WHATSAPP && process.env.LEX_BOM_DIA!=='0') morningBrief.start();
+if(_titularTemCanal() && process.env.LEX_BOM_DIA!=='0') morningBrief.start();
 // Painel do escritório toda segunda-feira, 8h, no WhatsApp do titular (LEX_PAINEL_SEMANAL=0 desliga):
 // produção, êxito, prazos, honorários e o que pede ação — o mesmo painel que ele pede na conversa.
 const painelSemanal=createMorningBrief({
   records:recordStore,key:'lex_painel_semanal',weekdays:[1],hour:Number(process.env.LEX_PAINEL_SEMANAL_HORA)||8,
   compose:now=>require('./lib/office-queries').executeOfficeQuery({records:recordStore,engine:taskEngine,processStore,log:()=>{}},{action:'office_panel'},{now,profile:'admin'})
     .then(r=>'📅 Painel da semana\n\n'+String(r?.message||'')),
-  deliver:text=>envWhatsApp(text,process.env.LEX_OPERATOR_WHATSAPP),
+  deliver:entregarAoTitularComReserva,
   log:msg=>console.warn(msg)
 });
-if(process.env.LEX_OPERATOR_WHATSAPP && process.env.LEX_PAINEL_SEMANAL!=='0') painelSemanal.start();
+if(_titularTemCanal() && process.env.LEX_PAINEL_SEMANAL!=='0') painelSemanal.start();
 if(pjeMonitor.config.configurado){pjeMonitor.start();console.log('[LEX] Vigia do PJe (MNI) ativa: '+pjeMonitor.config.tribunais.map(t=>t.sigla).join(', '));}
 else console.log('[LEX] Vigia do PJe (MNI) desligada: '+(pjeMonitor.config.erro||'faltam '+pjeMonitor.config.faltando.join(', ')));
 console.log('[LEX] Vigia de prazos agendada — DJEN diário + alertas persistentes');
@@ -14315,6 +14339,12 @@ async function bootInicio() {
   } catch(e) { console.error('Banco indisponível; sincronização bloqueada até recuperação.'); }
 
   await telegramPoller.start();
+  // Vigia do Telegram: se a leitura parou (token recusado, webhook de outro programa, erro na
+  // partida), tenta de novo a cada 10 min. Antes só religava num novo boot do servidor.
+  setInterval(()=>{
+    try{ if(TK&&!telegramPoller.state().running) telegramPoller.start().catch(e=>console.warn('[Telegram] religar falhou: '+e.message)); }
+    catch(e){ console.warn('[Telegram] vigia: '+e.message); }
+  },10*60*1000).unref?.();
   // Plano gratuito do Render: o serviço dorme após ~15 min sem visita. A rotina do GitHub
   // atrasa (rodou a cada 2–5 h), então o próprio LEX visita o endereço público a cada 10 min
   // enquanto está acordado e não chega a dormir. Desligar: LEX_MANTER_ACORDADO=0.

@@ -63,3 +63,22 @@ test('409 interrompido por outro erro recomeça a contagem; reinício volta a av
     assert.equal(erros.length,2,'nova sessão de polling avisa de novo');
   }finally{Date.now=real}
 });
+
+// Banco recusando gravação (402 do Supabase): antes a mesma mensagem voltava em todo ciclo e o
+// adaptador nunca rodava.
+test('banco recusando o cursor nao trava a recepcao: mensagem e atendida e o cursor anda na memoria',async()=>{
+  const t=timers();const s=store({update_id:10});s.change=async()=>{throw new Error('402 Payment Required')};
+  const seen=[],avisos=[];
+  const requestJson=async url=>url.includes('getWebhookInfo')?{ok:true,result:{url:''}}:{ok:true,result:[{update_id:11,message:{message_id:7}},{update_id:12,message:{message_id:8}}]};
+  const p=createTelegramPoller({token:'x',requestJson,adapter:async msg=>seen.push(msg.message_id),records:s,setTimer:t.set,clearTimer:t.clear,logger:{warn:m=>avisos.push(m)},baseDelayMs:5});
+  await p.start();await t.q.shift().fn();
+  assert.deepEqual(seen,[7,8]);assert.equal(p.state().lastUpdateId,12);assert.equal(p.state().failures,0);
+  assert.equal(avisos.filter(m=>/cursor nao gravado/.test(m)).length,1,'avisa uma vez, não a cada mensagem');
+});
+
+test('stop nao espera a consulta longa inteira',async()=>{
+  const t=timers();const s=store({update_id:2});const nunca=new Promise(()=>{});let webhookCalls=0;
+  const p=createTelegramPoller({token:'x',stopWaitMs:20,requestJson:async url=>{if(url.includes('getWebhookInfo')&&webhookCalls++===0)return {ok:true,result:{url:''}};return nunca;},adapter:async()=>{},records:s,setTimer:t.set,clearTimer:t.clear});
+  await p.start();t.q.shift().fn();while(!p.state().inFlight)await Promise.resolve();
+  const inicio=Date.now();await p.stop();assert.ok(Date.now()-inicio<1000);assert.equal(p.state().running,false);
+});

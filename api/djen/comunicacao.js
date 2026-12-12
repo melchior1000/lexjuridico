@@ -23,15 +23,21 @@ module.exports=async function handler(req,res){
   if(!process.env.DJEN_GATEWAY_KEY)return res.status(503).json({ok:false,error:'DJEN_GATEWAY_NOT_CONFIGURED'});
   if(!authOk(req))return res.status(401).json({ok:false,error:'UNAUTHORIZED'});
   const q=req.query||{},numeroOab=String(q.numeroOab||'').trim(),ufOab=String(q.ufOab||'').trim().toUpperCase();
+  // Segunda rede (lib/djen.js porNome): busca pelo nome do advogado. Antes o gateway só aceitava
+  // OAB e devolvia 400 para o nome, então a segunda rede nunca rodava por aqui.
+  const nomeAdvogado=String(q.nomeAdvogado||'').replace(/\s+/g,' ').trim();
   const inicio=String(q.dataDisponibilizacaoInicio||'').trim(),fim=String(q.dataDisponibilizacaoFim||'').trim();
-  if(!/^\d+(?:-[A-Z])?$/.test(numeroOab)||!/^[A-Z]{2}$/.test(ufOab)||!validDate(inicio)||!validDate(fim)){
+  const porNome=!numeroOab&&nomeAdvogado.length>=8&&nomeAdvogado.length<=120&&/\s/.test(nomeAdvogado)&&/^[\p{L}\s.'-]+$/u.test(nomeAdvogado);
+  const porOab=/^\d+(?:-[A-Z])?$/.test(numeroOab)&&/^[A-Z]{2}$/.test(ufOab);
+  if((!porOab&&!porNome)||!validDate(inicio)||!validDate(fim)){
     return res.status(400).json({ok:false,error:'BAD_REQUEST'});
   }
   const span=dateSpanDays(inicio,fim);
   if(span<1||span>7)return res.status(400).json({ok:false,error:'DATE_RANGE_INVALID',maxDays:7});
   const pagina=safeInt(q.pagina,1,1,1000),itensPorPagina=safeInt(q.itensPorPagina,50,1,50);
   const url=new URL(UPSTREAM+'/comunicacao');
-  for(const [k,v] of Object.entries({numeroOab,ufOab,dataDisponibilizacaoInicio:inicio,dataDisponibilizacaoFim:fim,pagina,itensPorPagina}))url.searchParams.set(k,String(v));
+  const filtro=porOab?{numeroOab,ufOab}:{nomeAdvogado};
+  for(const [k,v] of Object.entries({...filtro,dataDisponibilizacaoInicio:inicio,dataDisponibilizacaoFim:fim,pagina,itensPorPagina}))url.searchParams.set(k,String(v));
   let last;
   for(let attempt=0;attempt<3;attempt++){
     const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),20000);
