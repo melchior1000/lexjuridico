@@ -225,7 +225,7 @@ test('confirmar prazo com leitura velha: relê no Diário; sem conseguir reler, 
 });
 
 // ---------------------------------------------------------------------------------------------
-// Vigia do Diário: lê de 2 em 2 horas (6h–22h), avisa na hora e dá alarme se não leu até as 8h.
+// Vigia do Diário: lê de hora em hora (6h–22h), avisa na hora e dá alarme se não leu até as 8h.
 // ---------------------------------------------------------------------------------------------
 const {createDjenVigia}=require('../lib/djen-vigia');
 function vigiaCenario({falhar=false,oabs=[{oab:'123456',uf:'MG'}]}={}){
@@ -242,15 +242,15 @@ function vigiaCenario({falhar=false,oabs=[{oab:'123456',uf:'MG'}]}={}){
   return{vigia,records,avisos,chamadas,set falhar(v){falhar=v},avancar(h){relogio=new Date(relogio.getTime()+h*3600000)},get cursor(){return cursor}};
 }
 
-test('vigia lê o Diário de 2 em 2 horas e avisa na hora o que chegou (com sugestão de prazo)',async()=>{
+test('vigia lê o Diário de hora em hora e avisa na hora o que chegou (com sugestão de prazo)',async()=>{
   const c=vigiaCenario();
   assert.equal((await c.vigia.tick()).leu,true);
   assert.deepEqual([c.chamadas.sync,c.chamadas.alerts,c.chamadas.sugerir],[1,1,1]);
   c.avancar(0.5);assert.equal((await c.vigia.tick()).leu,false,'30 min depois não relê');
   assert.equal(c.chamadas.alerts,2,'mas confere os avisos a cada rodada: o que falhou na entrega ou ficou para trás sai em até 30 min');
-  c.avancar(1.5);assert.equal((await c.vigia.tick()).leu,true,'2 horas depois relê');
+  c.avancar(0.5);assert.equal((await c.vigia.tick()).leu,true,'1 hora depois relê (antes esperava 2 horas)');
   assert.equal(c.chamadas.sync,2);assert.equal(c.avisos.length,0,'lido em dia: nenhum alarme');
-  c.avancar(15);assert.equal((await c.vigia.tick()).skipped,'fora_horario','23h: não lê de madrugada');
+  c.avancar(16);assert.equal((await c.vigia.tick()).skipped,'fora_horario','23h: não lê de madrugada');
   const sem=vigiaCenario({oabs:[]});assert.equal((await sem.vigia.tick()).skipped,'sem_oab');
 });
 
@@ -300,4 +300,19 @@ test('servidor: /health/versao diz qual commit está no ar (prova de deploy), se
   assert.match(rota,/RENDER_GIT_COMMIT\|\|''\)\.slice\(0,7\)/);
   assert.doesNotMatch(rota,/KEY|TOKEN|SECRET|SENHA/i);
   assert.ok(i<bot.indexOf('// Negação por padrão: toda rota /api/* exige sessão válida'),'pública, antes da exigência de sessão (não é /api)');
+});
+
+// Data segura (calendário do tribunal): quando a suspensão publicada muda a data, o advogado vê as
+// duas, e a urgência conta pela mais cedo.
+test('pendente com data segura mostra as duas datas e fica urgente pela mais cedo',async()=>{
+  const {deps}=cenario([
+    linha({djen_id:'121',prazo_sugestao:{due_at_proposto:'2026-10-19',due_at_seguro:'2026-10-16',termo_inicial_proposto:'2026-10-14',dias:5,regime:'cpc',source_hash:'h',trecho:'manifestar em 5 dias'}})
+  ]);
+  const r=await T.listarPendentes(deps,{now:NOW});
+  const i=r.pendentes.find(x=>x.djen_id==='121');
+  assert.equal(i.prazo_proposto,'2026-10-19');assert.equal(i.prazo_seguro,'2026-10-16');
+  assert.equal(i.urgente,true,'a data segura está a 3 dias');
+  assert.match(T.mensagemPendentes(r),/data segura 16\/10\/2026/);
+  const {deps:d2}=cenario([linha({djen_id:'122',prazo_sugestao:{due_at_proposto:'2026-10-20',due_at_seguro:'2026-10-20',dias:5,regime:'cpc',source_hash:'h'}})]);
+  assert.equal((await T.listarPendentes(d2,{now:NOW})).pendentes[0].prazo_seguro,null,'igual à proposta: não repete');
 });

@@ -57,3 +57,14 @@ test('falha do provedor de IA cai para sugestão conservadora e registra diagnó
   assert.equal(out.legal_truth,false);
   assert.match(out.ai_error,/provider timeout/);
 });
+
+test('sugestão usa o calendário do tribunal da comunicação (Carnaval no TRF-1)',async()=>{
+  const out=await S.buildDeadlineSuggestion({
+    communication:{texto:'Intimação. Manifeste-se no prazo de 5 dias úteis.',data_disponibilizacao:'2027-02-04',tribunal:'TRF1',tipo:'Intimação'},
+    aiAnalyze:async()=>({candidate_index:0,regime:'cpc',confidence:.98,trecho:'Manifeste-se no prazo de 5 dias úteis.'})
+  });
+  assert.equal(out.suggestion_version,3);
+  assert.equal(out.tribunal,'TRF1');
+  assert.equal(out.due_at_proposto,'2027-02-16');
+  assert.equal(out.due_at_seguro,'2027-02-16');
+});

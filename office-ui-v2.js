@@ -317,7 +317,7 @@ function diarioCard(i){
   const quem=orfa?(i.cnj_formatado||'sem número')+' — processo NÃO cadastrado no LEX'
     :naoLigada?(i.cnj_formatado||'sem número')+' — o LEX leu, mas não conseguiu ligar ao processo: confira e anote o prazo'
     :(i.processo||'Processo')+(i.cnj_formatado?' · '+i.cnj_formatado:'');
-  const prazo=i.prazo_proposto?'Prazo proposto: '+diarioData(i.prazo_proposto)+(i.dias_prazo?' ('+i.dias_prazo+' dias)':'')+(i.dias_ate_prazo_proposto<0?' — já passou':i.dias_ate_prazo_proposto===0?' — vence hoje':' — faltam '+i.dias_ate_prazo_proposto+' dia(s)')+'. É sugestão: confira no texto.'
+  const prazo=i.prazo_proposto?'Prazo proposto: '+diarioData(i.prazo_proposto)+(i.dias_prazo?' ('+i.dias_prazo+' dias)':'')+(i.dias_ate_prazo_proposto<0?' — já passou':i.dias_ate_prazo_proposto===0?' — vence hoje':' — faltam '+i.dias_ate_prazo_proposto+' dia(s)')+(i.prazo_seguro?'. Data segura: '+diarioData(i.prazo_seguro)+' (sem contar as suspensões do tribunal; na dúvida, vale esta)':'')+'. É sugestão: confira no texto.'
     :'Sem prazo calculado: leia o texto e informe a data.';
   const botoes=!id?'<small>Use o chat para tratar esta intimação.</small>':orfa
     ?'<button onclick="lexDiarioCadastrar(\''+id+'\')">Cadastrar processo</button><button class="ghost" onclick="lexDiarioTratar(\''+id+'\',\'nao_e_nosso\')">Não é nosso</button>'
