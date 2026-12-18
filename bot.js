@@ -1084,6 +1084,14 @@ async function sbUpsert(tabela, dados, onConflict) {
     {on_conflict: onConflict||'id'},
     {'Prefer':'resolution=merge-duplicates,return=minimal'});
 }
+// Grava uma chave em 'config' (upsert por chave; com escritório, por escritório+chave) e só
+// volta quando o banco confirma. Conselho 18/12/2026: /setpix e /configsecretaria diziam ✅ sem
+// conferir, e o pedido ia sem on_conflict (a 2ª gravação batia em chave duplicada e sumia).
+async function salvarConfigChave(chave, valor) {
+  const r = await sbUpsert('config', {chave, valor}, 'chave');
+  if(!r || r.ok !== true) throw new Error('o banco não confirmou a gravação' + (r && r.status ? ' (HTTP ' + r.status + ')' : ''));
+  return true;
+}
 async function sbDelete(tabela, filtros) {
   const qs = {};
   if(filtros) Object.entries(filtros).forEach(([k,v])=>qs[k]='eq.'+v);
@@ -6590,9 +6598,9 @@ async function processarMensagem(ctx, dados) {
   if(/^\/setpix\s+/i.test(txt) && isAdmin(chatId)) {
     const novaChave = txt.replace(/^\/setpix\s+/i, '').trim();
     if(!novaChave) { await env('Use: /setpix <sua-chave-pix-aleatoria>', ctx); return; }
+    try { await salvarConfigChave('pix_chave', novaChave); }
+    catch(e) { await env('⚠️ Não gravei a chave PIX: ' + String(e?.message||e) + '. Nada mudou; tente de novo.', ctx); return; }
     _PIX_CONFIG.chave = novaChave;
-    // Persiste no Supabase
-    try { await sbReq('POST', 'config', { chave: 'pix_chave', valor: novaChave }, {}, { onConflict: 'chave', merge: 'valor' }); } catch(e) {}
     await env('✅ Chave PIX configurada!\n\n🔑 Chave: `' + novaChave + '`\n👤 Beneficiário: ' + _PIX_CONFIG.beneficiario + '\n📱 Celular: ' + _PIX_CONFIG.celular + '\n\nAgora pode usar /cobrar para enviar cobranças pelo WhatsApp.', ctx);
     return;
   }
@@ -9671,10 +9679,10 @@ async function adapterEvolution(body) {
         const match = txtOp.trim().match(/^\/configsecretaria\s+(\d+)/i);
         if(match) {
           const secChatId = match[1];
+          try { await salvarConfigChave('secretaria_telegram_chat_id', secChatId); }
+          catch(e) { await envWhatsApp('⚠️ Não gravei a secretária: ' + String(e?.message||e) + '. Nada mudou; tente de novo.', chatIdWpp).catch(()=>{}); return; }
           if(!_configRuntime.secretario_whatsapp.operadores) _configRuntime.secretario_whatsapp.operadores = {...SECRETARIO_WHATSAPP_CONFIG.operadores};
           _configRuntime.secretario_whatsapp.operadores.secretaria.telegram_chat_id = secChatId;
-          // Salva no Supabase pra persistir
-          try { await sbReq('POST', 'config', { chave: 'secretaria_telegram_chat_id', valor: secChatId }, {}, { onConflict: 'chave', merge: 'valor' }); } catch(e) {}
           await envWhatsApp('✅ Secretária configurada! Telegram Chat ID: ' + secChatId + '\nEla vai receber notificações de escalonamento junto com você.', chatIdWpp).catch(()=>{});
           await envTelegram('✅ Secretária configurada no Telegram (Chat ID: ' + secChatId + '). Ela vai receber as notificações de escalonamento.', null, CHAT_ID).catch(()=>{});
           if(secChatId) {
