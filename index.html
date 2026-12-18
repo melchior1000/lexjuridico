@@ -4682,7 +4682,7 @@ function calNovo(dStr){
     <div class="fg"><label class="fl">Título</label><input class="fi" id="_ceTit" placeholder="Ex: Audiência de instrução — Varejão"></div>
     <div class="fg"><label class="fl">Data (dd/mm/aaaa)</label><input class="fi" id="_ceDt" value="${def}" placeholder="01/05/2026"></div>
     <div class="fg"><label class="fl">Vincular a processo (opcional)</label>
-      <select class="fs" id="_ceProc"><option value="">— Sem vínculo —</option>${ps.map(p=>`<option value="${p.id}">${p.nome.substring(0,42)}</option>`).join('')}</select>
+      <select class="fs" id="_ceProc"><option value="">— Sem vínculo —</option>${ps.map(p=>`<option value="${lexEscape(p.id)}">${lexEscape(String(p.nome||'').substring(0,42))}</option>`).join('')}</select>
     </div>
     <div class="fg"><label class="fl">Observação</label><input class="fi" id="_ceObs" placeholder="Detalhes..."></div>
     <div style="display:flex;gap:8px;margin-top:6px">
@@ -7133,8 +7133,8 @@ function renderPreparacao(){
           <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">
             <div style="flex:1;min-width:140px">
               <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-                <span style="font-family:Arial,Helvetica,sans-serif;font-size:16px;font-weight:700;color:var(--text)">${p.nome||'Sem nome'}</span>
-                <span style="font-size:9px;font-weight:700;padding:2px 8px;border-radius:10px;background:${sc}18;color:${sc}">${stLabel[p.status]||p.status||'—'}</span>
+                <span style="font-family:Arial,Helvetica,sans-serif;font-size:16px;font-weight:700;color:var(--text)">${lexEscape(p.nome||'Sem nome')}</span>
+                <span style="font-size:9px;font-weight:700;padding:2px 8px;border-radius:10px;background:${sc}18;color:${sc}">${lexEscape(stLabel[p.status]||p.status||'—')}</span>
               </div>
               <div style="display:flex;align-items:center;gap:8px;margin-top:6px;flex-wrap:wrap">
                 <span style="font-size:10px;font-weight:700;padding:2px 8px;border-radius:6px;background:${ac}15;color:${ac}">${p.area||'—'}</span>
@@ -8524,7 +8524,7 @@ function renderPericia(){
     st.objetivo = 'Pericia para o caso: '+(ctx.nome||'')+'. '+(ctx.resumo||ctx.orientacao||'');
   }
   const procs = (typeof getProcs==='function') ? (getProcs()||[]) : [];
-  const procOpts = procs.map(p=>`<option value="${p.id}" ${String(st.processo_id)===String(p.id)?'selected':''}>[${p.id}] ${((p.titulo||p.nome||'?'))} — ${(p.cliente||'?')}</option>`).join('');
+  const procOpts = procs.map(p=>`<option value="${lexEscape(p.id)}" ${String(st.processo_id)===String(p.id)?'selected':''}>[${lexEscape(p.id)}] ${lexEscape(p.titulo||p.nome||'?')} — ${lexEscape(p.cliente||'?')}</option>`).join('');
   c.innerHTML = `
   <div style="max-width:1100px;margin:0 auto;padding:18px;">
     <div style="background:linear-gradient(135deg,#9333ea,#6366f1);padding:16px;border-radius:12px;color:#fff;margin-bottom:16px;">
