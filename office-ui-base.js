@@ -10,7 +10,11 @@ async function lexApi(path,options={}) {
   const requestOptions={...options};delete requestOptions.timeoutMs;
   try{
     const response=await fetchComTimeout(SERVIDOR+path,{...requestOptions,headers:{'Content-Type':'application/json',Authorization:'Bearer '+getAuthToken(),...(requestOptions.headers||{})}},timeoutMs);
-    const data=await response.json();
+    // Lê o texto antes: erro do servidor sem JSON (502, página de erro) vira aviso claro.
+    let data={};
+    if(typeof response.text!=='function') data=await response.json();
+    else{const raw=await response.text();
+    try{data=raw?JSON.parse(raw):{}}catch{throw new Error(response.ok?'Resposta inválida do servidor.':'O servidor respondeu com erro '+response.status+'. Tente de novo em instantes.')}}
     if(!response.ok || data.ok===false) throw new Error(data.error||data.erro||'Não foi possível confirmar a operação.');
     return data;
   }catch(error){

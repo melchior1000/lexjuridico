@@ -6256,6 +6256,34 @@ async function processarMensagem(ctx, dados) {
   }
   if(ecoAudio) await env(ecoAudio,ctx);
   if(!mem.aguardando && isOperator && txt) {
+    // Mudança no processo preparada pelo LEX na resposta anterior: grava só com o "pode" do
+    // titular (decisão 01/12/2026: "mostra e eu confirmo"). Qualquer outra mensagem descarta a
+    // prévia, para um "pode" futuro nunca gravar uma mudança antiga.
+    const propPend=mem.lexPropostaPendente;
+    if(propPend){
+      delete mem.lexPropostaPendente;
+      const fresca=Date.now()-Number(propPend.em||0)<15*60*1000;
+      const curto=txt.trim().split(/\s+/).length<=4;
+      const sim=curto&&/^\s*(pode|pode gravar|pode sim|grava|confirmo|confirma|sim|ok)\b[\s.!]*$/i.test(txt);
+      const nao=curto&&/^\s*(n[ãa]o|cancela|descarta|deixa)\b/i.test(txt);
+      if(sim||nao){
+        let resp;
+        if(nao) resp='Descartei. Nada mudou no processo.';
+        else if(!fresca) resp='Essa mudança ficou velha (mais de 15 minutos) e não gravei. Peça de novo que eu preparo.';
+        else {
+          try{
+            const vivoDepsAp={processos,sbReq,processStore,onProcessPersisted:()=>{}};
+            const r=await lex_agente_vivo.aplicarPropostaDireta(vivoDepsAp,propPend.processo_id,propPend.proposta);
+            resp=r.status===200?'Gravado no processo. ✓':'Não gravei: '+String(r.body?.error||('erro '+r.status));
+          }catch(e){resp='Não gravei: '+String(e?.message||e).slice(0,200);}
+        }
+        mem.hist.push({role:'user',content:txt},{role:'assistant',content:resp});
+        if(mem.hist.length>30)mem.hist=mem.hist.slice(-30);
+        salvarMemoria(ctx.chatId,ctx.threadId);
+        await env(resp,ctx);
+        return;
+      }
+    }
     // "1", "o segundo" ou o CNJ respondem à última pergunta de "qual processo?".
     let choice=null;
     const pending=mem.lexEscolhaPendente;
@@ -6279,7 +6307,16 @@ async function processarMensagem(ctx, dados) {
         vivoDeps.tools=lex_agente_vivo.lexToolsFor(vivoDeps,{profile:operatorProfile,requestId:ctx.eventId||CRYPTO.randomUUID(),canal:ctx.canal,chatId});
         const casoId=processos.find(p=>String(p.id)===String(mem.casoAtual)||String(p.nome||'').toLowerCase()===String(mem.casoAtual||'').toLowerCase())?.id||null;
         const out=await lex_agente_vivo.conversarLex(vivoDeps,{mensagem:txt,historico:mem.hist,processo_id:casoId,canal:ctx.canal});
-        const answer=String(out?.texto||'').trim()||'Feito. (A ferramenta executou, mas não devolveu texto.)';
+        let answer=String(out?.texto||'').trim()||'Feito. (A ferramenta executou, mas não devolveu texto.)';
+        // Mudança preparada pelo LEX: mostra o antes → depois e espera o "pode" do titular.
+        if(out?.proposta&&casoId&&typeof lex_agente_vivo.previaPropostaTexto==='function'){
+          const procAtual=processos.find(p=>String(p.id)===String(casoId));
+          const previa=lex_agente_vivo.previaPropostaTexto(out.proposta,procAtual);
+          if(previa){
+            mem.lexPropostaPendente={processo_id:casoId,proposta:out.proposta,em:Date.now()};
+            answer=answer+'\n\n'+previa;
+          }
+        }
         mem.hist.push({role:'user',content:txt},{role:'assistant',content:answer});
         if(mem.hist.length>30)mem.hist=mem.hist.slice(-30);
         salvarMemoria(ctx.chatId,ctx.threadId);
