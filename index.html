@@ -6,7 +6,7 @@
 <link rel="stylesheet" href="office-ui.css">
   <!-- LEX v2 - Build 2026-04-22 21:20 -->
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Lex — Sistema Jurídico v14</title>
 <!-- Fonte Arial nativa — mais legível, sem dependência externa -->
 <style>
@@ -754,6 +754,7 @@ table{max-width:100%;}
     <div class="logo-eyebrow">Sistema Jurídico</div>
     <div class="logo-name">Lex</div>
     <div class="logo-sub">Escritório virtual · 2026.09</div>
+    <div class="logo-aviso" style="font-size:11px;opacity:.75;line-height:1.35;margin-top:6px">Assistente jurídico · não substitui as funções do advogado</div>
   </div>
   <nav aria-label="Menu principal">
     <div class="nav-section">Dia a dia</div>
@@ -4080,7 +4081,10 @@ function esconderBackBar(){
 }
 
 
-function toggleSidebar(){document.getElementById('sidebar').classList.toggle('open');document.getElementById('overlay').classList.toggle('show');}
+function toggleSidebar(){
+  // Tela nova no celular esconde o menu lateral (office-ui-v2.css): o ☰ abre a lista "Mais".
+  if(document.body.classList.contains('lex-commercial')&&typeof window.lexMais==='function'&&window.matchMedia&&window.matchMedia('(max-width:620px)').matches){window.lexMais();return;}
+  document.getElementById('sidebar').classList.toggle('open');document.getElementById('overlay').classList.toggle('show');}
 function fecharSidebar(){document.getElementById('sidebar').classList.remove('open');document.getElementById('overlay').classList.remove('show');}
 function toggleTopbarMenu(){const dd=document.getElementById('topbar-mobile-dropdown');if(dd)dd.style.display=dd.style.display==='none'?'block':'none';}
 function _btnNavProcessosPrincipal(){
