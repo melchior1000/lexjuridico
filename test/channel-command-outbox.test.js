@@ -116,3 +116,59 @@ test('mensagem já aprovada pelo titular sai com o texto aprovado, sem composito
   assert.deepEqual(deliveries,[{origem:'whatsapp',id:'5561977776666',texto:'Olá, Maria! Saiu decisão no seu processo.'}]);
   assert.equal(composed,0,'texto aprovado é o texto enviado');
 });
+
+test('mensagem que saiu não vira "falhou" se o histórico falhar ao gravar',async()=>{
+  const rec=records();
+  const out=createChannelCommandOutbox({
+    records:rec,compose:async()=>'Mensagem pronta',
+    deliverDetailed:async()=>({ok:true,state:'confirmado',provider_id:'msg-9'}),
+    receptionStore:{appendEvent:async()=>{throw new Error('banco oscilou')}},
+    log:()=>{}
+  });
+  const job=await out.enqueue({origem:'whatsapp',id:'5561977777777',comando:'Responda'});
+  await flush();
+  await out.confirm(job.id);
+  await flush();await flush();
+  const saved=await out.read(job.id);
+  assert.equal(saved.status,'enviado');
+  assert.equal(saved.provider_id,'msg-9');
+});
+
+test('Telegram sem ficha na Recepção não ganha registro vazio',async()=>{
+  const rec=records();
+  const out=createChannelCommandOutbox({
+    records:rec,compose:async()=>'Mensagem pronta',
+    deliverDetailed:async()=>({ok:true,state:'confirmado',provider_id:'t-1'}),
+    receptionStore:{appendEvent:async()=>{}},log:()=>{}
+  });
+  const job=await out.enqueue({origem:'telegram',id:'123456',comando:'Responda'});
+  await flush();await out.confirm(job.id);await flush();await flush();
+  assert.equal((await out.read(job.id)).status,'enviado');
+  assert.equal(rec.map.has('lex_recepcao_telegram_123456'),false);
+});
+
+test('prévia esquecida há mais de 24 h vence e não trava o contato',async()=>{
+  const rec=records();
+  const out=createChannelCommandOutbox({
+    records:rec,compose:async()=>'Mensagem pronta',
+    deliverDetailed:async()=>({ok:true,state:'confirmado'}),
+    receptionStore:{appendEvent:async()=>{}},log:()=>{}
+  });
+  const velha=new Date(Date.now()-25*60*60*1000).toISOString();
+  rec.map.set(PREFIX+'velha',{id:'velha',origem:'whatsapp',contato_id:'5561966666666',status:'aguardando_confirmacao',texto_final:'x',criado_em:velha,atualizado_em:velha});
+  const aprovada=await out.enqueueApproved({origem:'whatsapp',id:'5561966666666',texto:'Seu processo andou.',confirmado_por:'titular'});
+  assert.equal(aprovada.status,'confirmado');
+  assert.equal((await out.read('velha')).status,'cancelado');
+});
+
+test('prévia recente continua bloqueando outra mensagem ao mesmo contato',async()=>{
+  const rec=records();
+  const out=createChannelCommandOutbox({
+    records:rec,compose:async()=>'Mensagem pronta',
+    deliverDetailed:async()=>({ok:true,state:'confirmado'}),
+    receptionStore:{appendEvent:async()=>{}},log:()=>{}
+  });
+  const recente=new Date().toISOString();
+  rec.map.set(PREFIX+'nova',{id:'nova',origem:'whatsapp',contato_id:'5561955555555',status:'aguardando_confirmacao',texto_final:'x',criado_em:recente,atualizado_em:recente});
+  await assert.rejects(out.enqueueApproved({origem:'whatsapp',id:'5561955555555',texto:'Oi',confirmado_por:'titular'}),e=>e.status===409);
+});

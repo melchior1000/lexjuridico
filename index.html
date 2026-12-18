@@ -10879,6 +10879,9 @@ function anexarDocDivida(input) {
             const data = await resp.json();
             doc.textoExtraido = data.texto || data.content || null;
             toast('✅ ' + file.name + ' — processado!', 'ok');
+          } else {
+            // O servidor ainda não lê PDF/DOC enviado por esta tela: avisa em vez de calar.
+            toast('⚠️ Não consegui ler o texto de ' + file.name + '. O arquivo foi anexado sem leitura.', 'warn');
           }
         }
       } catch(err) {
