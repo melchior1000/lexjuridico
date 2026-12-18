@@ -158,3 +158,25 @@ body.lex-commercial .lex-eq-check input{min-height:auto;width:20px;height:20px}
 @keyframes lexSheetUp{from{transform:translateY(24px);opacity:.6}to{transform:none;opacity:1}}
 @keyframes lexSheetFade{from{opacity:0}to{opacity:1}}
 @media(max-width:420px){.lex-fix-row:not(.manual){flex-wrap:wrap}.lex-row-actions{width:100%}.lex-row-actions button{flex:1}}
+/* Varredura de interface 18/12/2026: barra inferior por cima de janelas, botões fora do lugar */
+body.lex-commercial .lex-dock{z-index:90}
+body.lex-commercial #toast{bottom:calc(104px + env(safe-area-inset-bottom))}
+@media(min-width:769px){body.lex-commercial .lex-dock{left:calc(180px + (100vw - 180px)/2);width:min(calc(100vw - 180px),780px)}body.lex-commercial .lex-top-actions button[onclick*="toggleSidebar"]{display:none}body.lex-commercial #overlay{display:none!important}}
+body.lex-commercial .lex-channel-console{height:min(680px,calc(100dvh - 280px));min-height:380px}
+@media(max-width:700px){body.lex-commercial .lex-channel-console{height:calc(var(--lex-vh,100dvh) - 250px - env(safe-area-inset-bottom));min-height:320px}}
+@media(max-width:620px){body.lex-commercial .lex2-lex:has(.lex2-tools-details[open]) .lex2-lex-head{display:none}body.lex-commercial .lex2-lex .lex2-tools-details[open]{max-height:22vh}body.lex-commercial .lex2-lex .lex2-autonomy{display:none}}
+body.lex-commercial .lex2-settings .lex-top{flex-direction:row-reverse;justify-content:flex-end;gap:12px}
+body.lex-commercial .lex2-settings .lex-top>div:first-child{display:grid;gap:2px}
+@media(max-width:768px){body.lex-commercial .lex-proc-line code{white-space:nowrap!important;word-break:normal!important;font-size:12px!important}}
+body.lex-commercial .lex-eq-row>div{flex:1;min-width:0}
+body.lex-commercial .lex-eq-row small{overflow-wrap:anywhere}
+.lex-proposta ul{padding-left:18px;margin:6px 0}
+.lex-proposta-acoes{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.lex-proposta-acoes button{min-height:40px;padding:0 14px;border:1px solid var(--line);border-radius:10px;background:var(--card2);color:var(--text);font-weight:700}
+.lex-proposta-acoes button:first-child{background:#0b70ff;border-color:#0b70ff;color:#fff}
+.lex-office-board-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.lex-office-board-grid span{display:flex;justify-content:space-between;gap:6px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card2);font-size:12px}
+@media(max-width:620px){.lex-office-board-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.lex-reception-forward{display:block;width:100%;margin-top:8px}
+#login-screen{overflow-y:auto}
+@media(max-height:640px){#login-screen{align-items:flex-start!important}}
