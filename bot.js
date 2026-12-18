@@ -1429,7 +1429,7 @@ async function marcarComandosEntregues(rowIds) {
 function httpsGet(url) {
   return new Promise((res,rej)=>{
     https.get(url, r=>{
-      let d=''; r.on('data',c=>d+=c);
+      let d=''; if(typeof r.setEncoding==='function')r.setEncoding('utf8'); r.on('data',c=>d+=c);
       r.on('end',()=>{try{res(JSON.parse(d));}catch(e){res(d);}});
     }).on('error',rej);
   });
@@ -1455,7 +1455,7 @@ function _httpsPostRequest(host, path, data, headers) {
     const req=https.request(
       {hostname:host,path,method:'POST',
        headers:{'Content-Type':'application/json','Content-Length':Buffer.byteLength(body),...headers}},
-      r=>{let d='';r.on('data',c=>d+=c);r.on('end',()=>{try{res(JSON.parse(d));}catch(e){res(d);}});}
+      r=>{let d='';if(typeof r.setEncoding==='function')r.setEncoding('utf8');r.on('data',c=>d+=c);r.on('end',()=>{try{res(JSON.parse(d));}catch(e){res(d);}});}
     );
     req.on('error',rej);
     req.setTimeout(180000, () => { req.destroy(); rej(new Error('Tempo de resposta excedido')); });
@@ -5509,6 +5509,7 @@ async function _transcreverAudioWhisper(buffer, mimeType, nomeArquivo) {
       }
     }, (r) => {
       let d = '';
+      if(typeof r.setEncoding==='function')r.setEncoding('utf8');
       r.on('data', c => d += c);
       r.on('end', () => {
         try {

@@ -581,6 +581,7 @@ function chamarAnthropicRequest(ANTHROPIC_KEY, httpsMod, payload) {
       };
       const req = httpsMod.request(opts, r => {
         let d = '';
+        if(typeof r.setEncoding==='function')r.setEncoding('utf8');
         r.on('data', c => d += c);
         r.on('end', () => {
           try {
