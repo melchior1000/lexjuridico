@@ -69,3 +69,12 @@ test('respostas de IA em cache são escapadas antes de virar innerHTML (só \\n 
   assert.doesNotMatch(index,/'<div class="ia-txt">'\+\(_analiseCache\[procId\]\[aba\]\)\.replace/);
   assert.doesNotMatch(index,/String\(cached\.julgador\)\.replace/);
 });
+
+// Conselho 18/12/2026: nome do processo pode vir do nome de exibição do WhatsApp (o cliente escolhe).
+test('nome e cliente do processo escapados na lista, no seletor do calendário e no seletor do trabalho',()=>{
+  assert.match(index,/\$\{ps\.map\(p=>`<option value="\$\{lexEscape\(p\.id\)\}">\$\{lexEscape\(String\(p\.nome\|\|''\)\.substring\(0,42\)\)\}<\/option>`\)/);
+  assert.match(index,/color:var\(--text\)">\$\{lexEscape\(p\.nome\|\|'Sem nome'\)\}<\/span>/);
+  assert.match(index,/\$\{lexEscape\(p\.titulo\|\|p\.nome\|\|'\?'\)\} — \$\{lexEscape\(p\.cliente\|\|'\?'\)\}/);
+  assert.doesNotMatch(index,/\$\{p\.nome\.substring\(0,42\)\}/);
+  assert.doesNotMatch(index,/color:var\(--text\)">\$\{p\.nome\|\|'Sem nome'\}/);
+});

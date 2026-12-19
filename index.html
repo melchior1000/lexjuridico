@@ -2,11 +2,11 @@
 <html lang="pt-BR">
 <head>
 <script src="lib/workflow.js"></script>
-<script src="office-ui.js?v=20261013a"></script>
+<script src="office-ui.js?v=20261218a"></script>
 <link rel="stylesheet" href="office-ui.css">
   <!-- LEX v2 - Build 2026-04-22 21:20 -->
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Lex — Sistema Jurídico v14</title>
 <!-- Fonte Arial nativa — mais legível, sem dependência externa -->
 <style>
@@ -754,6 +754,7 @@ table{max-width:100%;}
     <div class="logo-eyebrow">Sistema Jurídico</div>
     <div class="logo-name">Lex</div>
     <div class="logo-sub">Escritório virtual · 2026.09</div>
+    <div class="logo-aviso" style="font-size:11px;opacity:.75;line-height:1.35;margin-top:6px">Assistente jurídico · não substitui as funções do advogado</div>
   </div>
   <nav aria-label="Menu principal">
     <div class="nav-section">Dia a dia</div>
@@ -4077,7 +4078,10 @@ function esconderBackBar(){
 }
 
 
-function toggleSidebar(){document.getElementById('sidebar').classList.toggle('open');document.getElementById('overlay').classList.toggle('show');}
+function toggleSidebar(){
+  // Tela nova no celular esconde o menu lateral (office-ui-v2.css): o ☰ abre a lista "Mais".
+  if(document.body.classList.contains('lex-commercial')&&typeof window.lexMais==='function'&&window.matchMedia&&window.matchMedia('(max-width:620px)').matches){window.lexMais();return;}
+  document.getElementById('sidebar').classList.toggle('open');document.getElementById('overlay').classList.toggle('show');}
 function fecharSidebar(){document.getElementById('sidebar').classList.remove('open');document.getElementById('overlay').classList.remove('show');}
 function toggleTopbarMenu(){const dd=document.getElementById('topbar-mobile-dropdown');if(dd)dd.style.display=dd.style.display==='none'?'block':'none';}
 function _btnNavProcessosPrincipal(){
@@ -4679,7 +4683,7 @@ function calNovo(dStr){
     <div class="fg"><label class="fl">Título</label><input class="fi" id="_ceTit" placeholder="Ex: Audiência de instrução — Varejão"></div>
     <div class="fg"><label class="fl">Data (dd/mm/aaaa)</label><input class="fi" id="_ceDt" value="${def}" placeholder="01/05/2026"></div>
     <div class="fg"><label class="fl">Vincular a processo (opcional)</label>
-      <select class="fs" id="_ceProc"><option value="">— Sem vínculo —</option>${ps.map(p=>`<option value="${p.id}">${p.nome.substring(0,42)}</option>`).join('')}</select>
+      <select class="fs" id="_ceProc"><option value="">— Sem vínculo —</option>${ps.map(p=>`<option value="${lexEscape(p.id)}">${lexEscape(String(p.nome||'').substring(0,42))}</option>`).join('')}</select>
     </div>
     <div class="fg"><label class="fl">Observação</label><input class="fi" id="_ceObs" placeholder="Detalhes..."></div>
     <div style="display:flex;gap:8px;margin-top:6px">
@@ -7130,8 +7134,8 @@ function renderPreparacao(){
           <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">
             <div style="flex:1;min-width:140px">
               <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-                <span style="font-family:Arial,Helvetica,sans-serif;font-size:16px;font-weight:700;color:var(--text)">${p.nome||'Sem nome'}</span>
-                <span style="font-size:9px;font-weight:700;padding:2px 8px;border-radius:10px;background:${sc}18;color:${sc}">${stLabel[p.status]||p.status||'—'}</span>
+                <span style="font-family:Arial,Helvetica,sans-serif;font-size:16px;font-weight:700;color:var(--text)">${lexEscape(p.nome||'Sem nome')}</span>
+                <span style="font-size:9px;font-weight:700;padding:2px 8px;border-radius:10px;background:${sc}18;color:${sc}">${lexEscape(stLabel[p.status]||p.status||'—')}</span>
               </div>
               <div style="display:flex;align-items:center;gap:8px;margin-top:6px;flex-wrap:wrap">
                 <span style="font-size:10px;font-weight:700;padding:2px 8px;border-radius:6px;background:${ac}15;color:${ac}">${p.area||'—'}</span>
@@ -8521,7 +8525,7 @@ function renderPericia(){
     st.objetivo = 'Pericia para o caso: '+(ctx.nome||'')+'. '+(ctx.resumo||ctx.orientacao||'');
   }
   const procs = (typeof getProcs==='function') ? (getProcs()||[]) : [];
-  const procOpts = procs.map(p=>`<option value="${p.id}" ${String(st.processo_id)===String(p.id)?'selected':''}>[${p.id}] ${((p.titulo||p.nome||'?'))} — ${(p.cliente||'?')}</option>`).join('');
+  const procOpts = procs.map(p=>`<option value="${lexEscape(p.id)}" ${String(st.processo_id)===String(p.id)?'selected':''}>[${lexEscape(p.id)}] ${lexEscape(p.titulo||p.nome||'?')} — ${lexEscape(p.cliente||'?')}</option>`).join('');
   c.innerHTML = `
   <div style="max-width:1100px;margin:0 auto;padding:18px;">
     <div style="background:linear-gradient(135deg,#9333ea,#6366f1);padding:16px;border-radius:12px;color:#fff;margin-bottom:16px;">
@@ -10872,6 +10876,9 @@ function anexarDocDivida(input) {
             const data = await resp.json();
             doc.textoExtraido = data.texto || data.content || null;
             toast('✅ ' + file.name + ' — processado!', 'ok');
+          } else {
+            // O servidor ainda não lê PDF/DOC enviado por esta tela: avisa em vez de calar.
+            toast('⚠️ Não consegui ler o texto de ' + file.name + '. O arquivo foi anexado sem leitura.', 'warn');
           }
         }
       } catch(err) {

@@ -82,3 +82,40 @@ test('stop nao espera a consulta longa inteira',async()=>{
   await p.start();t.q.shift().fn();while(!p.state().inFlight)await Promise.resolve();
   const inicio=Date.now();await p.stop();assert.ok(Date.now()-inicio<1000);assert.equal(p.state().running,false);
 });
+
+// Conselho 18/12/2026: o leitor chamava getWebhookInfo a cada ciclo e ignorava o retry_after do
+// 429 do Telegram (falhas diárias por volta de 01:14Z).
+test('getWebhookInfo só na partida e depois de 409, não a cada ciclo',async()=>{
+  const t=timers();const s=store({update_id:3});const calls=[];let conflito=false;
+  const p=createTelegramPoller({token:'x',requestJson:async url=>{calls.push(url);
+    if(url.includes('getWebhookInfo'))return {ok:true,result:{url:''}};
+    if(conflito){conflito=false;const e=new Error('HTTP 409 Conflict');e.status=409;throw e;}
+    return {ok:true,result:[]};},adapter:async()=>{},records:s,setTimer:t.set,clearTimer:t.clear,logger:{warn(){},error(){}}});
+  await p.start();
+  for(let i=0;i<3;i++)await t.q.at(-1).fn();
+  assert.equal(calls.filter(x=>x.includes('getWebhookInfo')).length,1,'só a da partida');
+  conflito=true;await t.q.at(-1).fn();
+  await t.q.at(-1).fn();
+  assert.equal(calls.filter(x=>x.includes('getWebhookInfo')).length,2,'confere de novo depois do 409');
+  await p.stop();
+});
+
+test('429 com retry_after: espera o tempo pedido pelo Telegram',async()=>{
+  const t=timers();const s=store({update_id:3});
+  const p=createTelegramPoller({token:'x',baseDelayMs:100,maxDelayMs:1000,requestJson:async url=>{
+    if(url.includes('getWebhookInfo'))return {ok:true,result:{url:''}};
+    const e=new Error('Provedor respondeu HTTP 429');e.status=429;e.retryAfter=120;throw e;},
+    adapter:async()=>{},records:s,setTimer:t.set,clearTimer:t.clear,logger:{warn(){},error(){}}});
+  await p.start();
+  await t.q.at(-1).fn();
+  assert.equal(t.q.at(-1).delay,120000);
+  await p.stop();
+});
+
+test('requestJson anexa o retry_after da resposta de erro',async()=>{
+  const {requestJson}=require('../lib/integration-status');
+  const {EventEmitter}=require('node:events');
+  const transport={request(_url,_opts,cb){const req=new EventEmitter();req.setTimeout=()=>{};req.write=()=>{};req.destroy=()=>{};
+    req.end=()=>{const res=new EventEmitter();res.statusCode=429;cb(res);res.emit('data',Buffer.from('{"ok":false,"error_code":429,"parameters":{"retry_after":37}}'));res.emit('end');};return req;}};
+  await assert.rejects(requestJson('https://api.telegram.org/botx/getUpdates',{transport}),e=>e.status===429&&e.retryAfter===37);
+});

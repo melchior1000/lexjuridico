@@ -66,8 +66,16 @@ window.lexDossierDatajud=async function(id){
  }catch(e){say('Não atualizei: '+e.message,'alert')}
  finally{if(btn&&document.body.contains(btn)){btn.disabled=false;btn.textContent=btn.dataset.label||'Atualizar do tribunal'}}
 };
-window.lexDossierTask=async function(id){const r=await fetch('/api/tarefas',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({case_id:String(id),tipo:'analise',origem:'dossie'})});if(!r.ok)throw new Error('TASK_CREATE_FAILED');return r.json()};
-window.lexDossierMove=async function(id,to,reason,intent_id){const r=await fetch('/api/escritorio/mover',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({case_id:String(id),to,reason,intent_id})});if(!r.ok)throw new Error('CASE_MOVE_FAILED');return r.json()};
+// Botões do dossiê pela mesma porta autenticada do resto do app (lexApi: endereço do servidor e login).
+window.lexDossierTask=async function(id){
+ const say=(msg,kind)=>{if(typeof toast==='function')toast(msg,kind||'ok');else alert(msg)};
+ if(typeof lexApi!=='function'){say('Não consegui falar com o servidor do LEX.','alert');return null}
+ const pedido=window.prompt('Qual peça você quer que o LEX prepare neste processo? (ex.: contestação, recurso, manifestação sobre o laudo)','');
+ if(!pedido||!pedido.trim())return null;
+ try{const d=await lexApi('/api/tarefas',{method:'POST',body:JSON.stringify({processo_id:String(id),tipo:'peticao',instrucao:pedido.trim().slice(0,2000),origem:'dossie'})});say('Pedido registrado. A minuta vai para Revisão quando ficar pronta.');return d}
+ catch(e){say('Não registrei o pedido: '+e.message,'alert');return null}
+};
+window.lexDossierMove=async function(id,to,reason){return lexApi('/api/escritorio/mover',{method:'POST',body:JSON.stringify({processo_id:String(id),destino:to,motivo:reason})})};
 function boot(){const old=window.lexOpenProc;if(typeof old==='function'&&!old.__dossier){const fn=id=>window.lexDossierOpen(id);fn.__dossier=true;fn.legacy=old;window.lexOpenProc=fn}}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>setTimeout(boot,0),{once:true});else setTimeout(boot,0);
 })();

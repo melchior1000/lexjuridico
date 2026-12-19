@@ -170,3 +170,20 @@ test('aviso novo guardado só na memória prevalece sobre o aviso antigo do banc
   await radar.executar();
   assert.equal(avisos.length,2,'nenhum aviso repetido da mesma espera');
 });
+
+// Conselho 18/12/2026: com o WhatsApp fora (banco da Evolution expirado), o radar tentava a cada
+// 30 min, acordando o serviço do canal 48 vezes por dia e enchendo o registro.
+test('disjuntor: 3 avisos seguidos sem confirmação pausam o canal; o outro canal segue; volta depois da pausa',async()=>{
+  const records=fakeRecords();const wp=[];const logs=[];let agora=Date.parse(t(14));
+  const store=fakeStore([{numero:'5561911111111',nome:'Ana'}],{'5561911111111':[{direcao:'entrada',criado_em:t(9)}]});
+  const tg=[];
+  const radar=createReceptionRadarAlerts({records,store,now:()=>new Date(agora),log:m=>logs.push(m),pausaMs:6*3600000,
+    canais:()=>({telegram:async x=>{tg.push(x);return true;},whatsapp:async x=>{wp.push(x);return false;}})});
+  for(let i=0;i<5;i++){await radar.executar();agora+=30*60000;}
+  assert.equal(wp.length,3,'parou de tentar depois da 3ª falha seguida');
+  assert.equal(tg.length,1,'Telegram não é afetado');
+  assert.ok(logs.some(m=>/pausado por 6 h/.test(m)));
+  agora+=6*3600000;
+  await radar.executar();
+  assert.equal(wp.length,4,'tenta de novo depois da pausa');
+});

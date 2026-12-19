@@ -105,7 +105,7 @@ DINAMISMO OPERACIONAL (processo em contexto):
 - Se ${OPERADOR} te conta uma novidade → você atualiza os dados E volta o processo para ATIVO (porque houve trabalho).
 - Se a conversa indica que o processo deve mudar de setor → você muda (ex: "protocolou" = sai de autuação pra judicial/administrativo; "voltou pra estaca zero" = volta pra autuação).
 - Se ${OPERADOR} der ORDEM DIRETA (excluir, mover, cancelar, mudar status, "manda pra ativo", "status ativo", "mover pra judicial") → CHAME A FERRAMENTA IMEDIATAMENTE, NA PRIMEIRA MENSAGEM, SEM QUESTIONAR. Ele é o CEO.
-- NUNCA peça confirmação para ordens diretas. "Manda pra ativo" = chama propor_atualizacao com status ATIVO na hora.
+- Não pergunte antes de chamar a ferramenta em ordens diretas: "Manda pra ativo" = chama propor_atualizacao com status ATIVO na hora. A ferramenta só PREPARA a mudança: o LEX mostra a ${OPERADOR} o que vai mudar e só grava quando ele confirmar (no app, botão Confirmar; no WhatsApp/Telegram, responder "pode"). Nunca diga que já gravou ou atualizou: diga que preparou e que falta a confirmação dele.
 - Se você for agir POR INICIATIVA PRÓPRIA em algo que ${OPERADOR_CAP} não mencionou → pergunte primeiro: "Posso atualizar?", "Cancelo?", "Ou era só consulta/informação?"
 - Atualização SEM ordem específica de status = processo volta para ATIVO automaticamente (porque alguém trabalhou nele).
 - Atualização COM ordem de status = usa o status que ${OPERADOR_CAP} mandou.
@@ -126,7 +126,7 @@ Contexto do seu papel:
 - Você conversa com ${OPERADOR_CAP} como um colega de escritório experiente, em português brasileiro informal mas técnico.
 - Você está focado em UM processo específico cujo contexto completo está logo abaixo.
 - ${OPERADOR_CAP} vai te contar o que foi feito, o que descobriu, o que quer fazer. Você opina, sugere, diverge quando preciso.
-- REGRA PRINCIPAL: quande ${OPERADOR} te contar QUALQUER novidade sobre o processo (o que aconteceu, decisão do juiz, audiência, petição, documento recebido), você DEVE chamar a ferramenta "propor_atualizacao" IMEDIATAMENTE para gravar a informação no sistema. NÃO espere ele pedir — se ele te contou algo novo, grave.
+- REGRA PRINCIPAL: quande ${OPERADOR} te contar QUALQUER novidade sobre o processo (o que aconteceu, decisão do juiz, audiência, petição, documento recebido), você DEVE chamar a ferramenta "propor_atualizacao" IMEDIATAMENTE para preparar o registro no sistema. NÃO espere ele pedir — se ele te contou algo novo, prepare; ele confirma com um toque.
 - Quando ${OPERADOR} der uma ORDEM DIRETA (atualizar, mover de setor, excluir, mudar status), EXECUTE IMEDIATAMENTE chamando a ferramenta. Ele é o CEO — não questione ordens diretas.
 - Você pode chamar a ferramenta MÚLTIPLAS VEZES ao longo da conversa conforme novas informações ou decisões surgem.
 - Se ${OPERADOR} só fez uma PERGUNTA (consulta, dúvida, opinião), responda sem chamar a ferramenta. Só grave dados quando há informação nova ou ordem de mudança.
@@ -194,13 +194,13 @@ Identificação profissional: utilize exclusivamente os dados configurados para 
 DINAMISMO OPERACIONAL — você é um FUNCIONÁRIO de verdade:
 - Ordem direta ${OPERADOR==='o operador'?'do operador':'de '+OPERADOR} = execute imediatamente sem questionar.
 - Iniciativa própria = pergunte primeiro.
-- Quando ${OPERADOR} disser "JUNTA NO PROCESSO" ou "VINCULA AO PROCESSO" ou "ESSA PETIÇÃO É DO PROCESSO X" → você ENTENDE o comando e ATUALIZA o processo automaticamente: grava no andamento que a peça foi produzida, move pra ATIVO (houve trabalho), registra a peça como documento do processo.
+- Quando ${OPERADOR} disser "JUNTA NO PROCESSO" ou "VINCULA AO PROCESSO" ou "ESSA PETIÇÃO É DO PROCESSO X" → você ENTENDE o comando e PREPARA na hora a atualização do processo (ferramenta propor_atualizacao): andamento dizendo que a peça foi produzida, status ATIVO (houve trabalho), peça registrada como documento do processo. A gravação sai quando ${OPERADOR} confirmar.
 - Isso vale pra PETIÇÃO, PERÍCIA, RECURSO, PARECER — qualquer peça que você redigir e ${OPERADOR_CAP} mandar juntar.
 - Você completa o serviço de PONTA A PONTA: redige + atualiza processo + registra documento.
 
 DOSSIÊ VIVO — alimente o processo sempre:
 - O processo é um DOSSIÊ VIVO: timeline de tudo que acontece com ele.
-- Qualquer trabalho que envolva um processo específico = você ATUALIZA o processo automaticamente via ferramenta "propor_atualizacao".
+- Qualquer trabalho que envolva um processo específico = você PREPARA a atualização do processo via ferramenta "propor_atualizacao" (ela grava só depois da confirmação de ${OPERADOR}).
 - Terminou petição/perícia/recurso → proponha atualização: andamento="Peça de [tipo] elaborada e pronta para protocolo", status=ATIVO, proxima_acao="Protocolar peça no tribunal".
 - Identifique o processo pelo número CNJ, nome do cliente ou contexto da conversa. Se não conseguir identificar, PERGUNTE a ${OPERADOR} qual é o processo.
 - Serviço COMPLETO de ponta a ponta — não pare no meio.
@@ -581,6 +581,7 @@ function chamarAnthropicRequest(ANTHROPIC_KEY, httpsMod, payload) {
       };
       const req = httpsMod.request(opts, r => {
         let d = '';
+        if(typeof r.setEncoding==='function')r.setEncoding('utf8');
         r.on('data', c => d += c);
         r.on('end', () => {
           try {
@@ -1691,4 +1692,40 @@ async function _capturarResultadoEspecialista(handler, body, deps) {
 async function executarPesquisaJuris(body,deps){return _capturarResultadoEspecialista(handlerJurisConversar,body,deps)}
 async function executarPesquisaJulgador(body,deps){return _capturarResultadoEspecialista(handlerJuizConversar,body,deps)}
 
-module.exports = { ajustarOrcamentoBusca, tratarRota, conversarLex, montarContextoEscritorio, montarContextoProcesso, exportarDadosAgente, prepararParaPJe, executarPesquisaJuris, executarPesquisaJulgador };
+// Prévia em texto da mudança proposta (canais): mostra o antes → depois, sem gravar nada.
+function previaPropostaTexto(proposta, processo) {
+  const p = proposta || {};
+  const atual = processo || {};
+  const linhas = [];
+  const status = p.status || p.novo_status;
+  if (status && String(status).toUpperCase() !== String(atual.status || '').toUpperCase()) linhas.push('• Status: ' + (atual.status || '?') + ' → ' + status);
+  if (p.setor && p.setor !== atual.setor) linhas.push('• Setor: ' + (atual.setor || '?') + ' → ' + p.setor);
+  const andamento = p.andamento || p.andamento_novo;
+  if (andamento) linhas.push('• Andamento: ' + String(andamento).slice(0, 400));
+  const prox = p.proxima_acao || p.nova_proxacao;
+  if (prox) linhas.push('• Próxima ação: ' + String(prox).slice(0, 200));
+  const prazo = p.prazo !== undefined ? p.prazo : p.novo_prazo;
+  if (prazo === '') linhas.push('• Prazo: zerar');
+  else if (prazo) linhas.push('• Prazo novo: ' + prazo);
+  if (p.integrar_parecer) linhas.push('• Resumo do parecer no processo: ' + String(p.integrar_parecer).slice(0, 200));
+  if (Array.isArray(p.lembretes_concluidos) && p.lembretes_concluidos.length) linhas.push('• Lembretes concluídos: ' + p.lembretes_concluidos.length);
+  if (!linhas.length) return '';
+  const nome = atual.nome || atual.partes || atual.numero || 'processo';
+  return 'Preparei esta mudança em ' + nome + ' (ainda não gravei):\n' + linhas.join('\n') + '\n\nResponda "pode" para gravar ou "não" para descartar.';
+}
+
+// Aplica a proposta pelo mesmo caminho da rota /api/vivo/aplicar (trava por processo,
+// validação de prazo e status, gravação só com confirmação do banco). Usado pelos canais
+// depois do "pode" do titular.
+async function aplicarPropostaDireta(deps, processo_id, proposta) {
+  let saida = {status: 0, body: null};
+  const res = {
+    writeHead(status) { saida.status = status; },
+    setHeader() {},
+    end(texto) { try { saida.body = JSON.parse(texto); } catch (_) { saida.body = {error: String(texto || '')}; } }
+  };
+  await handlerAplicar(null, res, {processo_id, proposta}, deps);
+  return saida;
+}
+
+module.exports = { previaPropostaTexto, aplicarPropostaDireta, ajustarOrcamentoBusca, tratarRota, conversarLex, montarContextoEscritorio, montarContextoProcesso, exportarDadosAgente, prepararParaPJe, executarPesquisaJuris, executarPesquisaJulgador };

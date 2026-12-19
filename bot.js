@@ -1089,6 +1089,14 @@ async function sbUpsert(tabela, dados, onConflict) {
     {on_conflict: onConflict||'id'},
     {'Prefer':'resolution=merge-duplicates,return=minimal'});
 }
+// Grava uma chave em 'config' (upsert por chave; com escritório, por escritório+chave) e só
+// volta quando o banco confirma. Conselho 18/12/2026: /setpix e /configsecretaria diziam ✅ sem
+// conferir, e o pedido ia sem on_conflict (a 2ª gravação batia em chave duplicada e sumia).
+async function salvarConfigChave(chave, valor) {
+  const r = await sbUpsert('config', {chave, valor}, 'chave');
+  if(!r || r.ok !== true) throw new Error('o banco não confirmou a gravação' + (r && r.status ? ' (HTTP ' + r.status + ')' : ''));
+  return true;
+}
 async function sbDelete(tabela, filtros) {
   const qs = {};
   if(filtros) Object.entries(filtros).forEach(([k,v])=>qs[k]='eq.'+v);
@@ -1431,7 +1439,7 @@ async function marcarComandosEntregues(rowIds) {
 function httpsGet(url) {
   return new Promise((res,rej)=>{
     https.get(url, r=>{
-      let d=''; r.on('data',c=>d+=c);
+      let d=''; if(typeof r.setEncoding==='function')r.setEncoding('utf8'); r.on('data',c=>d+=c);
       r.on('end',()=>{try{res(JSON.parse(d));}catch(e){res(d);}});
     }).on('error',rej);
   });
@@ -1457,7 +1465,7 @@ function _httpsPostRequest(host, path, data, headers) {
     const req=https.request(
       {hostname:host,path,method:'POST',
        headers:{'Content-Type':'application/json','Content-Length':Buffer.byteLength(body),...headers}},
-      r=>{let d='';r.on('data',c=>d+=c);r.on('end',()=>{try{res(JSON.parse(d));}catch(e){res(d);}});}
+      r=>{let d='';if(typeof r.setEncoding==='function')r.setEncoding('utf8');r.on('data',c=>d+=c);r.on('end',()=>{try{res(JSON.parse(d));}catch(e){res(d);}});}
     );
     req.on('error',rej);
     req.setTimeout(180000, () => { req.destroy(); rej(new Error('Tempo de resposta excedido')); });
@@ -5518,6 +5526,7 @@ async function _transcreverAudioWhisper(buffer, mimeType, nomeArquivo) {
       }
     }, (r) => {
       let d = '';
+      if(typeof r.setEncoding==='function')r.setEncoding('utf8');
       r.on('data', c => d += c);
       r.on('end', () => {
         try {
@@ -6264,6 +6273,34 @@ async function processarMensagem(ctx, dados) {
   }
   if(ecoAudio) await env(ecoAudio,ctx);
   if(!mem.aguardando && isOperator && txt) {
+    // Mudança no processo preparada pelo LEX na resposta anterior: grava só com o "pode" do
+    // titular (decisão 01/12/2026: "mostra e eu confirmo"). Qualquer outra mensagem descarta a
+    // prévia, para um "pode" futuro nunca gravar uma mudança antiga.
+    const propPend=mem.lexPropostaPendente;
+    if(propPend){
+      delete mem.lexPropostaPendente;
+      const fresca=Date.now()-Number(propPend.em||0)<15*60*1000;
+      const curto=txt.trim().split(/\s+/).length<=4;
+      const sim=curto&&/^\s*(pode|pode gravar|pode sim|grava|confirmo|confirma|sim|ok)\b[\s.!]*$/i.test(txt);
+      const nao=curto&&/^\s*(n[ãa]o|cancela|descarta|deixa)\b/i.test(txt);
+      if(sim||nao){
+        let resp;
+        if(nao) resp='Descartei. Nada mudou no processo.';
+        else if(!fresca) resp='Essa mudança ficou velha (mais de 15 minutos) e não gravei. Peça de novo que eu preparo.';
+        else {
+          try{
+            const vivoDepsAp={processos,sbReq,processStore,onProcessPersisted:()=>{}};
+            const r=await lex_agente_vivo.aplicarPropostaDireta(vivoDepsAp,propPend.processo_id,propPend.proposta);
+            resp=r.status===200?'Gravado no processo. ✓':'Não gravei: '+String(r.body?.error||('erro '+r.status));
+          }catch(e){resp='Não gravei: '+String(e?.message||e).slice(0,200);}
+        }
+        mem.hist.push({role:'user',content:txt},{role:'assistant',content:resp});
+        if(mem.hist.length>30)mem.hist=mem.hist.slice(-30);
+        salvarMemoria(ctx.chatId,ctx.threadId);
+        await env(resp,ctx);
+        return;
+      }
+    }
     // "1", "o segundo" ou o CNJ respondem à última pergunta de "qual processo?".
     let choice=null;
     const pending=mem.lexEscolhaPendente;
@@ -6287,7 +6324,16 @@ async function processarMensagem(ctx, dados) {
         vivoDeps.tools=lex_agente_vivo.lexToolsFor(vivoDeps,{profile:operatorProfile,requestId:ctx.eventId||CRYPTO.randomUUID(),canal:ctx.canal,chatId});
         const casoId=processos.find(p=>String(p.id)===String(mem.casoAtual)||String(p.nome||'').toLowerCase()===String(mem.casoAtual||'').toLowerCase())?.id||null;
         const out=await lex_agente_vivo.conversarLex(vivoDeps,{mensagem:txt,historico:mem.hist,processo_id:casoId,canal:ctx.canal});
-        const answer=String(out?.texto||'').trim()||'Não executei nada desta vez e a IA não devolveu resposta. Pode repetir o pedido?';
+        let answer=String(out?.texto||'').trim()||'Não executei nada desta vez e a IA não devolveu resposta. Pode repetir o pedido?';
+        // Mudança preparada pelo LEX: mostra o antes → depois e espera o "pode" do titular.
+        if(out?.proposta&&casoId&&typeof lex_agente_vivo.previaPropostaTexto==='function'){
+          const procAtual=processos.find(p=>String(p.id)===String(casoId));
+          const previa=lex_agente_vivo.previaPropostaTexto(out.proposta,procAtual);
+          if(previa){
+            mem.lexPropostaPendente={processo_id:casoId,proposta:out.proposta,em:Date.now()};
+            answer=answer+'\n\n'+previa;
+          }
+        }
         mem.hist.push({role:'user',content:txt},{role:'assistant',content:answer});
         if(mem.hist.length>30)mem.hist=mem.hist.slice(-30);
         salvarMemoria(ctx.chatId,ctx.threadId);
@@ -6561,9 +6607,9 @@ async function processarMensagem(ctx, dados) {
   if(/^\/setpix\s+/i.test(txt) && isAdmin(chatId)) {
     const novaChave = txt.replace(/^\/setpix\s+/i, '').trim();
     if(!novaChave) { await env('Use: /setpix <sua-chave-pix-aleatoria>', ctx); return; }
+    try { await salvarConfigChave('pix_chave', novaChave); }
+    catch(e) { await env('⚠️ Não gravei a chave PIX: ' + String(e?.message||e) + '. Nada mudou; tente de novo.', ctx); return; }
     _PIX_CONFIG.chave = novaChave;
-    // Persiste no Supabase
-    try { await sbReq('POST', 'config', { chave: 'pix_chave', valor: novaChave }, {}, { onConflict: 'chave', merge: 'valor' }); } catch(e) {}
     await env('✅ Chave PIX configurada!\n\n🔑 Chave: `' + novaChave + '`\n👤 Beneficiário: ' + _PIX_CONFIG.beneficiario + '\n📱 Celular: ' + _PIX_CONFIG.celular + '\n\nAgora pode usar /cobrar para enviar cobranças pelo WhatsApp.', ctx);
     return;
   }
@@ -9642,10 +9688,10 @@ async function adapterEvolution(body) {
         const match = txtOp.trim().match(/^\/configsecretaria\s+(\d+)/i);
         if(match) {
           const secChatId = match[1];
+          try { await salvarConfigChave('secretaria_telegram_chat_id', secChatId); }
+          catch(e) { await envWhatsApp('⚠️ Não gravei a secretária: ' + String(e?.message||e) + '. Nada mudou; tente de novo.', chatIdWpp).catch(()=>{}); return; }
           if(!_configRuntime.secretario_whatsapp.operadores) _configRuntime.secretario_whatsapp.operadores = {...SECRETARIO_WHATSAPP_CONFIG.operadores};
           _configRuntime.secretario_whatsapp.operadores.secretaria.telegram_chat_id = secChatId;
-          // Salva no Supabase pra persistir
-          try { await sbReq('POST', 'config', { chave: 'secretaria_telegram_chat_id', valor: secChatId }, {}, { onConflict: 'chave', merge: 'valor' }); } catch(e) {}
           await envWhatsApp('✅ Secretária configurada! Telegram Chat ID: ' + secChatId + '\nEla vai receber notificações de escalonamento junto com você.', chatIdWpp).catch(()=>{});
           await envTelegram('✅ Secretária configurada no Telegram (Chat ID: ' + secChatId + '). Ela vai receber as notificações de escalonamento.', null, CHAT_ID).catch(()=>{});
           if(secChatId) {
