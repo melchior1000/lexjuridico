@@ -1603,16 +1603,13 @@ async function processarComandosTelegram() {
     // Mantém só os últimos 200 IDs para não inflar o storage
     if(executados.length > 200) executados = executados.slice(-200);
     localStorage.setItem('lex_cmds_exec', JSON.stringify(executados));
-    // Se executou comandos: o servidor já fez o trabalho. Apenas sincroniza versão local com servidor.
+    // Se executou comandos: o servidor já gravou a mudança antes de enfileirá-la e é a verdade.
+    // Baixa os PROCESSOS pelo caminho normal de sincronização. Nunca marcar só a versão do
+    // servidor sem os dados: o próximo salvamento passaria pela trava e gravaria a cópia velha
+    // por cima (auditoria 01/12/2026). Edição local pendente cai no tratamento de conflito (409).
     if(executouAlgum) {
-      // Servidor já é a verdade — pega a versão dele
-      try {
-        const r2 = await fetchComTimeout(SERVIDOR+'/api/processos', {}, 6000);
-        if(r2.ok) {
-          const d2 = await r2.json();
-          if(d2.versao) setVersaoLocal(d2.versao);
-        }
-      } catch(e) { console.warn('[Lex] Erro silenciado:', (e && e.message) ? e.message : e); }
+      try { await verificarESincronizar(); }
+      catch(e) { console.warn('[Lex] Sincronização após comandos falhou:', (e && e.message) ? e.message : e); }
     }
   } catch(e) { console.warn('Lex: erro ao buscar comandos:', e.message); }
 }
