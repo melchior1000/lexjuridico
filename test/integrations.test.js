@@ -99,11 +99,14 @@ test('envTelegram exige confirmacao da API e preserva destino/thread', async () 
   assert.equal(await sender('envTelegram','envTelegramArq',{TK:'',requestJson:()=>{throw new Error('rede');}})('Teste'),false);
 });
 test('envWhatsApp exige ID do provedor e recusa envio com sessao divergente', async () => {
-  assert.equal(await sender('envWhatsApp','envWhatsAppArq',{requestJson:async()=>({key:{id:'msg-test'}})})('Teste','destino'),true);
-  assert.equal(await sender('envWhatsApp','envWhatsAppArq',{requestJson:async()=>({error:'falha'})})('Teste','destino'),false);
+  // Auditoria 01/12/2026: cada recusa também registra o motivo (_motivoWhatsApp).
+  const motivos=[];const _motivoWhatsApp=m=>motivos.push(m);
+  assert.equal(await sender('envWhatsApp','envWhatsAppArq',{_motivoWhatsApp,requestJson:async()=>({key:{id:'msg-test'}})})('Teste','destino'),true);
+  assert.equal(await sender('envWhatsApp','envWhatsAppArq',{_motivoWhatsApp,requestJson:async()=>({error:'falha'})})('Teste','destino'),false);
   let sent=false;
-  const send=sender('envWhatsApp','envWhatsAppArq',{LEX_WHATSAPP_NUMBER:cfg.number,_inicializarConexaoWhatsApp:async()=>false,requestJson:async()=>{sent=true;}});
+  const send=sender('envWhatsApp','envWhatsAppArq',{_motivoWhatsApp,LEX_WHATSAPP_NUMBER:cfg.number,_inicializarConexaoWhatsApp:async()=>false,requestJson:async()=>{sent=true;}});
   assert.equal(await send('Teste','destino'),false);assert.equal(sent,false);
+  assert.deepEqual(motivos,['sem_confirmacao_do_provedor','conexao_fechada']);
 });
 for(const canal of ['telegram','whatsapp']) {
   test('central '+canal+': envio recusado nao e registrado como sucesso',async()=>{

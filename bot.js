@@ -106,6 +106,8 @@ const Andamentos = require('./lib/andamentos');
 const Datajud = require('./lib/datajud');
 const {createDeadlineScheduler} = require('./lib/deadline-scheduler');
 const { createSupabaseRequest, requireSuccess, rowsFromResult } = require('./lib/supabase');
+const { createLeituraEstrita } = require('./lib/config-estrita');
+const { createRevogacaoPorPerfil } = require('./lib/revogacao-perfil');
 const { modelsFor, channelModelsFor, legalModelFor, admission: aiAdmission } = require('./lib/ai-runtime');
 const {readDocument,mustBlockReading,unreadMessage} = require('./lib/document-reader');
 const http = require('http');
@@ -851,8 +853,11 @@ const creditGuard=createCreditGuard({
 });
 // Contas individuais da equipe (e-mail + senha por pessoa).
 const LexUsers = require('./lib/lex-users');
+// Leitura ESTRITA: banco fora vira erro, nunca lista vazia (uma lista vazia lida com o banco
+// fora era gravada por cima de todas as contas na próxima criação de conta).
+const _lerContasEquipe = createLeituraEstrita({dbReq:(...a)=>sbReq(...a), tabela:()=>_configTabela(), rowsFromResult});
 const equipeLex = LexUsers.createUserStore({
-  load:()=>_carregarConfigPersistida('usuarios_lex',{lista:[]}),
+  load:()=>_lerContasEquipe('usuarios_lex',{lista:[]}),
   save:v=>_salvarConfigPersistida('usuarios_lex',v)
 });
 // Carrega depois do boot (o banco ainda não está pronto aqui) e relê a cada 5 min.
@@ -1121,20 +1126,17 @@ function _validarOab(oab) {
   // 3 a 7 dígitos, como a leitura do Diário aceita (lexOab.set); antes 4 a 6 recusava OAB válida.
   return /^[0-9]{3,7}\/[A-Z]{2}$/.test(String(oab||'').trim().toUpperCase());
 }
+// Auditoria 01/12/2026: "banco falhou" não pode virar "configuração padrão" (WhatsApp
+// desligado, OABs vazias, lista de contas vazia). Sem cópia em memória, a falha sobe.
 async function _carregarConfigPersistida(chave, padrao) {
-  try {
-    const rows = await sbGet(_configTabela(), { chave }, { limit: 1, order: 'atualizado_em.desc' });
-    if(rows && rows[0] && rows[0].valor) {
-      const v = rows[0].valor;
-      const obj = (typeof v === 'string') ? JSON.parse(v) : v;
-      _configMemCache[chave] = obj;
-      return {...padrao, ...(obj||{})};
-    }
-  } catch(e) {
-    const mem = _configMemCache[chave];
-    if(mem) return {...padrao, ...(mem||{})};
+  const r = await require('./lib/config-persistida').lerConfigPersistida(sbRaw, _configTabela(), chave);
+  if(r.ok) {
+    if(r.valor) { _configMemCache[chave] = r.valor; return {...padrao, ...(r.valor||{})}; }
+    return {...padrao};
   }
-  return {...padrao};
+  const mem = _configMemCache[chave];
+  if(mem) return {...padrao, ...(mem||{})};
+  throw new Error('Banco indisponível ao ler a configuração "'+chave+'" ('+r.erro+').');
 }
 async function _salvarConfigPersistida(chave, valor) {
   requireSuccess(await sbUpsert(_configTabela(), { chave, valor, atualizado_em: new Date().toISOString() }, 'chave'), 'Salvar configuração');
@@ -1535,19 +1537,26 @@ async function baixarTelegram(fileId) {
 // ── EVOLUTION (WhatsApp) ──
 // podeEnviar (opcional): conferência feita DEPOIS de acordar a conexão, logo antes de sair —
 // usada pelas mensagens automáticas (o contato pode ter pedido para parar nesse meio tempo).
+// Todo "não enviado" diz por quê no log (antes: quatro causas diferentes, nenhum registro).
+// O mesmo motivo só se repete a cada 10 min para não inundar o log.
+const _avisoWhatsApp = require('./lib/config-persistida').criarAvisoComIntervalo({log:m=>console.warn(m)});
+function _motivoWhatsApp(motivo, detalhe) {
+  _avisoWhatsApp(motivo, '[WhatsApp] não enviado — '+motivo+(detalhe ? ': '+String(detalhe).slice(0,200) : ''));
+}
 async function envWhatsApp(texto, numero, {podeEnviar} = {}) {
-  if(!EVO_URL || !EVO_KEY || !EVO_INST || !numero) return false;
+  if(!EVO_URL || !EVO_KEY || !EVO_INST || !numero) { _motivoWhatsApp('nao_configurado', !numero ? 'sem número de destino' : 'faltam EVOLUTION_URL/EVOLUTION_KEY/EVOLUTION_INSTANCE'); return false; }
   try {
-    if(LEX_WHATSAPP_NUMBER && !await _inicializarConexaoWhatsApp()) return false;
-    if(typeof podeEnviar === 'function' && !(await podeEnviar())) return false;
+    if(LEX_WHATSAPP_NUMBER && !await _inicializarConexaoWhatsApp()) { _motivoWhatsApp('conexao_fechada', 'estado '+((typeof _estadoWhatsApp!=='undefined'&&_estadoWhatsApp?.estado)||'desconhecido')+((typeof _configRuntime!=='undefined'&&_configRuntime?.whatsapp?.ativo) ? '' : '; canal desativado na configuração')); return false; }
+    if(typeof podeEnviar === 'function' && !(await podeEnviar())) { _motivoWhatsApp('envio_cancelado', 'o contato pediu para parar ou a mensagem perdeu a validade'); return false; }
     const r = await requestJson(evolutionEndpoint(EVO_URL, 'message/sendText/'+encodeURIComponent(EVO_INST)), {
       method:'POST', data:{number:numero, text:String(texto).substring(0,4000)}, headers:{apikey:EVO_KEY}
     });
     const ok = !!(r?.key?.id && !r.error);
+    if(!ok) { _motivoWhatsApp('sem_confirmacao_do_provedor', r?.error || r?.message || 'resposta sem identificador da mensagem'); return false; }
     // Falha ao fechar a prévia nunca muda o resultado do envio (que já aconteceu).
-    if(ok) { try { if(isOperatorDestination(numero,process.env.LEX_OPERATOR_WHATSAPP)) await _encerrarPreviasPorOutroAssunto(texto,'whatsapp'); } catch(_) { /* envio confirmado */ } }
-    return ok;
-  } catch(e) { console.warn('[WhatsApp] envio nao confirmado'); return false; }
+    try { if(isOperatorDestination(numero,process.env.LEX_OPERATOR_WHATSAPP)) await _encerrarPreviasPorOutroAssunto(texto,'whatsapp'); } catch(_) { /* envio confirmado */ }
+    return true;
+  } catch(e) { _motivoWhatsApp('erro_de_rede', e?.message || e); return false; }
 }
 
 async function envWhatsAppArq(buf, nome, numero, mimetype) {
@@ -6315,7 +6324,7 @@ async function processarMensagem(ctx, dados) {
         vivoDeps.tools=lex_agente_vivo.lexToolsFor(vivoDeps,{profile:operatorProfile,requestId:ctx.eventId||CRYPTO.randomUUID(),canal:ctx.canal,chatId});
         const casoId=processos.find(p=>String(p.id)===String(mem.casoAtual)||String(p.nome||'').toLowerCase()===String(mem.casoAtual||'').toLowerCase())?.id||null;
         const out=await lex_agente_vivo.conversarLex(vivoDeps,{mensagem:txt,historico:mem.hist,processo_id:casoId,canal:ctx.canal});
-        let answer=String(out?.texto||'').trim()||'Feito. (A ferramenta executou, mas não devolveu texto.)';
+        let answer=String(out?.texto||'').trim()||'Não executei nada desta vez e a IA não devolveu resposta. Pode repetir o pedido?';
         // Mudança preparada pelo LEX: mostra o antes → depois e espera o "pode" do titular.
         if(out?.proposta&&casoId&&typeof lex_agente_vivo.previaPropostaTexto==='function'){
           const procAtual=processos.find(p=>String(p.id)===String(casoId));
@@ -9880,6 +9889,9 @@ function validarToken(token) {
     if(u && !equipeLex.ativo(u)) return null;
     // Login compartilhado desligado: sessões antigas sem conta individual caem.
     if(!u && typeof equipeLex!=='undefined' && equipeLex.perfilDesligado()) return null;
+    // Perfil compartilhado revogado depois que este token foi emitido.
+    const revogacaoPerfil = _revogacaoPerfilLex();
+    if(revogacaoPerfil && revogacaoPerfil.barrado(p, ts, u)) return null;
     if(typeof p !== 'string' || !Object.hasOwn(PERMS, p)) return null;
     if(!Number.isSafeInteger(ts) || ts <= 0 || ts > Date.now()) return null;
     const agora = Date.now();
@@ -9901,6 +9913,27 @@ function validarToken(token) {
     global._sessaoAtividade.set(token, agora);
     return p;
   } catch(e) { return null; }
+}
+// Revogar o acesso de um perfil compartilhado (Revogar na tela e troca de senha do perfil).
+function _revogacaoPerfilLex() {
+  if(!global._revogacaoPerfil && typeof createRevogacaoPorPerfil === 'function') global._revogacaoPerfil = createRevogacaoPorPerfil();
+  return global._revogacaoPerfil || null;
+}
+function revogarSessoesDoPerfilLex(perfil) {
+  const revogacao = _revogacaoPerfilLex();
+  if(revogacao) revogacao.revogarPerfil(perfil);
+  let encerradas = 0;
+  if(global._sessaoAtividade) for(const tk of [...global._sessaoAtividade.keys()]) {
+    try {
+      const d = JSON.parse(Buffer.from(String(tk),'base64url').toString());
+      if(d && d.p === perfil && !d.u) {
+        global._sessaoAtividade.delete(tk); global._tokensRevogados.add(tk);
+        try { encerrarSseDoTokenLex(tk); } catch(e) {}
+        encerradas++;
+      }
+    } catch(e) {}
+  }
+  return encerradas;
 }
 // Poda: sessão inativa há mais de AUTH_IDLE_MS sai do mapa; token revogado cujo
 // carimbo (ts) já passou de AUTH_IDLE_MS não precisa mais ficar na lista, pois
@@ -10987,7 +11020,9 @@ const server = http.createServer(async (req, res) => {
       if(perfil !== 'admin' && !conferirSenhaLex(b.senhaAtual, await obterSenhaValida(alvo))) { res.writeHead(401,corsHeaders(req)); res.end(JSON.stringify({error:'Senha atual incorreta'})); return; }
       if(typeof b.novaSenha !== 'string' || b.novaSenha.length < 8) { res.writeHead(400,corsHeaders(req)); res.end(JSON.stringify({error:'Senha deve ter pelo menos 8 caracteres'})); return; }
       if(!await salvarSenhaSupabase(alvo,b.novaSenha)) { res.writeHead(502,corsHeaders(req)); res.end(JSON.stringify({error:'Banco nao confirmou a gravacao'})); return; }
-      res.writeHead(200,corsHeaders(req)); res.end(JSON.stringify({ok:true,msg:'Senha alterada com sucesso'}));
+      // Senha nova: quem entrou com a senha antiga deste perfil sai (antes seguia dentro).
+      const sessoesEncerradas = revogarSessoesDoPerfilLex(alvo);
+      res.writeHead(200,corsHeaders(req)); res.end(JSON.stringify({ok:true,msg:'Senha alterada com sucesso',sessoes_encerradas:sessoesEncerradas}));
     } catch(e) { res.writeHead(502,corsHeaders(req)); res.end(JSON.stringify({error:'Falha ao alterar senha'})); }
     return;
   }
@@ -11479,7 +11514,7 @@ const server = http.createServer(async (req, res) => {
       }
       const out = await lex_agente_vivo.tratarRota(req, res, vivoUrl, {
         req, res, body: bodyAgv, perfil: pfAgv, conta: contaDoToken(getToken(req)), processos, CORS,
-        ANTHROPIC_KEY: AK, https, lerBody,records:recordStore,engine:taskEngine,processStore,onTaskResult:notice=>avisarTitular(notice),
+        ANTHROPIC_KEY: AK, https, lerBody,records:recordStore,engine:taskEngine,processStore,pje: pjeMonitor,oab: lexOab,onTaskResult:notice=>avisarTitular(notice),
         log:msg=>console.warn('[LEX Core]',msg),onIaErro:e=>creditGuard.registrarErro(e),
         sbGet: (t,q)=>sbRows(t,Object.fromEntries(Object.entries(q||{}).map(([k,v])=>[k,'eq.'+v]))),
         sbReq,
@@ -12756,7 +12791,22 @@ if(url==='/api/memoria' && req.method==='GET') {
   if(url==='/api/revogar' && req.method==='POST') {
     try {
       const tk = getToken(req);
-      if(!tk || !validarToken(tk)) { res.writeHead(401,corsHeaders(req)); res.end(JSON.stringify({error:'Token invalido'})); return; }
+      const perfilRv = tk ? validarToken(tk) : null;
+      if(!tk || !perfilRv) { res.writeHead(401,corsHeaders(req)); res.end(JSON.stringify({error:'Token invalido'})); return; }
+      const bRv = await lerBody(req).catch(()=>({}));
+      const alvoRv = bRv && typeof bRv.perfilAlvo === 'string' ? bRv.perfilAlvo : '';
+      // Com perfil alvo diferente do próprio: revoga o acesso DAQUELE perfil (antes revogava a
+      // sessão de quem clicou). Mesmas regras da troca da senha compartilhada.
+      if(alvoRv && alvoRv !== perfilRv) {
+        const contaRv = contaDoToken(tk);
+        if(perfilRv !== 'admin' || (contaRv && !equipeLex.senior(contaRv))) { res.writeHead(403,corsHeaders(req)); res.end(JSON.stringify({error:'Só o titular ou o advogado sênior revoga o acesso de outro perfil.'})); return; }
+        if(!Object.hasOwn(SENHAS_WEB, alvoRv)) { res.writeHead(400,corsHeaders(req)); res.end(JSON.stringify({error:'Perfil invalido'})); return; }
+        const novaSenha = CRYPTO.randomBytes(9).toString('base64url');
+        if(!await salvarSenhaSupabase(alvoRv, novaSenha)) { res.writeHead(502,corsHeaders(req)); res.end(JSON.stringify({error:'Banco nao confirmou a nova senha; o acesso NAO foi revogado.'})); return; }
+        const encerradas = revogarSessoesDoPerfilLex(alvoRv);
+        res.writeHead(200,corsHeaders(req)); res.end(JSON.stringify({ok:true, msg:'Acesso revogado', novaSenha, sessoes_encerradas:encerradas}));
+        return;
+      }
       if(!global._tokensRevogados) global._tokensRevogados = new Set();
       global._tokensRevogados.add(tk);
       if(global._sessaoAtividade) global._sessaoAtividade.delete(tk);
@@ -13472,6 +13522,18 @@ async function _executarCicloAlertas() {
 
 setTimeout(_executarCicloAlertas, 2*60*1000);
 setInterval(_executarFollowupClientesPendentes, 60*60*1000);
+// Tarefas interrompidas (reinício do servidor) ou esquecidas na fila voltam a rodar sozinhas,
+// sem depender de alguém abrir a tela de Trabalho (auditoria 01/12/2026).
+async function _recuperarTarefas(){
+  try{
+    const {recoverAndRunTasks}=require('./lib/office-routes');
+    const r=await recoverAndRunTasks({records:recordStore,engine:taskEngine,processStore,pje:pjeMonitor,oab:lexOab,
+      onTaskResult:notice=>avisarTitular(notice),log:msg=>console.warn('[Tarefas]',msg)},'admin');
+    if(r?.recuperadas)console.log('[Tarefas] recuperadas: '+r.recuperadas+'; executadas: '+r.executadas);
+  }catch(e){console.warn('[Tarefas] recuperação falhou: '+(e?.message||e));}
+}
+setTimeout(()=>_recuperarTarefas(), 45*1000);
+setInterval(()=>_recuperarTarefas(), 60*1000);
 setInterval(()=>{ aiBudget.verificar().catch(e=>console.warn('[IA teto] '+(e?.message||e))); }, 5*60*1000);
 setTimeout(()=>{ aiBudget.verificar().catch(()=>{}); }, 60*1000);
 setInterval(()=>{ receptionRadar.executar().catch(e=>console.warn('[Radar recepção] '+(e?.message||e))); }, 30*60*1000);
@@ -13493,18 +13555,33 @@ setInterval(async ()=>{
     await _varrerAndamentosPjeAgora();
   } catch(e) { console.warn('[pje] varredura automatica falhou:', e.message); }
 }, _PJE_VARREDURA_HORAS * 60 * 60 * 1000);
-setTimeout(async ()=>{
+// Carga inicial com nova tentativa: banco fora na subida não deixa o WhatsApp desligado até
+// alguém abrir a tela de status (auditoria 01/12/2026).
+setTimeout(()=>require('./lib/config-persistida').carregarComNovaTentativa({
+  rotulo:'a configuração do WhatsApp e do PJe',
+  log:m=>console.warn(m),
+  ler:async()=>{
+    try {
+      return {ok:true, valor:{
+        whatsapp: await _carregarConfigPersistida('whatsapp', WHATSAPP_CONFIG),
+        secretario_whatsapp: await _carregarConfigPersistida('secretario_whatsapp', SECRETARIO_WHATSAPP_CONFIG),
+        pje: await _carregarConfigPersistida('pje', PJE_CONFIG)
+      }};
+    } catch(e) { return {ok:false, erro:e.message}; }
+  },
+  aplicar:async(cfg)=>{
   try {
-    _configRuntime.whatsapp = await _carregarConfigPersistida('whatsapp', WHATSAPP_CONFIG);
-    _configRuntime.secretario_whatsapp = await _carregarConfigPersistida('secretario_whatsapp', SECRETARIO_WHATSAPP_CONFIG);
-    _configRuntime.pje = await _carregarConfigPersistida('pje', PJE_CONFIG);
+    _configRuntime.whatsapp = cfg.whatsapp;
+    _configRuntime.secretario_whatsapp = cfg.secretario_whatsapp;
+    _configRuntime.pje = cfg.pje;
     if(_configRuntime.whatsapp.ativo && (LEX_WHATSAPP_NUMBER || _configRuntime.whatsapp.numero)) {
       await require('./scripts/bootstrap-evolution-instance');
       await _inicializarConexaoWhatsApp();
       console.log('[LEX Evolution] verificação inicial: '+_estadoWhatsApp.estado+'; conectado='+!!_estadoWhatsApp.conectado+'; webhook_configurado='+!!(WHATSAPP_WEBHOOK_SECRET||_configRuntime.whatsapp.webhook_secret));
     }
   } catch(e) { console.warn('[config] carga inicial falhou:', e.message); }
-}, 2000);
+  }
+}), 2000);
 
 // ════════════════════════════════════════════════════════════════════════════
 // SUPERVISÃO
