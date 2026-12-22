@@ -2637,6 +2637,7 @@ async function fazerLogin(){
       return;
     }
     erroEl.style.display='none';
+    const codigoRecLogin=d.codigoRecuperacao;delete d.codigoRecuperacao;
     _saveSess(d.token,d.perfil,d);
     // Senha nunca fica no navegador; só o e-mail da conta (para preencher o campo).
     try { if(email) localStorage.setItem('lex_login_email', email); else localStorage.removeItem('lex_login_email'); } catch(e) {}
@@ -2644,6 +2645,7 @@ async function fazerLogin(){
     _perms=d;
     _registrarLogin(d.perfil);
     ativarApp(d.perfil);
+    if(codigoRecLogin) setTimeout(()=>mostrarCodigoRecuperacao(codigoRecLogin),300);
   }catch(e){
     erroEl.style.color='#e84545';
     erroEl.textContent=e.name==='AbortError'
@@ -2659,66 +2661,77 @@ async function fazerLogin(){
 
 function resetSenhasPadrao(){ abrirRecuperarSenha(); }
 
-// "Esqueceu a senha?": código de 6 dígitos pelo e-mail e senha nova na mesma tela.
+// Janela simples do LEX (texto só por textContent; nada de HTML vindo de fora).
+function _janelaLex(titulo){
+  document.getElementById('lex-janela-senha')?.remove();
+  const ov=document.createElement('div');
+  ov.id='lex-janela-senha';ov.setAttribute('role','dialog');ov.setAttribute('aria-modal','true');
+  ov.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center;z-index:99999;padding:16px;';
+  const box=document.createElement('div');
+  box.style.cssText='background:#11131c;color:#e8e8ee;border:1px solid #2a2f45;border-radius:14px;max-width:390px;width:100%;padding:22px;font-family:Arial,Helvetica,sans-serif;';
+  const t=document.createElement('div');t.style.cssText='font-size:15px;font-weight:700;margin-bottom:10px;';t.textContent=titulo;
+  const corpo=document.createElement('div');
+  const msg=document.createElement('div');msg.style.cssText='font-size:12px;min-height:16px;margin:10px 0;line-height:1.4;';
+  const acoes=document.createElement('div');acoes.style.cssText='display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:6px;';
+  box.append(t,corpo,msg,acoes);ov.append(box);document.body.append(ov);
+  const botao=(texto,principal,acao)=>{const b=document.createElement('button');b.type='button';b.textContent=texto;b.className=principal?'btn-primary':'btn-outline';b.style.cssText='padding:8px 14px;font-size:13px;';b.onclick=acao;acoes.append(b);return b;};
+  const aviso=(texto,ok)=>{msg.style.color=ok?'#4fbf7f':'#e84545';msg.textContent=texto||'';};
+  const paragrafo=texto=>{const p=document.createElement('div');p.style.cssText='font-size:13px;line-height:1.45;margin-bottom:10px;opacity:.92;';p.textContent=texto;corpo.append(p);return p;};
+  return{ov,corpo,botao,aviso,paragrafo,fechar:()=>ov.remove()};
+}
+
+// Mostra UMA VEZ um código ou uma senha para a pessoa guardar, com botão Copiar.
+function mostrarCodigoRecuperacao(codigo,opcoes={}){
+  const j=_janelaLex(opcoes.titulo||'Guarde seu código de recuperação');
+  j.paragrafo(opcoes.texto||'Se esquecer a senha, é com este código que você cria outra, em "Esqueceu a senha?". Ele só aparece agora. Guarde nas notas do celular ou anote em papel.');
+  const c=document.createElement('div');
+  c.style.cssText='font-family:Menlo,Consolas,monospace;font-size:22px;letter-spacing:2px;text-align:center;padding:14px;border:1px dashed #4f6ef7;border-radius:10px;margin:6px 0 4px;user-select:all;';
+  c.textContent=String(codigo||'');j.corpo.append(c);
+  j.botao('Copiar',false,async()=>{try{await navigator.clipboard.writeText(String(codigo||''));j.aviso('Copiado.',true);}catch(_){j.aviso('Não consegui copiar. Selecione o código e copie à mão.');}});
+  j.botao(opcoes.botao||'Já guardei',true,()=>{j.fechar();if(typeof opcoes.aoFechar==='function')opcoes.aoFechar();});
+}
+
+// "Esqueceu a senha?": digita o código de recuperação e cria outra senha.
 function abrirRecuperarSenha(){
   const email=(document.getElementById('login-email')?.value||'').trim();
   const perfil=document.getElementById('login-perfil')?.value||'admin';
   const base=getBotUrl()||SERVIDOR;
-  const alvo=email?{email}:{perfil};
-  document.getElementById('rec-senha-overlay')?.remove();
-  const ov=document.createElement('div');
-  ov.id='rec-senha-overlay';
-  ov.setAttribute('role','dialog');ov.setAttribute('aria-modal','true');
-  ov.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.65);display:flex;align-items:center;justify-content:center;z-index:99999;padding:16px;';
-  const box=document.createElement('div');
-  box.style.cssText='background:#11131c;color:#e8e8ee;border:1px solid #2a2f45;border-radius:14px;max-width:380px;width:100%;padding:22px;font-family:Arial,Helvetica,sans-serif;';
-  const titulo=document.createElement('div');titulo.style.cssText='font-size:15px;font-weight:700;margin-bottom:10px;';titulo.textContent='Criar uma senha nova';
-  const texto=document.createElement('div');texto.style.cssText='font-size:13px;line-height:1.45;margin-bottom:14px;opacity:.9;';
-  const msg=document.createElement('div');msg.style.cssText='font-size:12px;min-height:16px;margin:10px 0;line-height:1.4;';
-  const campos=document.createElement('div');
-  const acoes=document.createElement('div');acoes.style.cssText='display:flex;gap:8px;justify-content:flex-end;margin-top:6px;';
-  const fechar=document.createElement('button');fechar.type='button';fechar.textContent='Fechar';fechar.className='btn-outline';fechar.style.cssText='padding:8px 14px;font-size:13px;';fechar.onclick=()=>ov.remove();
-  const principal=document.createElement('button');principal.type='button';principal.className='btn-primary';principal.style.cssText='padding:8px 14px;font-size:13px;';
-  acoes.append(fechar,principal);box.append(titulo,texto,campos,msg,acoes);ov.append(box);document.body.append(ov);
-  const aviso=(t,ok)=>{msg.style.color=ok?'#4fbf7f':'#e84545';msg.textContent=t||'';};
-  if(!email&&perfil==='secretaria'){texto.textContent='A senha da Secretária é trocada pelo Administrador, em Senhas e acesso.';principal.remove();return;}
-  texto.textContent=email
-    ?'Vamos enviar um código de 6 dígitos para '+email+'. Ele vale por 15 minutos.'
-    :'Vamos enviar um código de 6 dígitos para o e-mail de recuperação do Administrador. Ele vale por 15 minutos.';
-  const post=async(rota,corpo)=>{
-    const r=await fetch(base+rota,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(corpo)});
-    let d={};try{d=await r.json()}catch(_){}
-    if(!r.ok) throw new Error(d.error||'Falha no servidor ('+r.status+').');
-    return d;
-  };
-  const etapaCodigo=()=>{
-    campos.innerHTML='';
-    const mk=(rotulo,tipo,id,extra)=>{const l=document.createElement('label');l.style.cssText='display:block;font-size:11px;letter-spacing:1px;margin:8px 0 4px;';l.textContent=rotulo;const i=document.createElement('input');i.type=tipo;i.id=id;i.className='login-input';i.style.cssText='width:100%;border-radius:8px;padding:10px 12px;font-size:14px;';Object.assign(i,extra||{});campos.append(l,i);return i;};
-    const cod=mk('CÓDIGO DO E-MAIL','text','rec-codigo',{inputMode:'numeric',autocomplete:'one-time-code',maxLength:6});
-    const n1=mk('SENHA NOVA (8+ caracteres, letras e números)','password','rec-nova',{autocomplete:'new-password'});
-    const n2=mk('REPITA A SENHA NOVA','password','rec-nova2',{autocomplete:'new-password'});
-    principal.textContent='Gravar senha nova';
-    principal.onclick=async()=>{
-      if(n1.value!==n2.value){aviso('As duas senhas não são iguais.');return;}
-      if(n1.value.length<8){aviso('A senha precisa de pelo menos 8 caracteres.');return;}
-      principal.disabled=true;aviso('Gravando...',true);
-      try{
-        const d=await post('/api/senha/redefinir',{...alvo,codigo:cod.value,novaSenha:n1.value});
-        aviso(d.msg||'Senha nova gravada. Entre com ela.',true);
-        principal.remove();
-        const s=document.getElementById('login-senha');if(s){s.value='';s.focus();}
-      }catch(e){aviso(e.message);principal.disabled=false;}
-    };
-    cod.focus();
-  };
-  principal.textContent='Enviar código';
-  principal.onclick=async()=>{
-    principal.disabled=true;aviso('Enviando...',true);
+  const j=_janelaLex('Criar uma senha nova');
+  if(!email&&perfil==='secretaria'){j.paragrafo('A senha da Secretária é trocada pelo Administrador, em Senhas e acesso.');j.botao('Fechar',true,j.fechar);return;}
+  j.paragrafo(email
+    ?'Conta: '+email+'. Digite o código de recuperação que o LEX mostrou quando você entrou ou trocou a senha.'
+    :'Administrador: digite o código de recuperação que o LEX mostrou quando você entrou ou trocou a senha.');
+  const campo=(rotulo,tipo,extra)=>{const l=document.createElement('label');l.style.cssText='display:block;font-size:11px;letter-spacing:1px;margin:8px 0 4px;';l.textContent=rotulo;const i=document.createElement('input');i.type=tipo;i.className='login-input';i.style.cssText='width:100%;border-radius:8px;padding:10px 12px;font-size:14px;';Object.assign(i,extra||{});j.corpo.append(l,i);return i;};
+  const cod=campo('CÓDIGO DE RECUPERAÇÃO','text',{autocomplete:'off',autocapitalize:'characters',spellcheck:false,placeholder:'XXXX-XXXX-XXXX'});
+  const n1=campo('SENHA NOVA (8+ caracteres, letras e números)','password',{autocomplete:'new-password'});
+  const n2=campo('REPITA A SENHA NOVA','password',{autocomplete:'new-password'});
+  j.paragrafo('Sem o código? Uma conta com e-mail pede ao Administrador uma senha provisória, em Mais, Equipe.');
+  j.botao('Fechar',false,j.fechar);
+  const gravar=j.botao('Gravar senha nova',true,async()=>{
+    if(n1.value!==n2.value){j.aviso('As duas senhas não são iguais.');return;}
+    if(n1.value.length<8){j.aviso('A senha precisa de pelo menos 8 caracteres.');return;}
+    gravar.disabled=true;j.aviso('Gravando...',true);
     try{
-      const d=await post('/api/senha/esqueci',alvo);
-      aviso(d.msg,true);principal.disabled=false;etapaCodigo();
-    }catch(e){aviso(e.message);principal.disabled=false;}
-  };
+      const r=await fetch(base+'/api/senha/recuperar',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...(email?{email}:{perfil}),codigo:cod.value,novaSenha:n1.value})});
+      let d={};try{d=await r.json()}catch(_){}
+      if(!r.ok) throw new Error(d.error||'Falha no servidor ('+r.status+').');
+      const s=document.getElementById('login-senha');if(s)s.value='';
+      if(d.codigoRecuperacao) mostrarCodigoRecuperacao(d.codigoRecuperacao,{titulo:'Senha nova gravada',texto:'Agora entre com a senha nova. O código antigo deixou de valer; guarde este código novo para a próxima vez.',aoFechar:()=>document.getElementById('login-senha')?.focus()});
+      else {j.aviso(d.msg||'Senha nova gravada. Entre com ela.',true);gravar.remove();}
+    }catch(e){j.aviso(e.message);gravar.disabled=false;}
+  });
+  cod.focus();
+}
+
+// Código novo para quem está dentro (perdeu o anterior).
+async function gerarNovoCodigoRecuperacao(){
+  if(!confirm('Gerar um código de recuperação novo? O anterior deixa de valer.'))return;
+  try{
+    const r=await fetch(getBotUrl()+'/api/senha/novo-codigo',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+getAuthToken()}});
+    const d=await r.json();
+    if(!r.ok||!d.codigoRecuperacao) throw new Error(d.error||'Falha ao gerar.');
+    mostrarCodigoRecuperacao(d.codigoRecuperacao);
+  }catch(e){alert('Erro: '+e.message);}
 }
 
 // Gestão de senhas — via API
@@ -3299,6 +3312,7 @@ function renderGestaoSenhas(){
         </div>
       </div>`).join('')}
     <button onclick="alterarSenha('admin')" class="btn-outline" style="margin-top:8px;font-size:12px">🔑 Alterar minha senha (Admin)</button>
+    <button onclick="gerarNovoCodigoRecuperacao()" class="btn-outline" style="margin-top:8px;font-size:12px">🧾 Gerar novo código de recuperação</button>
     <div style="background:var(--orange-soft);border:1px solid #f0832a33;border-radius:10px;padding:14px 18px;margin-top:16px;font-size:12px;color:var(--text2)">
       <strong style="color:var(--orange)">⚠ Segurança:</strong> Informe novas senhas <strong>pessoalmente</strong>. Nunca por WhatsApp ou e-mail.
     </div>
@@ -3737,8 +3751,12 @@ async function alterarSenha(p){
   try{
     const d=await salvarSenhaPerfil(p,senhaAtual,nova);
     if(d.ok){
-      alert(`✓ Senha do ${PERFIS[p]?.label||p} alterada. Novo login necessário.`);
-      if(p===usuarioAtivo){sair();}
+      if(d.codigoRecuperacao){
+        mostrarCodigoRecuperacao(d.codigoRecuperacao,{titulo:'Senha alterada',texto:'Guarde este código de recuperação: com ele você cria outra senha se esquecer esta. Depois de fechar, entre de novo com a senha nova.',aoFechar:()=>{if(p===usuarioAtivo)sair();}});
+      } else {
+        alert(`✓ Senha do ${PERFIS[p]?.label||p} alterada. Novo login necessário.`);
+        if(p===usuarioAtivo){sair();}
+      }
     } else {
       alert('Erro: '+(d.error||'Falha ao alterar.'));
     }
