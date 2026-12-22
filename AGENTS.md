@@ -1,779 +1,159 @@
-# SKILL — LEX JURÍDICO
-## FECHAMENTO INTEGRAL DO PRODUTO + SAAS COMERCIAL
-
-Leia este arquivo antes de planejar, editar, revisar, abrir PR, fazer merge ou deploy.
+# LEX JURÍDICO — regras para quem mexe no código
 
-## MISSÃO
+Este resumo vale em toda sessão. O texto completo está em `docs/CONTRATO_LEX.md`, com a mesma numeração
+de seções: abra a seção do assunto antes de mexer nele. O estado das 16 etapas está em
+`docs/LEX_LISTA_MESTRA.md`.
 
-Assuma o LEX Jurídico inteiro e leve o sistema existente até produto final funcional, seguro, implantado e comercializável.
+**Missão:** levar o LEX que já existe até produto funcional, seguro, implantado e comercializável.
+Não redesenhar, não criar um segundo LEX e não entregar outro plano no lugar do resultado.
 
-Não entregue outro plano como resultado.
-Não redesenhe o LEX.
-Não crie um segundo LEX.
-Não reduza o escopo a algumas telas.
-Não pare porque abriu PR, passou CI ou fez deploy.
+**Conferir antes de abrir PR:** `npm ci && npm run verify`. Cenários de linguagem natural: `npm run eval:core`.
 
-A missão termina com o produto funcionando e homologado.
+## Decisões do titular
 
-## 1. REGRA DE EXECUÇÃO
+- Entender como o sistema funciona antes de aplicar melhoria. Reparar sem danificar; antes de trocar uma trava, dizer o que fica no lugar dela.
+- O LEX é agente vivo: conversa e resolve. Nada mecanizado.
+- Mudança no processo: o LEX mostra o que vai mudar e só grava com a confirmação do titular.
+- Mensagem ao cliente nasce da conversa com o titular e só sai com o OK dele. Nada de texto padrão.
+- Entrar e recuperar a senha tem de ser simples como num site normal, testado como consumidor final. O usuário final não tem acesso ao Render.
+- Cada escritório é separado. Escritórios nunca se misturam.
+- O repositório fica privado. Gasto e plano pago são decisão do titular.
 
-Para cada frente:
+## 1. Regra de execução
 
-AUDITAR
-→ reproduzir o problema
-→ corrigir
-→ testar
-→ resolver CI/CodeRabbit
-→ integrar
-→ deploy
-→ homologar
-→ registrar evidência
-→ continuar.
+Auditar → reproduzir → corrigir → testar → revisar → integrar → deploy → homologar → registrar evidência.
 
-Só marcar uma etapa como concluída quando houver evidência correspondente.
+PR aberto, CI verde, merge, deploy, mock ou canal conectado não são conclusão. Resposta em texto do LEX
+não é ação executada. Evidência atual prevalece sobre relatório antigo: não feche nem reabra pendência sem
+verificar o código ou o ambiente.
 
-PR aberto ≠ concluído.
-CI verde ≠ concluído.
-Merge ≠ concluído.
-Deploy ≠ homologação.
-Mock ≠ fluxo real.
-Canal conectado ≠ E2E homologado.
-Resposta textual do LEX ≠ ação executada.
+## 1A. Disciplina de engenharia
 
-Relatório histórico não prevalece sobre evidência atual. Não marcar pendência como resolvida sem verificar código/ambiente; não reabrir pendência antiga sem confirmar que ainda existe.
+- **Aviso legal** (fonte única: `lib/lex-aviso.js`): o LEX é um assistente jurídico e não substitui as funções do advogado (Lei 8.906/1994). Aparece embaixo da marca em toda tela, nos prompts do gestor e da recepção, no campo `aviso` de `/api/vivo/conversar` e no contrato de licença. Nada novo nasce sem ele.
+- **A IA dirige:** entende, decide, chama as ferramentas (`lib/lex-tools.js`), lê antes de afirmar e pergunta quando há ambiguidade. O mesmo núcleo (`conversarLex`) atende app, WhatsApp e Telegram.
+- **O código é o cinto**, dentro dos executores e nunca na frente da conversa: identidade, tenant/RLS, permissão, processo por ID, prazo, hash, idempotência, auditoria e recibo. A IA nunca é fonte de verdade para isso.
+- **Só o humano pratica**, com a frase exata digitada por ele: protocolo, ciência em intimação, confirmação de prazo, envio de mensagem com posição do escritório e aprovação de negociação.
+- `executeNaturalOfficeCommand` é ferramenta (`ordem_operacional`) e reserva quando a IA falha. Sem IA, o LEX diz isso com clareza e nunca fabrica sucesso.
+- **Tamanho da mudança:** pequena (local, sem mudar comportamento) → testes afetados; média → teste de regressão + testes do módulo; grande (Core, autenticação, tenant/RLS, cobrança, PJe, migração, vários módulos, tela crítica) → suíte completa + avaliação + revisão adversarial. Se crescer no caminho, suba a classificação.
+- **Todo bug deixa trava:** teste que falha antes da correção e passa depois. Na segunda ocorrência, vira validação ou regra do Core.
+- Teste prova comportamento determinístico; eval prova linguagem natural. Um não substitui o outro, e nenhum substitui homologação real.
+- **Alto risco** (autenticação, RLS, cobrança, PJe, prazos, documentos, migrações, Core): revisar como atacante — ID de outro escritório, replay, reinício, timeout, corrida. Falha é fechada.
+- **Git:** nunca na `main`. Ramo próprio a partir da base remota atual, sem dividir ramo ou pasta com outra sessão. Antes de editar, veja se já há PR do mesmo problema.
+- **Migração:** backup, contagem afetada e volta atrás antes; comparação antes/depois ao fim.
+- **Estados:** DONE, DONE_WITH_CONCERNS, BLOCKED, NEEDS_CONTEXT. Nunca "parcialmente concluído".
 
-## 1A. DISCIPLINA DE ENGENHARIA DO LEX
+## 2. Não reconstruir o que já existe
 
-Estas regras complementam a missão acima. Não substituem a lista-mestra nem autorizam redesenhar o produto.
+Procure a implementação atual antes de criar módulo. Não crie coordenador, recepção, WhatsApp ou Telegram
+paralelos para contornar defeito.
 
-### O LEX é vivo: a inteligência dirige, o código é o cinto de segurança
+## 3. Pente-fino do GitHub
 
-**Aviso legal obrigatório (fonte única: `lib/lex-aviso.js`):** o LEX é um assistente jurídico e
-não substitui as funções do advogado (Lei 8.906/1994). O aviso aparece embaixo da marca em toda
-tela (`lexAvisoHtml()` em `office-ui-base.js`, tela de login), entra nos prompts que governam a
-inteligência (gestor e recepção), volta no campo `aviso` de `/api/vivo/conversar` e consta do
-contrato de licença. Nenhuma tela, canal ou prompt novo pode nascer sem ele.
+PR antigo: comparar com a `main` atual, aproveitar só o que ainda vale e fechar o que foi substituído.
+`bot.js` e `index.html` recebem edição cirúrgica, nunca troca do arquivo inteiro.
 
-O LEX é um agente, não um chat com botões nem um roteiro de comandos. O titular fala
-com ele como fala com um assessor — em qualquer forma de dizer, por app, WhatsApp ou
-Telegram — e o LEX entende, age enquanto conversa, toma iniciativa e volta com o
-resultado. Isso é o produto. Mecanizá-lo (frases fixas, padrões de comando, cartões
-prontos, "IA só escreve") é regressão, não segurança.
+## 4. Lista-mestra
 
-Divisão de papéis, fixa:
+`docs/LEX_LISTA_MESTRA.md` é o checklist obrigatório. Novo ✅ só com evidência rastreável.
 
-- **A IA dirige:** entende a intenção pelo contexto, decide o que fazer, escolhe e chama
-  as ferramentas (`lib/lex-tools.js` + as do processo em contexto), lê antes de afirmar,
-  pergunta quando há ambiguidade (nunca escolhe o primeiro), toma iniciativa ao ver risco,
-  conversa como gente. O mesmo núcleo (`conversarLex`) atende as três portas.
-- **O código é o cinto**, e mora DENTRO dos executores das ferramentas, nunca na frente
-  da conversa: identidade, tenant/RLS, permissões por perfil, seleção de processo por ID,
-  cálculo de prazo, hashes, idempotência, persistência, auditoria e recibos. A IA nunca é
-  fonte de verdade para prazo, permissão, tenant, saldo, hash, estado de tarefa, entrega
-  de canal ou existência de documento — mas é ela quem decide pedir essas verdades ao código.
-- **Atos que só o humano pratica** (a frase exata digitada por ele, jamais pelo modelo):
-  protocolo, ciência em intimação, confirmação de prazo, envio de mensagem com posição do
-  escritório, aprovação de negociação. O executor recusa essas ordens vindas da ferramenta.
-- **O executor determinístico de ordens** (`executeNaturalOfficeCommand`) é uma FERRAMENTA
-  do LEX (`ordem_operacional`) e a RESERVA quando a IA não está disponível. Ele fica na
-  frente da conversa apenas para comandos com barra, frases de confirmação e escolha
-  pendente ("1", "2", CNJ).
-- **Sem IA (sem chave, sem crédito, falha):** o LEX diz isso com clareza e opera pelo
-  executor. Nunca fabrica sucesso, nunca finge que conversou.
+## 5. Um único LEX
 
-Se a mesma entrada deve produzir a mesma resposta correta por definição (um cálculo, uma
-permissão, um estado), implemente em código determinístico e cubra com teste — como
-ferramenta ou cinto, não como porta.
+App, WhatsApp e Telegram são três portas do mesmo Core. O usuário não escolhe IA nem decora comando.
+Pessoa ou processo ambíguo: perguntar, nunca pegar o primeiro. "Vou preparar" sem criar a tarefa é falha.
 
-### Dimensionar antes de alterar
+## 6. WhatsApp e Telegram
 
-Classificar mentalmente cada mudança pelo raio de impacto:
+Os canais já existem: não recriar Evolution, instância ou Telegram, nem trocar webhook sem evidência. Só
+peça QR, token ou credencial com prova de que se perdeu ou ficou inválido.
 
-- **pequena:** ajuste mecânico/local, sem mudança de comportamento;
-- **média:** correção ou comportamento localizado;
-- **grande:** contrato, Core, autenticação, tenant/RLS, billing, PJe, migração, arquitetura, múltiplos módulos ou UX crítica.
+## 7. Interface
 
-Pequena: testes diretamente afetados.
-Média: teste de regressão + testes do módulo/fluxo.
-Grande: suíte relevante completa + avaliação do comportamento + revisão adversarial.
+Celular, tablet e desktop. Nenhuma tela promete função inexistente: sem botão morto, texto quebrado,
+carregamento infinito, sucesso falso ou dado divergente. "Precisa de você" diz quem, o quê, por quê e qual
+ação, com botão que funciona.
 
-Se o raio crescer durante a execução, elevar a classificação e os testes. Não transformar correção pequena em refatoração ampla sem necessidade.
+## 8. Estado do SaaS
 
-### Todo bug comportamental deixa uma trava permanente
+Não liberado para vários escritórios até o §9 passar em banco real. RLS, guarda de isolamento e cadastro de
+escritório já existem; não refazer. Ver `docs/SAAS_ISOLAMENTO.md`.
 
-Correção de bug não termina na edição. Deve existir um teste que falharia antes da correção e passe depois.
+## 9. Teste obrigatório de isolamento
 
-Falhas recorrentes deixam de depender de memória humana: na segunda ocorrência, transformar a prevenção em teste, validação, guard, script ou regra do Core. Não manter conhecimento crítico apenas em conversa, relatório ou comentário.
+Dois escritórios sintéticos, A contra B e B contra A, mesmo com IDs válidos do outro. Qualquer acesso
+cruzado bloqueia a venda. Roteiro: `docs/HOMOLOGACAO_MULTI_ESCRITORIO.md`.
 
-### Testes e avaliações têm papéis diferentes
+## 10. Migração do escritório atual
 
-- **teste:** prova comportamento determinístico, contrato, segurança e regressão;
-- **eval:** prova qualidade/comportamento do LEX em linguagem natural e fluxos com IA.
+Ele vira o primeiro tenant, sem perder nada, com backup e volta atrás.
 
-Feature comportamental do Core deve ter cenários de aceite reproduzíveis. A etapa 6 deve manter matriz de ordens naturais com variações de linguagem, ambiguidade, falta de contexto, permissão e efeito real.
+## 11. Canais por escritório
 
-Eval não substitui teste. Teste não substitui homologação real.
+Evolution, WhatsApp, Telegram, cota de IA, PJe e credenciais isolados por escritório.
 
-### Evidência mensurável por mudança
+## 12. Cobrança da licença
 
-Antes de declarar uma frente concluída, dizer qual comportamento observável mudou e guardar evidência que prove isso.
+Provedor: **Mercado Pago**. É a cobrança do escritório pelo software e nunca se mistura com honorários,
+cliente do processo ou valores da causa.
 
-Exemplos:
+## 13. Adapter Mercado Pago
 
-- canal: entrada real -> Core -> ação/resposta -> confirmação do provedor -> histórico;
-- Task Engine: ordem -> fila -> execução -> revisão, sem duplicidade;
-- RLS: A tenta IDs válidos de B e recebe bloqueio;
-- prazo: fonte oficial + timestamp + frescor + cálculo + autorização;
-- migração: contagens e hashes/relatório antes/depois.
+`lib/billing-mercadopago.js`, `lib/billing-routes.js` e `lib/license-policy.js`. O webhook valida a
+assinatura e confirma o recurso na API; o corpo recebido não é fonte de verdade.
 
-"Funcionou" sem rastro verificável não fecha etapa.
+## 14. Eventos de cobrança
 
-### Revisão adversarial para mudanças de alto risco
+`external_reference` identifica o `escritorio_id`. Evento sem escritório válido não altera nada; evento de A
+nunca altera B.
 
-Quem implementa não é a única fonte de validação em mudanças grandes.
+## 15. Cobrança não está homologada
 
-Para autenticação, RLS, billing, PJe, prazos, documentos, migrações e Core:
-- revisar como atacante;
-- tentar IDs de outro tenant;
-- repetir/reordenar webhooks;
-- simular restart;
-- testar timeout, fonte indisponível e resposta ambígua;
-- tentar duplicidade, corrida e replay;
-- verificar que falha é fechada e não fabrica sucesso.
+Teste unitário não basta: faltam sandbox e webhook reais e as provas do contrato (duplicado, falsificado,
+fora de ordem, replay).
 
-A revisão deve partir do artefato e dos critérios de aceite, não da justificativa de quem implementou.
+## 16. Política de licença
 
-### Isolamento de trabalho no Git
+Inadimplência nunca apaga autos, documentos ou histórico, nem corta de repente atividade jurídica crítica.
 
-Nunca desenvolver diretamente na `main`.
+## 17. Não ligar a cobrança antes da hora
 
-Cada frente usa branch própria a partir da base remota atual. Sessões/agentes que escrevem em paralelo não compartilham a mesma branch nem o mesmo worktree/checkout gravável.
+`LEX_LICENSE_GATE` fica em 0 até o tenant real. Sem `if(status…)` espalhado: tudo passa pela política central.
 
-Antes de editar:
-- confirmar repo, branch e base;
-- verificar PR concorrente do mesmo problema;
-- não carregar commits históricos não relacionados.
+## 18. PJe, Datajud e DJEN
 
-Depois:
-- testes verdes;
-- diff revisado;
-- PR;
-- revisão;
-- merge autorizado;
-- deploy;
-- homologação.
+Não simular integração. Guardar fonte, horário, evidência, frescor, resultado e erro. Prazo não nasce da IA.
+Consulta não é protocolo; protocolo exige autorização humana e recibo oficial.
 
-### Migrações e backfills são reversíveis
+## 19. Documentos
 
-Antes de migração estrutural ou alteração em massa:
-- snapshot/backup;
-- escopo e contagem afetada;
-- procedimento de rollback;
-- execução idempotente quando possível.
+Escritório, processo, versão, hash, MIME, origem e armazenamento durável. Nunca apagar a única cópia.
 
-Depois:
-- comparar antes/depois;
-- verificar perdas, duplicidades e vínculos;
-- registrar evidência.
+## 20. Segurança e dados no Git
 
-Migração de tenant, documentos, tarefas, históricos e billing nunca é validada apenas porque o SQL terminou sem erro.
-
-### Status de conclusão
-
-Usar estados objetivos nas frentes de engenharia:
-
-- **DONE:** implementação + testes + evidência + homologação exigida concluídos;
-- **DONE_WITH_CONCERNS:** concluído, mas há risco conhecido explicitamente registrado;
-- **BLOCKED:** não é possível continuar sem dependência externa/humana;
-- **NEEDS_CONTEXT:** falta informação essencial que não pode ser inferida com segurança.
-
-Não usar "parcialmente concluído" para maquiar pendência. Na lista-mestra, os estados oficiais e critérios de ✅ continuam prevalecendo.
-
-## 2. NÃO RECONSTRUIR O QUE JÁ EXISTE
-
-Preservar e terminar:
-
-- LEX Core / agente vivo;
-- Task Engine;
-- recuperação segura de tarefas;
-- agentes e playbooks;
-- pipeline;
-- Home;
-- processos;
-- prazos;
-- documentos;
-- recepção unificada;
-- WhatsApp/Evolution;
-- Telegram;
-- histórico por canal;
-- contexto processual;
-- Datajud;
-- PJe;
-- DJEN;
-- deadline truth/freshness;
-- autorização humana;
-- infraestrutura existente.
-
-Antes de criar qualquer módulo paralelo, procurar a implementação existente.
-
-Não criar “coordenador 2”, nova recepção, novo WhatsApp, novo Telegram ou outra casca para contornar defeito no código atual.
-
-## 3. PENTE-FINO DO GITHUB
-
-Auditar a main atual linha funcional por linha funcional e examinar todos os PRs abertos contra a base atual.
-
-Para cada PR:
-
-- identificar o objetivo;
-- verificar se a mudança já existe na main;
-- identificar sobreposição;
-- verificar regressões;
-- aproveitar apenas o que continua válido;
-- fechar/descartar PR obsoleto quando substituído;
-- evitar carregar commits históricos não relacionados.
-
-Não acumular vários PRs concorrentes para o mesmo problema.
-
-Arquivos grandes, especialmente bot.js e index.html, devem receber edição cirúrgica. Não substituir o arquivo inteiro por causa de uma alteração pequena.
-
-## 4. LISTA-MESTRA FUNCIONAL
-
-Usar docs/LEX_LISTA_MESTRA.md como checklist obrigatório de 16 etapas:
-
-1. Telegram — transporte/polling
-2. Recepção unificada WhatsApp + Telegram
-3. Histórico/resposta pelo canal correto
-4. Task Engine — recuperação segura
-5. Pipeline/Home/status
-6. LEX vivo — linguagem natural realmente EXECUTA
-7. WhatsApp ponta a ponta
-8. Telegram ponta a ponta
-9. Interface celular
-10. Interface tablet/desktop
-11. Processo/contexto correto
-12. “Precisa de você”
-13. Botões/ações reais
-14. PJe autenticado + autorização + intimações/citações
-15. Prazo oficial/auditável + Datajud/PJe/DJEN
-16. Regressão completa + produção
-
-Preservar estados já homologados e registrar evidência rastreável. Não inventar novo ✅.
-
-As etapas 4, 5, 7 e 8 podem ser homologadas independentemente da conclusão da etapa 6.
-
-## 5. ETAPA 6 — UM ÚNICO LEX
-
-Web/App, WhatsApp e Telegram são três portas do mesmo LEX Core.
-
-Fluxo esperado:
-
-entrada
-→ identidade
-→ canal
-→ contexto
-→ intenção
-→ pessoa/processo/documentos
-→ Core
-→ execução direta ou Task Engine/playbook
-→ resultado
-→ resposta pelo canal correto.
-
-O operador não deve escolher IA ou setor e não deve decorar comandos.
-
-Exemplos obrigatórios:
-
-- “responda a Leidyanny”
-- “analise esse processo”
-- “faça a contestação”
-- “veja o que precisa de mim”
-- “mande isso no WhatsApp”
-- “cadastre esse cliente”
-
-Ambiguidade de pessoa ou processo: PERGUNTAR. Nunca escolher o primeiro resultado.
-
-“Faça a contestação desse processo” só passa no aceite se resultar em ação real:
-
-processo correto
-→ Task Engine
-→ playbook correto
-→ produção
-→ revisão humana.
-
-Responder “vou preparar” sem criar/executar a tarefa é falha.
-
-## 6. WHATSAPP E TELEGRAM
-
-Os canais já existem.
-
-NÃO:
-
-- recriar Evolution;
-- recriar instância;
-- recriar Telegram;
-- pedir token novamente;
-- pedir QR novamente;
-- trocar webhook sem evidência.
-
-Somente pedir QR/token/credencial quando houver evidência objetiva de perda ou invalidade.
-
-WhatsApp #7 só fecha com:
-
-mensagem real
-→ webhook
-→ recepção
-→ Core
-→ execução/resposta
-→ Evolution
-→ entrega
-→ histórico.
-
-Telegram #8 exige prova equivalente.
-
-## 7. INTERFACE
-
-Auditar celular, tablet e desktop.
-
-Nenhuma tela pode prometer função inexistente.
-
-Eliminar:
-
-- botão morto;
-- atalho sem efeito;
-- texto quebrado;
-- encoding quebrado;
-- seleção aleatória de processo;
-- dados divergentes entre Home/Processos/Prazos;
-- loading infinito;
-- sucesso falso;
-- fallback enganoso.
-
-“Precisa de você” deve mostrar:
-
-QUEM
-+ O QUÊ
-+ POR QUÊ
-+ QUAL AÇÃO
-+ botão que leva/executa a ação correta.
-
-## 8. ESTADO ATUAL DE SAAS
-
-O LEX atual deve ser tratado como single-tenant até prova contrária.
-
-Não declarar SaaS multi-tenant pronto.
-
-A arquitetura comercial deve evoluir o sistema atual, sem criar um segundo produto.
-
-Implementar:
-
-- usuários individuais;
-- escritório/tenant;
-- associação usuário → escritório;
-- escritorio_id nas entidades necessárias;
-- autorização no servidor;
-- isolamento no banco;
-- RLS ou mecanismo equivalente comprovado;
-- service role somente no backend.
-
-Não confiar apenas em WHERE escritorio_id = ... .
-
-O banco também precisa impedir acesso cruzado.
-
-## 9. TESTE OBRIGATÓRIO DE ISOLAMENTO
-
-Criar dois escritórios sintéticos:
-
-ESCRITÓRIO A
-ESCRITÓRIO B
-
-Com usuários e dados distintos.
-
-Provar que A não consegue:
-
-- listar processo de B;
-- buscar processo de B;
-- abrir processo de B;
-- alterar processo de B;
-- exportar processo/documento de B;
-- acessar tarefa de B;
-- usar IA com documento de B;
-- consultar histórico de B;
-- acessar usuário de B;
-- criar recepção em B;
-- executar ferramenta contra B;
-
-mesmo fornecendo manualmente IDs válidos pertencentes a B.
-
-Executar também B contra A.
-
-Qualquer acesso cruzado bloqueia a declaração de produto comercial.
-
-## 10. MIGRAÇÃO DO ESCRITÓRIO ATUAL
-
-O escritório atual deve virar o primeiro tenant.
-
-Não perder:
-
-- processos;
-- documentos;
-- tarefas;
-- prazos;
-- recepção;
-- WhatsApp;
-- Telegram;
-- histórico;
-- configurações;
-- pipeline.
-
-Antes de migração estrutural: backup + procedimento reversível.
-
-## 11. CANAIS POR TENANT
-
-Preparar arquitetura para configuração isolada por escritório:
-
-- Evolution;
-- WhatsApp;
-- Telegram;
-- IA/cota;
-- PJe;
-- demais credenciais externas.
-
-Não misturar mensagens ou credenciais entre escritórios.
-
-Não significa obrigatoriamente um Render por cliente. Significa isolamento lógico e operacional comprovado.
-
-## 12. BILLING — ASSINATURA DO LEX
-
-Billing é cobrança do escritório pela licença do software.
-
-NUNCA misturar com:
-
-- honorários advocatícios;
-- cliente do processo;
-- cobrança judicial;
-- valores do processo.
-
-Um domínio não pode alterar o outro.
-
-O primeiro adapter preparado é Asaas.
-
-Arquitetura desejada:
-
-billing provider
-→ adapter Asaas
-→ webhook
-→ licença do escritorio_id
-→ política de acesso.
-
-Não espalhar lógica específica do Asaas pelo LEX.
-
-## 13. ESTADO DO ADAPTER ASAAS
-
-Existe implementação preparada/local descrita com:
-
-- lib/billing-asaas.js
-- lib/billing-routes.js
-- test/billing-asaas.test.js
-- test/billing-routes.test.js
-- alteração em config/lex.env.example
-
-Variáveis:
-
-- ASAAS_ENV
-- ASAAS_API_KEY
-- ASAAS_WEBHOOK_TOKEN
-
-Rotas preparadas:
-
-- POST /api/billing/asaas
-- POST /api/webhook-asaas
-
-Autenticação:
-
-header asaas-access-token comparado com ASAAS_WEBHOOK_TOKEN.
-
-Sem token configurado: 503.
-Token inválido: 401.
-Método inadequado: 405.
-
-Antes de assumir que esses arquivos estão integrados à main, verificar o estado real do repositório e reaplicar apenas o que ainda for necessário.
-
-## 14. EVENTOS ASAAS
-
-Eventos previstos:
-
-- PAYMENT_RECEIVED
-- PAYMENT_CONFIRMED
-- PAYMENT_ANTICIPATED
-- PAYMENT_OVERDUE
-- PAYMENT_REFUNDED
-- PAYMENT_DELETED
-- SUBSCRIPTION_UPDATED
-- SUBSCRIPTION_INACTIVATED
-- SUBSCRIPTION_DELETED
-
-externalReference deve identificar escritorio_id.
-
-Evento sem tenant válido não pode criar ou escolher escritório arbitrariamente.
-
-Evento de A nunca altera B.
-
-## 15. BILLING NÃO ESTÁ HOMOLOGADO
-
-Não considerar o billing pronto apenas porque testes unitários passaram.
-
-Antes de produção, implementar/verificar:
-
-- idempotência persistente no banco;
-- event.id persistido;
-- proteção contra eventos fora de ordem;
-- reconciliação com API do provedor quando estado for ambíguo;
-- vínculo customer/subscription/payment ↔ escritorio_id;
-- teste de webhook duplicado;
-- webhook falsificado;
-- replay após restart;
-- pagamento A não altera B;
-- cancelamento A não afeta B;
-- observabilidade sem segredo;
-- sandbox real;
-- webhook real;
-- homologação.
-
-## 16. POLÍTICA DE LICENÇA
-
-Estados mínimos:
-
-- trialing
-- active
-- past_due
-- suspended
-- canceled
-
-Não apagar autos, documentos ou histórico por inadimplência.
-
-Não destruir dados quando assinatura for cancelada.
-
-Implementar política explícita de:
-
-- tolerância;
-- bloqueio de nova IA;
-- bloqueio de ações que geram custo;
-- escrita;
-- leitura;
-- exportação;
-- reativação;
-- retenção.
-
-Não bloquear abruptamente atividade jurídica crítica apenas porque um webhook de cobrança chegou.
-
-Estado comercial deve ser reconciliável e auditável.
-
-## 17. NÃO LIGAR BILLING PREMATURAMENTE
-
-Se escritorio_id/identidade/RLS ainda não estiverem implementados de verdade:
-
-NÃO ligar gate de cobrança no Task Engine, IA, WhatsApp ou produção.
-
-Pode preservar módulos e testes preparados.
-
-Depois do tenant real:
-
-webhook
-→ escritório correto
-→ licença persistente
-→ policy/gate central
-→ Core/Task Engine/IA/canais.
-
-Não espalhar if(status...) por dezenas de arquivos.
-
-Criar política central de licença.
-
-## 18. PJe / DATAJUD / DJEN
-
-Não simular integração.
-
-Guardar:
-
-- fonte;
-- timestamp;
-- evidência;
-- frescor;
-- resultado;
-- erro.
-
-Prazo jurídico não pode nascer de alucinação da IA.
-
-PJe precisa distinguir consulta ≠ protocolo.
-
-Protocolo exige autorização humana quando aplicável e recibo/evidência oficial.
-
-Testar:
-
-- sessão válida;
-- sessão expirada;
-- indisponibilidade;
-- timeout;
-- resultado ambíguo;
-- reconciliação.
-
-## 19. DOCUMENTOS
-
-Documento jurídico deve possuir:
-
-- tenant/escritório;
-- processo;
-- versão;
-- hash;
-- MIME;
-- origem;
-- timestamps;
-- armazenamento durável.
-
-Nunca apagar a única cópia.
-
-Testar:
-
-- upload interrompido;
-- arquivo inválido;
-- hash divergente;
-- recuperação;
-- backup;
-- restore.
-
-## 20. SEGURANÇA E DADOS NO GIT
-
-Auditar repo e histórico.
-
-Distinguir “contexto jurídico escrito no código” de “dado pessoal/segredo realmente exposto”.
-
-Localizar concretamente:
-
-arquivo
-+ linha/commit
-+ natureza do dado
-+ impacto.
-
-Se houver credencial exposta:
-
-remover da versão atual
-+ rotacionar
-+ avaliar histórico.
-
+Nenhum segredo nem dado do escritório no produto. Credencial exposta: remover, trocar e avaliar o histórico.
 Não afirmar vazamento sem evidência.
 
-Não deixar dados específicos do escritório incorporados ao produto comercial compartilhado.
+## 21. Operação comercial
 
-## 21. OPERAÇÃO COMERCIAL
-
-Antes de declarar pronto para vender, validar:
-
-- autenticação;
-- autorização;
-- multi-tenancy;
-- RLS;
-- documentos;
-- backup;
-- restore;
-- migração;
-- rollback;
-- observabilidade;
-- tratamento de erro;
-- limites de upload;
-- concorrência;
-- rate limit;
-- sessões;
-- revogação;
-- onboarding;
-- configuração por escritório;
-- cota/orçamento de IA;
-- recuperação após restart.
+Antes de dizer "pronto para vender", cumprir a lista do contrato.
 
 ## 22. PRs
 
-Não criar tempestade de PRs.
+Poucos e coerentes. Merge só com CI verde, diff revisado, revisão resolvida e autorização. O CodeRabbit não
+revisa mais sozinho: acione pelo comentário do PR e passe o diff pelo `code-reviewer`. Depois: deploy → homologação.
 
-Preferir um trilho de integração coerente.
+## 23. Quando parar para o titular
 
-Antes de abrir PR: verificar se já existe PR da mesma mudança.
+Só para login, 2FA, QR ou credencial que falte, gasto, ação externa sensível ou homologação física. Peça UMA
+ação objetiva e continue o resto. Decisão técnica se resolve examinando código, testes e infraestrutura.
 
-Antes de merge:
+## 24. Critério final
 
-CI verde
-+ CodeRabbit resolvido
-+ diff revisado
-+ sem regressão conhecida.
+O LEX só é declarado PRONTO com todos os itens do §24 do contrato comprovados.
 
-Depois:
+## Método — Agent Skills
 
-merge
-→ deploy
-→ homologação.
+Pacote em `.claude/` (índice: `.claude/AGENT-SKILLS.md`). Este arquivo prevalece sobre o pacote.
 
-Só então encerrar a pendência correspondente.
-
-## 23. QUANDO PARAR PARA O TITULAR
-
-Não interromper por decisão técnica que possa ser resolvida examinando código, testes, banco ou infraestrutura.
-
-Interromper somente se precisar necessariamente de:
-
-- login humano;
-- 2FA;
-- QR realmente necessário;
-- credencial inexistente;
-- autorização para gasto/plano pago;
-- autorização para ação externa sensível;
-- homologação física impossível de realizar sozinho.
-
-Nesse caso: pedir UMA ação objetiva. Depois continuar.
-
-## 24. CRITÉRIO FINAL
-
-LEX só pode ser declarado PRONTO quando:
-
-- lista-mestra funcional concluída;
-- Core executa ordens naturais;
-- Task Engine recupera com segurança;
-- WhatsApp E2E homologado;
-- Telegram E2E homologado;
-- interface celular/tablet/desktop homologada;
-- processo/contexto seguro;
-- botões reais;
-- PJe/Datajud/DJEN no nível prometido;
-- prazos auditáveis;
-- produção no commit correto;
-- regressão completa verde;
-- usuários individuais;
-- multi-tenancy comprovado;
-- teste A/B sem vazamento;
-- billing isolado por tenant, se habilitado comercialmente;
-- documentos/versionamento seguros;
-- backup/restore testados;
-- rollback testado;
-- onboarding operacional;
-- nenhum defeito conhecido capaz de causar acesso cruzado, perda silenciosa de documento/prazo ou ação externa não autorizada.
-
-## ORDEM FINAL
-
-Não entregue outro relatório dizendo o que falta.
-
-Use este documento como contrato de execução.
-
-Examine o estado real, reaproveite o que já existe, corrija o que falta, teste, integre, implante e homologue.
-
-Não reconstrua o LEX.
-
-Não pare entre etapas sem bloqueio humano real.
-
-**MISSÃO FINAL: ENTREGUE O LEX JURÍDICO FUNCIONAL E COMERCIAL.**
-
-## MÉTODO DE ENGENHARIA — AGENT SKILLS
-
-Este repositório traz em `.claude/` o pacote **addyosmani/agent-skills** (25 skills de engenharia, 9 comandos, 4 subagentes). Leia `.claude/AGENT-SKILLS.md` e a skill `using-agent-skills` no início de cada sessão. Fluxo obrigatório para qualquer frente:
-
-`/spec` (o que) → `/plan` (tarefas pequenas) → `/build` (uma fatia, teste antes do código) → `/test` (prova) → `/review` (cinco eixos: correção, legibilidade, arquitetura, segurança, desempenho) → `/ship` (deploy + homologação).
-
-Regras que se somam às deste arquivo, sem substituí-las:
-- Nenhuma tarefa é "concluída" sem teste passando e evidência registrada (skill `test-driven-development`).
-- Toda mudança em autenticação, chaves, webhooks, tenant/isolamento ou dados de cliente passa pela skill `security-and-hardening` e pelo subagente `security-auditor` antes do PR.
-- Código legado só é removido pela skill `deprecation-and-migration` (medir uso → avisar → migrar → remover).
-- Ao se perder ou quebrar algo: skill `debugging-and-error-recovery` — reproduzir antes de corrigir.
+- Mudança média ou grande: `/spec` → `/plan` → `/build` → `/test` → `/review` → `/ship`. Mudança pequena segue o §1A.
+- Autenticação, chaves, webhooks, isolamento ou dado de cliente: skill `security-and-hardening` e subagente `security-auditor` antes do PR.
+- Remover código legado: `deprecation-and-migration`. Algo quebrou: `debugging-and-error-recovery`, reproduzindo antes de corrigir.
