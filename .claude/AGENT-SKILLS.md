@@ -51,3 +51,4 @@ Instaladas em `.claude/`. Não alteram o código do produto; são regras de trab
 - `security-auditor`
 - `test-engineer`
 - `web-performance-auditor`
+- `ecc-silent-failure-hunter` (piloto de outra origem, somente leitura; ver `docs/ECC_PILOTO.md`)
