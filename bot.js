@@ -108,6 +108,7 @@ const {createDeadlineScheduler} = require('./lib/deadline-scheduler');
 const { createSupabaseRequest, requireSuccess, rowsFromResult } = require('./lib/supabase');
 const { createLeituraEstrita } = require('./lib/config-estrita');
 const { createRevogacaoPorPerfil } = require('./lib/revogacao-perfil');
+const { createCodigoRecuperacao } = require('./lib/codigo-recuperacao');
 const { modelsFor, channelModelsFor, legalModelFor, admission: aiAdmission } = require('./lib/ai-runtime');
 const {readDocument,mustBlockReading,unreadMessage} = require('./lib/document-reader');
 const http = require('http');
@@ -9892,6 +9893,9 @@ function validarToken(token) {
     // Perfil compartilhado revogado depois que este token foi emitido.
     const revogacaoPerfil = _revogacaoPerfilLex();
     if(revogacaoPerfil && revogacaoPerfil.barrado(p, ts, u)) return null;
+    // Conta que criou senha nova pelo "Esqueceu a senha?": sessões anteriores caem.
+    const recuperacao = u ? _codigoRecuperacaoLex() : null;
+    if(recuperacao && recuperacao.barradoConta(u, ts)) return null;
     if(typeof p !== 'string' || !Object.hasOwn(PERMS, p)) return null;
     if(!Number.isSafeInteger(ts) || ts <= 0 || ts > Date.now()) return null;
     const agora = Date.now();
@@ -9934,6 +9938,104 @@ function revogarSessoesDoPerfilLex(perfil) {
     } catch(e) {}
   }
   return encerradas;
+}
+function revogarSessoesDaContaLex(contaId) {
+  let encerradas = 0;
+  if(global._sessaoAtividade) for(const tk of [...global._sessaoAtividade.keys()]) {
+    try {
+      const d = JSON.parse(Buffer.from(String(tk),'base64url').toString());
+      if(d && d.u === contaId) {
+        global._sessaoAtividade.delete(tk); global._tokensRevogados.add(tk);
+        try { encerrarSseDoTokenLex(tk); } catch(e) {}
+        encerradas++;
+      }
+    } catch(e) {}
+  }
+  return encerradas;
+}
+// "Esqueceu a senha?" sem e-mail: código de recuperação mostrado uma vez para a
+// pessoa guardar (ao entrar sem código, ao trocar a senha e ao usar o código).
+// Vale para o Administrador e para as contas individuais. Fica guardado só o
+// resumo embaralhado: o do Administrador na tabela config (RECUPERACAO_ADMIN),
+// o das contas junto da conta.
+async function lerRecuperacaoPerfilLex(perfil) {
+  const r = await sbReq('GET','config',null,{chave:'eq.RECUPERACAO_'+String(perfil).toUpperCase(), select:'valor'});
+  const linhas = rowsFromResult(r, 'Ler código de recuperação');
+  return (linhas[0] && linhas[0].valor) || null;
+}
+async function salvarRecuperacaoPerfilLex(perfil, resumo) {
+  const chave = 'RECUPERACAO_'+String(perfil).toUpperCase();
+  const existe = rowsFromResult(await sbReq('GET','config',null,{chave:'eq.'+chave, select:'id'}), 'Consultar código de recuperação');
+  const resposta = existe.length
+    ? await sbReq('PATCH','config',{valor:resumo},{chave:'eq.'+chave},{'Prefer':'return=representation'})
+    : await sbReq('POST','config',{chave,valor:resumo},{},{'Prefer':'return=representation'});
+  const gravados = rowsFromResult(resposta, 'Salvar código de recuperação');
+  if(!gravados.some(row => row.chave === chave)) throw Object.assign(new Error('O banco não confirmou o código de recuperação.'), { status:502 });
+  return true;
+}
+function _codigoRecuperacaoLex() {
+  if(!global._codigoRecuperacao && typeof createCodigoRecuperacao === 'function') {
+    global._codigoRecuperacao = createCodigoRecuperacao({
+      senhaForte: (senha) => LexUsers.senhaForte(senha),
+      localizar: async (alvo) => {
+        if(alvo && alvo.perfil === 'admin') return { chave:'perfil:admin', tipo:'perfil', perfil:'admin' };
+        if(alvo && alvo.email) {
+          const conta = await equipeLex.buscarAtivaPorEmail(alvo.email);
+          return conta ? { chave:'conta:'+conta.id, tipo:'conta', id:conta.id } : null;
+        }
+        return null;
+      },
+      lerResumo: async (destino) => destino.tipo === 'perfil' ? lerRecuperacaoPerfilLex(destino.perfil) : equipeLex.resumoRecuperacao(destino.id),
+      gravarResumo: async (destino, resumo) => destino.tipo === 'perfil' ? salvarRecuperacaoPerfilLex(destino.perfil, resumo) : equipeLex.definirResumoRecuperacao(destino.id, resumo),
+      aplicarSenha: async (destino, senha) => {
+        if(destino.tipo === 'perfil') {
+          if(!await salvarSenhaSupabase(destino.perfil, senha)) throw Object.assign(new Error('O banco não confirmou a senha nova. Ela não foi trocada; tente de novo.'), { status:502 });
+          revogarSessoesDoPerfilLex(destino.perfil);
+          return;
+        }
+        await equipeLex.trocarSenha(destino.id, senha);
+        revogarSessoesDaContaLex(destino.id);
+      }
+    });
+  }
+  return global._codigoRecuperacao || null;
+}
+// Quem entra e ainda não tem código recebe um agora (mostrado uma vez na tela).
+// Falha do banco aqui nunca impede a entrada.
+async function _codigoSeFaltarLex(destino) {
+  try {
+    const rec = _codigoRecuperacaoLex();
+    if(!rec || await rec.temCodigo(destino)) return null;
+    return await rec.emitir(destino);
+  } catch(e) { console.warn('[Lex] Código de recuperação não emitido:', e.message || e); return null; }
+}
+async function _novoCodigoLex(destino) {
+  try { const rec = _codigoRecuperacaoLex(); return rec ? await rec.emitir(destino) : null; }
+  catch(e) { console.warn('[Lex] Código de recuperação não emitido:', e.message || e); return null; }
+}
+// Senha provisória que o Administrador entrega a um cliente: 12 caracteres com letras e números.
+function gerarSenhaProvisoriaLex() {
+  const letras = 'ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz', numeros = '23456789', todos = letras + numeros;
+  let s = letras[CRYPTO.randomInt(0, letras.length)] + numeros[CRYPTO.randomInt(0, numeros.length)];
+  while(s.length < 12) s += todos[CRYPTO.randomInt(0, todos.length)];
+  return s.split('').sort(() => CRYPTO.randomInt(0, 3) - 1).join('');
+}
+// Alvo da recuperação: o e-mail da conta individual ou o perfil Administrador.
+function _alvoRecuperacaoLex(b) {
+  if(b && typeof b.email === 'string' && b.email.trim()) return { email: b.email.trim() };
+  if(b && b.perfil === 'admin') return { perfil: 'admin' };
+  if(b && b.perfil === 'secretaria') throw Object.assign(new Error('A senha da Secretária é trocada pelo Administrador, em Senhas e acesso.'), { status:400 });
+  throw Object.assign(new Error('Informe o e-mail da conta ou escolha Administrador.'), { status:400 });
+}
+// Limite próprio por endereço (não gasta as tentativas de login).
+function _limiteRecuperacaoLex(ip) {
+  if(!global._recuperacaoTentativas) global._recuperacaoTentativas = new Map();
+  const agora = Date.now(), chave = String(ip || 'desconhecido');
+  const e = global._recuperacaoTentativas.get(chave) || { n:0, desde:agora };
+  if(agora - e.desde > 15*60*1000) { e.n = 0; e.desde = agora; }
+  e.n++; global._recuperacaoTentativas.set(chave, e);
+  if(global._recuperacaoTentativas.size > 500) for(const [k,v] of global._recuperacaoTentativas) if(agora - v.desde > 15*60*1000) global._recuperacaoTentativas.delete(k);
+  return e.n <= 10;
 }
 // Poda: sessão inativa há mais de AUTH_IDLE_MS sai do mapa; token revogado cujo
 // carimbo (ts) já passou de AUTH_IDLE_MS não precisa mais ficar na lista, pois
@@ -10885,7 +10987,8 @@ const server = http.createServer(async (req, res) => {
   // Negação por padrão: toda rota /api/* exige sessão válida, salvo as públicas
   // abaixo, que têm autenticação própria (senha, segredo de webhook ou conector).
   const ROTAS_PUBLICAS_LEX = new Set(['/api/login', '/api/ping', '/api/webhook-whatsapp',
-    '/api/whatsapp/webhook', '/api/conector/andamento', '/api/webhook-mercadopago', '/api/auth/refresh']);
+    '/api/whatsapp/webhook', '/api/conector/andamento', '/api/webhook-mercadopago', '/api/auth/refresh',
+    '/api/senha/recuperar']);
   if(url.startsWith('/api/') && !ROTAS_PUBLICAS_LEX.has(url) && !validarToken(getToken(req))) {
     res.writeHead(401, CORS);
     res.end(JSON.stringify({error:'Nao autenticado'}));
@@ -10926,8 +11029,9 @@ const server = http.createServer(async (req, res) => {
         if(!conta || !Object.hasOwn(PERMS, conta.papel)) { res.writeHead(401,corsHeaders(req)); res.end(JSON.stringify({error:'E-mail ou senha incorretos'})); return; }
         const tokenConta = gerarToken(conta.papel, conta.id);
         global._sessaoAtividade.set(tokenConta, Date.now());
+        const codigoConta = await _codigoSeFaltarLex({ chave:'conta:'+conta.id, tipo:'conta', id:conta.id });
         res.writeHead(200, corsHeaders(req));
-        res.end(JSON.stringify({ok:true, token:tokenConta, perfil:conta.papel, conta:{id:conta.id,nome:conta.nome,email:conta.email,senior:conta.senior}, ...PERMS[conta.papel]}));
+        res.end(JSON.stringify({ok:true, token:tokenConta, perfil:conta.papel, conta:{id:conta.id,nome:conta.nome,email:conta.email,senior:conta.senior}, ...PERMS[conta.papel], ...(codigoConta?{codigoRecuperacao:codigoConta}:{})}));
         return;
       }
       if(typeof b.perfil !== 'string' || !Object.hasOwn(PERMS, b.perfil) || typeof b.senha !== 'string' || !b.senha) { res.writeHead(401,corsHeaders(req)); res.end(JSON.stringify({error:'Perfil ou senha invalidos'})); return; }
@@ -10955,12 +11059,37 @@ const server = http.createServer(async (req, res) => {
       global._sessaoAtividade.set(token, Date.now());
       _registrarTempoUso(b.perfil, 'login', Date.now()).catch(e=>
         console.warn('[tempo] falha ao registrar login automático:', e.message));
+      const codigoPerfil = b.perfil === 'admin' ? await _codigoSeFaltarLex({ chave:'perfil:admin', tipo:'perfil', perfil:'admin' }) : null;
       res.writeHead(200, corsHeaders(req));
-      res.end(JSON.stringify({ok:true, token, perfil:b.perfil, ...PERMS[b.perfil]}));
+      res.end(JSON.stringify({ok:true, token, perfil:b.perfil, ...PERMS[b.perfil], ...(codigoPerfil?{codigoRecuperacao:codigoPerfil}:{})}));
     } catch(e) { res.writeHead(_statusErroLex(e),corsHeaders(req)); res.end(JSON.stringify({error:e.message})); }
     return;
   }
   
+  // ── ESQUECEU A SENHA: código de recuperação (sem e-mail) ──
+  if(url==='/api/senha/recuperar' && req.method==='POST') {
+    try {
+      if(!_limiteRecuperacaoLex(ipClienteLex(req))) { res.writeHead(429,corsHeaders(req)); res.end(JSON.stringify({error:'Muitas tentativas. Aguarde 15 minutos.'})); return; }
+      const rec = _codigoRecuperacaoLex();
+      if(!rec) { res.writeHead(503,corsHeaders(req)); res.end(JSON.stringify({error:'Recuperação de senha indisponível neste servidor.'})); return; }
+      const bRec = await lerBody(req);
+      const out = await rec.recuperar(_alvoRecuperacaoLex(bRec), bRec && bRec.codigo, bRec && bRec.novaSenha);
+      res.writeHead(200,corsHeaders(req)); res.end(JSON.stringify({ok:true, msg:'Senha nova gravada. Entre com ela.', codigoRecuperacao:out.codigoRecuperacao}));
+    } catch(e) { res.writeHead(e.status||500,corsHeaders(req)); res.end(JSON.stringify({error:e.status?e.message:'Falha ao recuperar a senha.'})); }
+    return;
+  }
+  // Código de recuperação novo para quem está dentro (perdeu o anterior).
+  if(url==='/api/senha/novo-codigo' && req.method==='POST') {
+    const perfilNc = validarToken(getToken(req));
+    if(!perfilNc) { res.writeHead(401,corsHeaders(req)); res.end(JSON.stringify({error:'Não autenticado'})); return; }
+    const contaNc = contaDoToken(getToken(req));
+    if(!contaNc && perfilNc !== 'admin') { res.writeHead(400,corsHeaders(req)); res.end(JSON.stringify({error:'A Secretária recupera a senha pelo Administrador.'})); return; }
+    const codigoNc = await _novoCodigoLex(contaNc ? { chave:'conta:'+contaNc, tipo:'conta', id:contaNc } : { chave:'perfil:admin', tipo:'perfil', perfil:'admin' });
+    if(!codigoNc) { res.writeHead(502,corsHeaders(req)); res.end(JSON.stringify({error:'Não consegui gravar o código agora. Tente de novo.'})); return; }
+    res.writeHead(200,corsHeaders(req)); res.end(JSON.stringify({ok:true, codigoRecuperacao:codigoNc}));
+    return;
+  }
+
   // ── EQUIPE: contas individuais (só administrador gerencia) ──
   if(url==='/api/equipe' || url.startsWith('/api/equipe/')) {
     const perfilEq = validarToken(getToken(req));
@@ -10974,7 +11103,8 @@ const server = http.createServer(async (req, res) => {
         if(!contaEq) throw Object.assign(new Error('Entre com a sua conta individual para trocar a própria senha.'),{status:400});
         const bs = await lerBody(req);
         const out = await equipeLex.trocarPropriaSenha(contaEq, bs?.senhaAtual, bs?.senhaNova);
-        res.writeHead(200,corsHeaders(req)); res.end(JSON.stringify({ok:true, conta:out})); return;
+        const codigoMs = await _novoCodigoLex({ chave:'conta:'+contaEq, tipo:'conta', id:contaEq });
+        res.writeHead(200,corsHeaders(req)); res.end(JSON.stringify({ok:true, conta:out, ...(codigoMs?{codigoRecuperacao:codigoMs}:{})})); return;
       }
       if(perfilEq !== 'admin') { res.writeHead(403,corsHeaders(req)); res.end(JSON.stringify({error:'Só advogado ou administrador vê a equipe'})); return; }
       // Leitura para todo advogado; alterações só para o sênior (ou o titular).
@@ -10992,6 +11122,14 @@ const server = http.createServer(async (req, res) => {
         out = await equipeLex.desativar(String(b?.id||''));
       }
       else if(url==='/api/equipe/senha' && req.method==='POST') out = await equipeLex.trocarSenha(String(b?.id||''), b?.senha);
+      else if(url==='/api/equipe/senha-provisoria' && req.method==='POST') {
+        // O Administrador gera uma senha provisória e entrega à pessoa; as sessões dela caem.
+        const idSp = String(b?.id||'');
+        const senhaProvisoria = gerarSenhaProvisoriaLex();
+        const contaSp = await equipeLex.trocarSenha(idSp, senhaProvisoria);
+        revogarSessoesDaContaLex(idSp);
+        res.writeHead(200,corsHeaders(req)); res.end(JSON.stringify({ok:true, conta:contaSp, senhaProvisoria})); return;
+      }
       else { res.writeHead(404,corsHeaders(req)); res.end(JSON.stringify({error:'Rota não encontrada'})); return; }
       res.writeHead(200,corsHeaders(req)); res.end(JSON.stringify({ok:true, conta:out}));
     } catch(e) { res.writeHead(e.status||500,corsHeaders(req)); res.end(JSON.stringify({error:e.message})); }
@@ -11022,7 +11160,8 @@ const server = http.createServer(async (req, res) => {
       if(!await salvarSenhaSupabase(alvo,b.novaSenha)) { res.writeHead(502,corsHeaders(req)); res.end(JSON.stringify({error:'Banco nao confirmou a gravacao'})); return; }
       // Senha nova: quem entrou com a senha antiga deste perfil sai (antes seguia dentro).
       const sessoesEncerradas = revogarSessoesDoPerfilLex(alvo);
-      res.writeHead(200,corsHeaders(req)); res.end(JSON.stringify({ok:true,msg:'Senha alterada com sucesso',sessoes_encerradas:sessoesEncerradas}));
+      const codigoTs = (alvo === 'admin' && perfil === 'admin' && !contaTs) ? await _novoCodigoLex({ chave:'perfil:admin', tipo:'perfil', perfil:'admin' }) : null;
+      res.writeHead(200,corsHeaders(req)); res.end(JSON.stringify({ok:true,msg:'Senha alterada com sucesso',sessoes_encerradas:sessoesEncerradas, ...(codigoTs?{codigoRecuperacao:codigoTs}:{})}));
     } catch(e) { res.writeHead(502,corsHeaders(req)); res.end(JSON.stringify({error:'Falha ao alterar senha'})); }
     return;
   }

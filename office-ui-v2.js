@@ -194,7 +194,7 @@ window.lexEquipe=async function(msg){
   navMark('mais');let contas=[],erro='',pode=false,desligado=false;
   try{const d=await lexApi('/api/equipe');contas=Array.isArray(d.contas)?d.contas:[];pode=d.pode_gerenciar===true;desligado=d.login_compartilhado_desligado===true}catch(e){erro=e?.message||'sem acesso'}
   const papel=p=>p==='admin'?'Administrador / advogado':'Secretária';
-  const linhas=contas.length?contas.map(c=>'<div class="lex-eq-row'+(c.ativo?'':' off')+'"><div><strong>'+esc(c.nome)+'</strong><small>'+esc(c.email)+' · '+papel(c.papel)+(c.senior?' · sênior':'')+(c.oab?' · OAB '+esc(c.oab):'')+(c.ativo?'':' · desativada')+'</small></div>'+(pode&&c.ativo?'<button onclick="lexEquipeDesativar(\''+esc(c.id)+'\',\''+esc(c.nome).replace(/'/g,'')+'\')">Desativar</button>':'')+'</div>').join(''):'<p class="lex-eq-vazio">Nenhuma conta individual ainda.</p>';
+  const linhas=contas.length?contas.map(c=>'<div class="lex-eq-row'+(c.ativo?'':' off')+'"><div><strong>'+esc(c.nome)+'</strong><small>'+esc(c.email)+' · '+papel(c.papel)+(c.senior?' · sênior':'')+(c.oab?' · OAB '+esc(c.oab):'')+(c.ativo?'':' · desativada')+'</small></div>'+(pode&&c.ativo?'<span class="lex-eq-acoes"><button onclick="lexEquipeSenhaProvisoria(\''+esc(c.id)+'\',\''+esc(c.nome).replace(/'/g,'')+'\')">Senha provisória</button> <button onclick="lexEquipeDesativar(\''+esc(c.id)+'\',\''+esc(c.nome).replace(/'/g,'')+'\')">Desativar</button></span>':'')+'</div>').join(''):'<p class="lex-eq-vazio">Nenhuma conta individual ainda.</p>';
   const body='<div class="lex-page-head"><div><small>Acesso</small><h1>Equipe</h1></div></div>'
     +(erro?'<div class="lex-warning">'+esc(erro)+'</div>':'')
     +(msg?'<div class="lex-eq-msg" role="status">'+esc(msg)+'</div>':'')
@@ -214,7 +214,9 @@ window.lexEquipe=async function(msg){
     +'<section class="lex-oab"><h2>Minha senha</h2><p>Para quem entra com conta individual.</p>'
     +'<label for="eq-atual">Senha atual</label><input id="eq-atual" type="password" autocomplete="current-password">'
     +'<label for="eq-nova">Nova senha</label><input id="eq-nova" type="password" autocomplete="new-password">'
-    +'<button class="lex-oab-sec" onclick="lexEquipeMinhaSenha()">Trocar minha senha</button></section>';
+    +'<button class="lex-oab-sec" onclick="lexEquipeMinhaSenha()">Trocar minha senha</button>'
+    +'<p>Esqueceu a senha? Na tela de entrada, use o código de recuperação que o LEX mostrou. Perdeu o código? Gere outro aqui.</p>'
+    +'<button class="lex-oab-sec" onclick="lexNovoCodigoRecuperacao()">Gerar novo código de recuperação</button></section>';
   shell('Equipe',body,'mais');
 };
 window.lexEquipeLoginCompartilhado=async function(desligar){
@@ -224,8 +226,20 @@ window.lexEquipeLoginCompartilhado=async function(desligar){
 };
 window.lexEquipeMinhaSenha=async function(){
   const v=id=>String(($('#'+id)||{}).value||'');
-  try{await lexApi('/api/equipe/minha-senha',{method:'POST',body:JSON.stringify({senhaAtual:v('eq-atual'),senhaNova:v('eq-nova')})});window.lexEquipe('Senha trocada.')}
+  try{const d=await lexApi('/api/equipe/minha-senha',{method:'POST',body:JSON.stringify({senhaAtual:v('eq-atual'),senhaNova:v('eq-nova')})});window.lexEquipe('Senha trocada.');if(d&&d.codigoRecuperacao)lexMostrarCodigo(d.codigoRecuperacao,{titulo:'Senha trocada',texto:'Guarde este código de recuperação novo: o anterior deixou de valer.'})}
   catch(e){window.lexEquipe('Não troquei: '+(e?.message||'erro'))}
+};
+// Mostra uma vez, com Copiar (janela da página principal; sem ela, um aviso simples).
+function lexMostrarCodigo(codigo,opcoes){if(typeof window.mostrarCodigoRecuperacao==='function')window.mostrarCodigoRecuperacao(codigo,opcoes||{});else window.alert((opcoes&&opcoes.titulo?opcoes.titulo+'\n\n':'')+codigo)}
+window.lexNovoCodigoRecuperacao=async function(){
+  if(!window.confirm('Gerar um código de recuperação novo? O anterior deixa de valer.'))return;
+  try{const d=await lexApi('/api/senha/novo-codigo',{method:'POST',body:'{}'});lexMostrarCodigo(d.codigoRecuperacao)}
+  catch(e){window.lexEquipe('Não gerei: '+(e?.message||'erro'))}
+};
+window.lexEquipeSenhaProvisoria=async function(id,nome){
+  if(!window.confirm('Gerar uma senha provisória para '+nome+'? A senha atual dela deixa de valer e ela sai do sistema.'))return;
+  try{const d=await lexApi('/api/equipe/senha-provisoria',{method:'POST',body:JSON.stringify({id})});window.lexEquipe('Senha provisória gerada para '+nome+'.');lexMostrarCodigo(d.senhaProvisoria,{titulo:'Senha provisória de '+nome,texto:'Entregue esta senha à pessoa. Ao entrar, ela recebe o próprio código de recuperação e pode trocar a senha em Mais, Equipe.',botao:'Fechar'})}
+  catch(e){window.lexEquipe('Não gerei: '+(e?.message||'erro'))}
 };
 window.lexEquipeCriar=async function(){
   const v=id=>String(($('#'+id)||{}).value||'').trim();
