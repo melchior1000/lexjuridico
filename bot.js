@@ -108,6 +108,7 @@ const {createDeadlineScheduler} = require('./lib/deadline-scheduler');
 const { createSupabaseRequest, requireSuccess, rowsFromResult } = require('./lib/supabase');
 const { createLeituraEstrita } = require('./lib/config-estrita');
 const { createRevogacaoPorPerfil } = require('./lib/revogacao-perfil');
+const { createRecuperacaoSenha } = require('./lib/recuperar-senha');
 const { modelsFor, channelModelsFor, legalModelFor, admission: aiAdmission } = require('./lib/ai-runtime');
 const {readDocument,mustBlockReading,unreadMessage} = require('./lib/document-reader');
 const http = require('http');
@@ -9892,6 +9893,9 @@ function validarToken(token) {
     // Perfil compartilhado revogado depois que este token foi emitido.
     const revogacaoPerfil = _revogacaoPerfilLex();
     if(revogacaoPerfil && revogacaoPerfil.barrado(p, ts, u)) return null;
+    // Conta que criou senha nova pelo "Esqueceu a senha?": sessões anteriores caem.
+    const recuperacao = u ? _recuperacaoSenhaLex() : null;
+    if(recuperacao && recuperacao.barradoConta(u, ts)) return null;
     if(typeof p !== 'string' || !Object.hasOwn(PERMS, p)) return null;
     if(!Number.isSafeInteger(ts) || ts <= 0 || ts > Date.now()) return null;
     const agora = Date.now();
@@ -9934,6 +9938,94 @@ function revogarSessoesDoPerfilLex(perfil) {
     } catch(e) {}
   }
   return encerradas;
+}
+function revogarSessoesDaContaLex(contaId) {
+  let encerradas = 0;
+  if(global._sessaoAtividade) for(const tk of [...global._sessaoAtividade.keys()]) {
+    try {
+      const d = JSON.parse(Buffer.from(String(tk),'base64url').toString());
+      if(d && d.u === contaId) {
+        global._sessaoAtividade.delete(tk); global._tokensRevogados.add(tk);
+        try { encerrarSseDoTokenLex(tk); } catch(e) {}
+        encerradas++;
+      }
+    } catch(e) {}
+  }
+  return encerradas;
+}
+// "Esqueceu a senha?": código de uso único pelo e-mail (SMTP em LEX_SMTP_*).
+// Contas individuais usam o próprio e-mail; o Administrador, o e-mail de
+// recuperação do servidor (LEX_ADMIN_EMAIL; sem ele, LEX_EMAIL_BACKUP).
+function _emailRecuperacaoAdminLex() {
+  return String(process.env.LEX_ADMIN_EMAIL || process.env.LEX_EMAIL_BACKUP || '').trim();
+}
+function _smtpProntoLex() {
+  return !!(typeof nodemailer !== 'undefined' && nodemailer && process.env.LEX_SMTP_HOST && process.env.LEX_SMTP_USER && process.env.LEX_SMTP_PASS);
+}
+async function _enviarCodigoSenhaLex({ para, codigo, minutos }) {
+  if(!_smtpProntoLex()) return false;
+  const port = parseInt(process.env.LEX_SMTP_PORT || '587', 10);
+  const transporter = nodemailer.createTransport({
+    disableFileAccess: true, disableUrlAccess: true,
+    host: process.env.LEX_SMTP_HOST, port, secure: port === 465,
+    auth: { user: process.env.LEX_SMTP_USER, pass: process.env.LEX_SMTP_PASS }
+  });
+  await transporter.sendMail({
+    from: process.env.LEX_SMTP_FROM || process.env.LEX_SMTP_USER,
+    to: para,
+    subject: 'LEX: código para criar uma senha nova',
+    text: 'Seu código para criar uma senha nova no LEX é ' + codigo + '.\n\n'
+      + 'Ele vale por ' + minutos + ' minutos e só pode ser usado uma vez.\n\n'
+      + 'Se você não pediu, ignore este e-mail: sua senha continua a mesma.'
+  });
+  return true;
+}
+function _recuperacaoSenhaLex() {
+  if(!global._recuperacaoSenha && typeof createRecuperacaoSenha === 'function') {
+    global._recuperacaoSenha = createRecuperacaoSenha({
+      emailConfigurado: () => _smtpProntoLex(),
+      enviarEmail: (m) => _enviarCodigoSenhaLex(m),
+      senhaForte: (senha) => LexUsers.senhaForte(senha),
+      localizar: async (alvo) => {
+        if(alvo && alvo.perfil === 'admin') {
+          const email = _emailRecuperacaoAdminLex();
+          return email ? { chave:'perfil:admin', tipo:'perfil', perfil:'admin', email } : null;
+        }
+        if(alvo && alvo.email) {
+          const conta = await equipeLex.buscarAtivaPorEmail(alvo.email);
+          return conta ? { chave:'conta:'+conta.id, tipo:'conta', id:conta.id, email:conta.email } : null;
+        }
+        return null;
+      },
+      aplicar: async (destino, senha) => {
+        if(destino.tipo === 'perfil') {
+          if(!await salvarSenhaSupabase(destino.perfil, senha)) throw Object.assign(new Error('O banco não confirmou a senha nova. Ela não foi trocada; tente de novo.'), { status:502 });
+          revogarSessoesDoPerfilLex(destino.perfil);
+          return;
+        }
+        await equipeLex.trocarSenha(destino.id, senha);
+        revogarSessoesDaContaLex(destino.id);
+      }
+    });
+  }
+  return global._recuperacaoSenha || null;
+}
+// Alvo da recuperação: o e-mail da conta individual ou o perfil Administrador.
+function _alvoRecuperacaoLex(b) {
+  if(b && typeof b.email === 'string' && b.email.trim()) return { email: b.email.trim() };
+  if(b && b.perfil === 'admin') return { perfil: 'admin' };
+  if(b && b.perfil === 'secretaria') throw Object.assign(new Error('A senha da Secretária é trocada pelo Administrador, em Senhas e acesso.'), { status:400 });
+  throw Object.assign(new Error('Informe o e-mail da conta ou escolha Administrador.'), { status:400 });
+}
+// Limite próprio por endereço (não gasta as tentativas de login).
+function _limiteRecuperacaoLex(ip) {
+  if(!global._recuperacaoTentativas) global._recuperacaoTentativas = new Map();
+  const agora = Date.now(), chave = String(ip || 'desconhecido');
+  const e = global._recuperacaoTentativas.get(chave) || { n:0, desde:agora };
+  if(agora - e.desde > 15*60*1000) { e.n = 0; e.desde = agora; }
+  e.n++; global._recuperacaoTentativas.set(chave, e);
+  if(global._recuperacaoTentativas.size > 500) for(const [k,v] of global._recuperacaoTentativas) if(agora - v.desde > 15*60*1000) global._recuperacaoTentativas.delete(k);
+  return e.n <= 10;
 }
 // Poda: sessão inativa há mais de AUTH_IDLE_MS sai do mapa; token revogado cujo
 // carimbo (ts) já passou de AUTH_IDLE_MS não precisa mais ficar na lista, pois
@@ -10885,7 +10977,8 @@ const server = http.createServer(async (req, res) => {
   // Negação por padrão: toda rota /api/* exige sessão válida, salvo as públicas
   // abaixo, que têm autenticação própria (senha, segredo de webhook ou conector).
   const ROTAS_PUBLICAS_LEX = new Set(['/api/login', '/api/ping', '/api/webhook-whatsapp',
-    '/api/whatsapp/webhook', '/api/conector/andamento', '/api/webhook-mercadopago', '/api/auth/refresh']);
+    '/api/whatsapp/webhook', '/api/conector/andamento', '/api/webhook-mercadopago', '/api/auth/refresh',
+    '/api/senha/esqueci', '/api/senha/redefinir']);
   if(url.startsWith('/api/') && !ROTAS_PUBLICAS_LEX.has(url) && !validarToken(getToken(req))) {
     res.writeHead(401, CORS);
     res.end(JSON.stringify({error:'Nao autenticado'}));
@@ -10961,6 +11054,25 @@ const server = http.createServer(async (req, res) => {
     return;
   }
   
+  // ── ESQUECEU A SENHA: código de uso único pelo e-mail ──
+  if((url==='/api/senha/esqueci' || url==='/api/senha/redefinir') && req.method==='POST') {
+    try {
+      if(!_limiteRecuperacaoLex(ipClienteLex(req))) { res.writeHead(429,corsHeaders(req)); res.end(JSON.stringify({error:'Muitas tentativas. Aguarde 15 minutos.'})); return; }
+      const recuperacao = _recuperacaoSenhaLex();
+      if(!recuperacao) { res.writeHead(503,corsHeaders(req)); res.end(JSON.stringify({error:'Recuperação de senha indisponível neste servidor.'})); return; }
+      const bRec = await lerBody(req);
+      const alvoRec = _alvoRecuperacaoLex(bRec);
+      if(url==='/api/senha/esqueci') {
+        const out = await recuperacao.pedir(alvoRec);
+        res.writeHead(200,corsHeaders(req)); res.end(JSON.stringify({ok:true, msg:out.msg}));
+      } else {
+        await recuperacao.redefinir(alvoRec, bRec && bRec.codigo, bRec && bRec.novaSenha);
+        res.writeHead(200,corsHeaders(req)); res.end(JSON.stringify({ok:true, msg:'Senha nova gravada. Entre com ela.'}));
+      }
+    } catch(e) { res.writeHead(e.status||500,corsHeaders(req)); res.end(JSON.stringify({error:e.status?e.message:'Falha ao recuperar a senha.'})); }
+    return;
+  }
+
   // ── EQUIPE: contas individuais (só administrador gerencia) ──
   if(url==='/api/equipe' || url.startsWith('/api/equipe/')) {
     const perfilEq = validarToken(getToken(req));
