@@ -109,6 +109,7 @@ const { createSupabaseRequest, requireSuccess, rowsFromResult } = require('./lib
 const { createLeituraEstrita } = require('./lib/config-estrita');
 const { createRevogacaoPorPerfil } = require('./lib/revogacao-perfil');
 const { createCodigoRecuperacao } = require('./lib/codigo-recuperacao');
+const { createRecuperacaoSenha } = require('./lib/recuperar-senha');
 const { modelsFor, channelModelsFor, legalModelFor, admission: aiAdmission } = require('./lib/ai-runtime');
 const {readDocument,mustBlockReading,unreadMessage} = require('./lib/document-reader');
 const http = require('http');
@@ -9896,6 +9897,8 @@ function validarToken(token) {
     // Conta que criou senha nova pelo "Esqueceu a senha?": sessões anteriores caem.
     const recuperacao = u ? _codigoRecuperacaoLex() : null;
     if(recuperacao && recuperacao.barradoConta(u, ts)) return null;
+    const recEmail = u ? _recuperacaoSenhaLex() : null;
+    if(recEmail && recEmail.barradoConta(u, ts)) return null;
     if(typeof p !== 'string' || !Object.hasOwn(PERMS, p)) return null;
     if(!Number.isSafeInteger(ts) || ts <= 0 || ts > Date.now()) return null;
     const agora = Date.now();
@@ -9981,7 +9984,9 @@ function _codigoRecuperacaoLex() {
         if(alvo && alvo.perfil === 'admin') return { chave:'perfil:admin', tipo:'perfil', perfil:'admin' };
         if(alvo && alvo.email) {
           const conta = await equipeLex.buscarAtivaPorEmail(alvo.email);
-          return conta ? { chave:'conta:'+conta.id, tipo:'conta', id:conta.id } : null;
+          if(conta) return { chave:'conta:'+conta.id, tipo:'conta', id:conta.id };
+          if(await _ehEmailAdminLex(alvo.email)) return { chave:'perfil:admin', tipo:'perfil', perfil:'admin' };
+          return null;
         }
         return null;
       },
@@ -10021,6 +10026,126 @@ function gerarSenhaProvisoriaLex() {
   return s.split('').sort(() => CRYPTO.randomInt(0, 3) - 1).join('');
 }
 // Alvo da recuperação: o e-mail da conta individual ou o perfil Administrador.
+// "Esqueceu a senha?" pelo e-mail: código de 6 números, de uso único, 15 minutos.
+// Envio pela Brevo (uma chave só: BREVO_API_KEY, plano grátis sem cartão) ou,
+// se não houver, pelo SMTP já usado pelo LEX (LEX_SMTP_*). O remetente é o
+// primeiro remetente ativo da conta Brevo (ou LEX_EMAIL_REMETENTE). O código do
+// Administrador vai para LEX_ADMIN_EMAIL; sem ele, para o e-mail da conta Brevo.
+// E-mail do Administrador: login do Administrador por e-mail e destino do código.
+// Guardado no banco (config ADMIN_EMAIL), trocado pelo próprio Administrador em
+// Senhas e acesso; sem ele, vale LEX_ADMIN_EMAIL.
+function _normEmailLex(e) { return String(e || '').trim().toLowerCase(); }
+async function _emailAdminLex() {
+  const agora = Date.now();
+  if(global._emailAdminCache && agora - global._emailAdminCache.em < 60000) return global._emailAdminCache.valor;
+  let valor = '';
+  try {
+    const r = await sbReq('GET','config',null,{chave:'eq.ADMIN_EMAIL', select:'valor'});
+    const linhas = rowsFromResult(r, 'Ler e-mail do Administrador');
+    valor = _normEmailLex(linhas[0] && linhas[0].valor);
+  } catch(e) { console.warn('[LEX] e-mail do Administrador:', e.message); }
+  if(!valor) valor = _normEmailLex(process.env.LEX_ADMIN_EMAIL);
+  global._emailAdminCache = { valor, em: agora };
+  return valor;
+}
+async function _ehEmailAdminLex(email) { const a = await _emailAdminLex(); return !!a && _normEmailLex(email) === a; }
+async function salvarEmailAdminLex(email) {
+  const valor = _normEmailLex(email);
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(valor) || valor.length > 200) throw Object.assign(new Error('E-mail inválido.'), { status:400 });
+  if(await equipeLex.buscarAtivaPorEmail(valor)) throw Object.assign(new Error('Esse e-mail já é de uma conta individual da equipe.'), { status:400 });
+  const existe = rowsFromResult(await sbReq('GET','config',null,{chave:'eq.ADMIN_EMAIL', select:'id'}), 'Consultar e-mail do Administrador');
+  const resposta = existe.length
+    ? await sbReq('PATCH','config',{valor},{chave:'eq.ADMIN_EMAIL'},{'Prefer':'return=representation'})
+    : await sbReq('POST','config',{chave:'ADMIN_EMAIL',valor},{},{'Prefer':'return=representation'});
+  if(!rowsFromResult(resposta, 'Salvar e-mail do Administrador').some(row => row.chave === 'ADMIN_EMAIL')) throw Object.assign(new Error('O banco não confirmou o e-mail.'), { status:502 });
+  global._emailAdminCache = { valor, em: Date.now() };
+  return valor;
+}
+function _fetchLex(urlF, op) { return fetch(urlF, op); }
+function _brevoChaveLex() { return String(process.env.BREVO_API_KEY || '').trim(); }
+function _smtpProntoLex() {
+  return !!(typeof nodemailer !== 'undefined' && nodemailer && process.env.LEX_SMTP_HOST && process.env.LEX_SMTP_USER && process.env.LEX_SMTP_PASS);
+}
+function _emailProntoLex() { return !!_brevoChaveLex() || _smtpProntoLex(); }
+async function _brevoGetLex(caminho) {
+  const r = await _fetchLex('https://api.brevo.com/v3/' + caminho, { method:'GET', headers:{ 'api-key': _brevoChaveLex(), 'accept':'application/json' } });
+  if(!r.ok) throw new Error('Brevo ' + caminho + ' ' + r.status);
+  return r.json();
+}
+async function _brevoRemetenteLex() {
+  const fixo = String(process.env.LEX_EMAIL_REMETENTE || '').trim();
+  if(fixo) return fixo;
+  if(global._brevoRemetente) return global._brevoRemetente;
+  const d = await _brevoGetLex('senders');
+  const ativo = (d && Array.isArray(d.senders) ? d.senders : []).find(x => x && x.active && x.email);
+  if(!ativo) throw new Error('Brevo sem remetente ativo');
+  global._brevoRemetente = ativo.email;
+  return ativo.email;
+}
+async function _emailRecuperacaoAdminLex() {
+  const env = (await _emailAdminLex()) || String(process.env.LEX_EMAIL_BACKUP || '').trim();
+  if(env) return env;
+  if(!_brevoChaveLex()) return '';
+  try { const d = await _brevoGetLex('account'); return String((d && d.email) || '').trim(); }
+  catch(e) { console.warn('[LEX] Brevo: não consegui ler o e-mail da conta:', e.message); return ''; }
+}
+async function _enviarCodigoSenhaLex({ para, codigo, minutos }) {
+  const assunto = 'LEX: código para criar uma senha nova';
+  const texto = 'Seu código para criar uma senha nova no LEX é ' + codigo + '.\n\n'
+    + 'Ele vale por ' + minutos + ' minutos e só pode ser usado uma vez.\n\n'
+    + 'Se você não pediu, ignore este e-mail: sua senha continua a mesma.';
+  if(_brevoChaveLex()) {
+    const remetente = await _brevoRemetenteLex();
+    const r = await _fetchLex('https://api.brevo.com/v3/smtp/email', {
+      method:'POST',
+      headers:{ 'api-key': _brevoChaveLex(), 'content-type':'application/json', 'accept':'application/json' },
+      body: JSON.stringify({ sender:{ email: remetente, name:'LEX' }, to:[{ email: para }], subject: assunto, textContent: texto })
+    });
+    if(!r.ok) { console.warn('[LEX] Brevo recusou o envio do código:', r.status); return false; }
+    return true;
+  }
+  if(!_smtpProntoLex()) return false;
+  const port = parseInt(process.env.LEX_SMTP_PORT || '587', 10);
+  const transporter = nodemailer.createTransport({
+    disableFileAccess: true, disableUrlAccess: true,
+    host: process.env.LEX_SMTP_HOST, port, secure: port === 465,
+    auth: { user: process.env.LEX_SMTP_USER, pass: process.env.LEX_SMTP_PASS }
+  });
+  await transporter.sendMail({ from: process.env.LEX_SMTP_FROM || process.env.LEX_SMTP_USER, to: para, subject: assunto, text: texto });
+  return true;
+}
+function _recuperacaoSenhaLex() {
+  if(!global._recuperacaoSenha && typeof createRecuperacaoSenha === 'function') {
+    global._recuperacaoSenha = createRecuperacaoSenha({
+      emailConfigurado: () => _emailProntoLex(),
+      enviarEmail: (m) => _enviarCodigoSenhaLex(m),
+      senhaForte: (senha) => LexUsers.senhaForte(senha),
+      localizar: async (alvo) => {
+        if(alvo && alvo.perfil === 'admin') {
+          const email = await _emailRecuperacaoAdminLex();
+          return email ? { chave:'perfil:admin', tipo:'perfil', perfil:'admin', email } : null;
+        }
+        if(alvo && alvo.email) {
+          const conta = await equipeLex.buscarAtivaPorEmail(alvo.email);
+          if(conta) return { chave:'conta:'+conta.id, tipo:'conta', id:conta.id, email:conta.email };
+          if(await _ehEmailAdminLex(alvo.email)) return { chave:'perfil:admin', tipo:'perfil', perfil:'admin', email:_normEmailLex(alvo.email) };
+          return null;
+        }
+        return null;
+      },
+      aplicar: async (destino, senha) => {
+        if(destino.tipo === 'perfil') {
+          if(!await salvarSenhaSupabase(destino.perfil, senha)) throw Object.assign(new Error('O banco não confirmou a senha nova. Ela não foi trocada; tente de novo.'), { status:502 });
+          revogarSessoesDoPerfilLex(destino.perfil);
+          return;
+        }
+        await equipeLex.trocarSenha(destino.id, senha);
+        revogarSessoesDaContaLex(destino.id);
+      }
+    });
+  }
+  return global._recuperacaoSenha || null;
+}
 function _alvoRecuperacaoLex(b) {
   if(b && typeof b.email === 'string' && b.email.trim()) return { email: b.email.trim() };
   if(b && b.perfil === 'admin') return { perfil: 'admin' };
@@ -10988,7 +11113,7 @@ const server = http.createServer(async (req, res) => {
   // abaixo, que têm autenticação própria (senha, segredo de webhook ou conector).
   const ROTAS_PUBLICAS_LEX = new Set(['/api/login', '/api/ping', '/api/webhook-whatsapp',
     '/api/whatsapp/webhook', '/api/conector/andamento', '/api/webhook-mercadopago', '/api/auth/refresh',
-    '/api/senha/recuperar']);
+    '/api/senha/recuperar', '/api/senha/esqueci', '/api/senha/redefinir']);
   if(url.startsWith('/api/') && !ROTAS_PUBLICAS_LEX.has(url) && !validarToken(getToken(req))) {
     res.writeHead(401, CORS);
     res.end(JSON.stringify({error:'Nao autenticado'}));
@@ -11026,6 +11151,18 @@ const server = http.createServer(async (req, res) => {
       // Conta individual (e-mail + senha).
       if(typeof b.email === 'string' && b.email.trim()) {
         const conta = typeof b.senha === 'string' ? await equipeLex.autenticar(b.email, b.senha) : null;
+        const ehAdminEmail = !conta && await _ehEmailAdminLex(b.email) && !(await equipeLex.buscarAtivaPorEmail(b.email));
+        if(ehAdminEmail) {
+          const senhaAdm = typeof b.senha === 'string' && b.senha ? await obterSenhaValida('admin') : null;
+          if(!senhaAdm || !conferirSenhaLex(b.senha, senhaAdm)) { res.writeHead(401,corsHeaders(req)); res.end(JSON.stringify({error:'E-mail ou senha incorretos'})); return; }
+          const tokenAdm = gerarToken('admin');
+          global._sessaoAtividade.set(tokenAdm, Date.now());
+          _registrarTempoUso('admin', 'login', Date.now()).catch(()=>{});
+          const codigoAdm = await _codigoSeFaltarLex({ chave:'perfil:admin', tipo:'perfil', perfil:'admin' });
+          res.writeHead(200, corsHeaders(req));
+          res.end(JSON.stringify({ok:true, token:tokenAdm, perfil:'admin', ...PERMS.admin, ...(codigoAdm?{codigoRecuperacao:codigoAdm}:{})}));
+          return;
+        }
         if(!conta || !Object.hasOwn(PERMS, conta.papel)) { res.writeHead(401,corsHeaders(req)); res.end(JSON.stringify({error:'E-mail ou senha incorretos'})); return; }
         const tokenConta = gerarToken(conta.papel, conta.id);
         global._sessaoAtividade.set(tokenConta, Date.now());
@@ -11066,6 +11203,36 @@ const server = http.createServer(async (req, res) => {
     return;
   }
   
+  // ── E-MAIL DO ADMINISTRADOR (login e recuperação) ──
+  if(url==='/api/admin/email' && (req.method==='GET' || req.method==='POST')) {
+    const tkAe = getToken(req);
+    if(validarToken(tkAe) !== 'admin' || contaDoToken(tkAe)) { res.writeHead(403,corsHeaders(req)); res.end(JSON.stringify({error:'Só o Administrador troca este e-mail.'})); return; }
+    try {
+      if(req.method==='GET') { res.writeHead(200,corsHeaders(req)); res.end(JSON.stringify({ok:true, email: await _emailAdminLex(), envioPronto:_emailProntoLex()})); return; }
+      const bAe = await lerBody(req);
+      const emailAe = await salvarEmailAdminLex(bAe && bAe.email);
+      res.writeHead(200,corsHeaders(req)); res.end(JSON.stringify({ok:true, email:emailAe}));
+    } catch(e) { res.writeHead(e.status||500,corsHeaders(req)); res.end(JSON.stringify({error:e.status?e.message:'Falha ao salvar o e-mail.'})); }
+    return;
+  }
+  // ── ESQUECEU A SENHA: código de 6 números pelo e-mail ──
+  if((url==='/api/senha/esqueci' || url==='/api/senha/redefinir') && req.method==='POST') {
+    try {
+      if(!_limiteRecuperacaoLex(ipClienteLex(req))) { res.writeHead(429,corsHeaders(req)); res.end(JSON.stringify({error:'Muitas tentativas. Aguarde 15 minutos.'})); return; }
+      const recE = _recuperacaoSenhaLex();
+      if(!recE) { res.writeHead(503,corsHeaders(req)); res.end(JSON.stringify({error:'Recuperação de senha indisponível neste servidor.'})); return; }
+      const bE = await lerBody(req);
+      const alvoE = _alvoRecuperacaoLex(bE);
+      if(url==='/api/senha/esqueci') {
+        const outE = await recE.pedir(alvoE);
+        res.writeHead(200,corsHeaders(req)); res.end(JSON.stringify({ok:true, msg:outE.msg}));
+      } else {
+        await recE.redefinir(alvoE, bE && bE.codigo, bE && bE.novaSenha);
+        res.writeHead(200,corsHeaders(req)); res.end(JSON.stringify({ok:true, msg:'Senha nova gravada. Entre com ela.'}));
+      }
+    } catch(e) { res.writeHead(e.status||500,corsHeaders(req)); res.end(JSON.stringify({error:e.status?e.message:'Falha ao recuperar a senha.'})); }
+    return;
+  }
   // ── ESQUECEU A SENHA: código de recuperação (sem e-mail) ──
   if(url==='/api/senha/recuperar' && req.method==='POST') {
     try {

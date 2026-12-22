@@ -114,12 +114,11 @@ test('contas: resumo do código fica na conta e some da visão pública',async()
 });
 
 test('bot.js: rota pública só para recuperar; código novo e senha provisória exigem login',()=>{
-  assert.match(src,/'\/api\/auth\/refresh',\n {4}'\/api\/senha\/recuperar'\]\);/);
+  assert.match(src,/'\/api\/auth\/refresh',\n {4}'\/api\/senha\/recuperar', '\/api\/senha\/esqueci', '\/api\/senha\/redefinir'\]\);/);
   assert.doesNotMatch(src,/'\/api\/senha\/novo-codigo'\]/);
   const i=src.indexOf('function validarToken(token)');
   assert.match(src.slice(i,src.indexOf('\n}\n',i)),/recuperacao\.barradoConta\(u, ts\)/);
   assert.match(src,/RECUPERACAO_'\+String\(perfil\)\.toUpperCase\(\)/);
-  assert.doesNotMatch(src,/LEX_SMTP_FROM|recuperar-senha/,'nada de e-mail na recuperação');
 });
 
 test('tela: código mostrado uma vez com Copiar, não fica guardado no navegador, 8 caracteres, aviso do e-mail',()=>{
@@ -130,7 +129,7 @@ test('tela: código mostrado uma vez com Copiar, não fica guardado no navegador
   assert.match(tela,/gerarNovoCodigoRecuperacao\(\)/);
   assert.doesNotMatch(tela,/mínimo 6 caracteres/);
   assert.match(tela,/mínimo 8 caracteres/);
-  assert.match(tela,/deixe vazio para entrar como Administrador/);
+  assert.match(tela,/ou deixe vazio e escolha o perfil/);
   assert.doesNotMatch(tela,/Para recuperar acesso, entre em contato com o Administrador/);
   assert.match(ui,/lexEquipeSenhaProvisoria/);
   assert.match(ui,/\/api\/senha\/novo-codigo/);

@@ -727,8 +727,8 @@ table{max-width:100%;}
         <input class="login-input" type="url" id="login-bot-url" placeholder="https://lex-juridico.onrender.com" style="width:100%;border-radius:8px;padding:11px 13px;font-family:Arial,Helvetica,sans-serif;font-size:13px;outline:none;" onkeydown="if(event.key==='Enter')fazerLogin()">
       </div>
       <div style="margin-bottom:14px;">
-        <label class="login-label" for="login-email" style="font-size:10px;letter-spacing:2px;display:block;margin-bottom:6px;">E-MAIL (SÓ PARA CONTA INDIVIDUAL)</label>
-        <input class="login-input" type="email" id="login-email" autocomplete="username" placeholder="deixe vazio para entrar como Administrador" style="width:100%;border-radius:8px;padding:11px 13px;font-family:Arial,Helvetica,sans-serif;font-size:14px;outline:none;" oninput="var p=document.getElementById('login-perfil-box');if(p)p.style.display=this.value.trim()?'none':'block';var d=document.getElementById('login-modo-dica');if(d)d.textContent=this.value.trim()?'Entrando com conta individual (e-mail). Para entrar como Administrador, apague o e-mail.':'Entrando pelo perfil abaixo (Administrador ou Secretária).'" onkeydown="if(event.key==='Enter')fazerLogin()">
+        <label class="login-label" for="login-email" style="font-size:10px;letter-spacing:2px;display:block;margin-bottom:6px;">E-MAIL</label>
+        <input class="login-input" type="email" id="login-email" autocomplete="username" placeholder="seu e-mail (ou deixe vazio e escolha o perfil)" style="width:100%;border-radius:8px;padding:11px 13px;font-family:Arial,Helvetica,sans-serif;font-size:14px;outline:none;" oninput="var p=document.getElementById('login-perfil-box');if(p)p.style.display=this.value.trim()?'none':'block';var d=document.getElementById('login-modo-dica');if(d)d.textContent=this.value.trim()?'Entrando com o seu e-mail e a sua senha.':'Entrando pelo perfil abaixo (Administrador ou Secretária).'" onkeydown="if(event.key==='Enter')fazerLogin()">
       
         <div id="login-modo-dica" style="font-size:11px;margin-top:6px;opacity:.8;line-height:1.35;">Entrando pelo perfil abaixo (Administrador ou Secretária).</div>
       </div>
@@ -2659,7 +2659,7 @@ async function fazerLogin(){
   }
 }
 
-function resetSenhasPadrao(){ abrirRecuperarSenha(); }
+function resetSenhasPadrao(){ abrirEsqueciSenha(); }
 
 // Janela simples do LEX (texto só por textContent; nada de HTML vindo de fora).
 function _janelaLex(titulo){
@@ -2692,6 +2692,69 @@ function mostrarCodigoRecuperacao(codigo,opcoes={}){
 }
 
 // "Esqueceu a senha?": digita o código de recuperação e cria outra senha.
+// "Esqueceu a senha?": o LEX manda um código de 6 números para o e-mail cadastrado.
+function abrirEsqueciSenha(){
+  const email=(document.getElementById('login-email')?.value||'').trim();
+  const perfil=document.getElementById('login-perfil')?.value||'admin';
+  const base=getBotUrl()||SERVIDOR;
+  if(!email&&perfil==='secretaria'){const j0=_janelaLex('Criar uma senha nova');j0.paragrafo('A senha da Secretária é trocada pelo Administrador, em Senhas e acesso.');j0.botao('Fechar',true,j0.fechar);return;}
+  const alvo=email?{email}:{perfil:'admin'};
+  const j=_janelaLex('Criar uma senha nova');
+  j.paragrafo(email
+    ?'Vamos mandar um código de 6 números para '+email+'.'
+    :'Administrador: vamos mandar um código de 6 números para o e-mail de recuperação do LEX. Para uma conta individual, feche e digite o e-mail na tela de entrada.');
+  const campo=(rotulo,tipo,extra)=>{const l=document.createElement('label');l.style.cssText='display:block;font-size:11px;letter-spacing:1px;margin:8px 0 4px;';l.textContent=rotulo;const i=document.createElement('input');i.type=tipo;i.className='login-input';i.style.cssText='width:100%;box-sizing:border-box;';Object.assign(i,extra||{});j.corpo.append(l,i);return{l,i};};
+  const cod=campo('CÓDIGO QUE CHEGOU NO E-MAIL','text',{inputMode:'numeric',autocomplete:'one-time-code',maxLength:6,placeholder:'000000'});
+  const n1=campo('SENHA NOVA (8+ caracteres, letras e números)','password',{autocomplete:'new-password'});
+  const n2=campo('REPITA A SENHA NOVA','password',{autocomplete:'new-password'});
+  [cod,n1,n2].forEach(c=>{c.l.style.display='none';c.i.style.display='none';});
+  const reserva=document.createElement('button');reserva.type='button';reserva.textContent='Tenho um código de recuperação guardado';reserva.style.cssText='background:none;border:none;color:#8fa2ff;font-size:12px;padding:6px 0;cursor:pointer;text-decoration:underline;';reserva.onclick=()=>{j.fechar();abrirRecuperarSenha();};j.corpo.append(reserva);
+  j.botao('Fechar',false,j.fechar);
+  let etapa='pedir';
+  const principal=j.botao('Enviar código',true,async()=>{
+    principal.disabled=true;
+    try{
+      if(etapa==='pedir'){
+        j.aviso('Enviando...',true);
+        const r=await fetch(base+'/api/senha/esqueci',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(alvo)});
+        let d={};try{d=await r.json()}catch(_){}
+        if(!r.ok) throw new Error(d.error||'Falha no servidor ('+r.status+').');
+        j.aviso((d.msg||'Código enviado.')+' Confira também a caixa de spam.',true);
+        [cod,n1,n2].forEach(c=>{c.l.style.display='block';c.i.style.display='block';});
+        etapa='gravar';principal.textContent='Gravar senha nova';cod.i.focus();
+      } else {
+        if(!/^\d{6}$/.test(cod.i.value.trim())) throw new Error('Digite os 6 números do código.');
+        if(n1.i.value!==n2.i.value) throw new Error('As duas senhas não são iguais.');
+        if(n1.i.value.length<8) throw new Error('A senha precisa de pelo menos 8 caracteres.');
+        j.aviso('Gravando...',true);
+        const r=await fetch(base+'/api/senha/redefinir',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...alvo,codigo:cod.i.value.trim(),novaSenha:n1.i.value})});
+        let d={};try{d=await r.json()}catch(_){}
+        if(!r.ok) throw new Error(d.error||'Falha no servidor ('+r.status+').');
+        const s=document.getElementById('login-senha');if(s)s.value='';
+        j.aviso(d.msg||'Senha nova gravada. Entre com ela.',true);
+        principal.remove();reserva.remove();
+        return;
+      }
+    }catch(e){j.aviso(e.message);}
+    principal.disabled=false;
+  });
+}
+
+// E-mail do Administrador: com ele o Administrador entra por e-mail e recebe o código.
+async function definirEmailAdmin(){
+  const h={'Content-Type':'application/json','Authorization':'Bearer '+getAuthToken()};
+  try{
+    const r0=await fetch(getBotUrl()+'/api/admin/email',{headers:h});const d0=await r0.json();
+    if(!r0.ok) throw new Error(d0.error||'Falha ao ler.');
+    const novo=prompt('E-mail do Administrador (para entrar e receber o código de senha):',d0.email||'');
+    if(novo===null)return;
+    const r=await fetch(getBotUrl()+'/api/admin/email',{method:'POST',headers:h,body:JSON.stringify({email:novo})});const d=await r.json();
+    if(!r.ok) throw new Error(d.error||'Falha ao salvar.');
+    alert('Pronto. Agora o Administrador entra com '+d.email+' e a senha.'+(d0.envioPronto?'':' Falta ligar o envio de e-mail no servidor para o código chegar.'));
+  }catch(e){alert('Erro: '+e.message);}
+}
+
+// Reserva: criar senha nova com o código de recuperação guardado.
 function abrirRecuperarSenha(){
   const email=(document.getElementById('login-email')?.value||'').trim();
   const perfil=document.getElementById('login-perfil')?.value||'admin';
@@ -3313,6 +3376,7 @@ function renderGestaoSenhas(){
       </div>`).join('')}
     <button onclick="alterarSenha('admin')" class="btn-outline" style="margin-top:8px;font-size:12px">🔑 Alterar minha senha (Admin)</button>
     <button onclick="gerarNovoCodigoRecuperacao()" class="btn-outline" style="margin-top:8px;font-size:12px">🧾 Gerar novo código de recuperação</button>
+    <button onclick="definirEmailAdmin()" class="btn-outline" style="margin-top:8px;font-size:12px">✉️ E-mail do Administrador (login e recuperação)</button>
     <div style="background:var(--orange-soft);border:1px solid #f0832a33;border-radius:10px;padding:14px 18px;margin-top:16px;font-size:12px;color:var(--text2)">
       <strong style="color:var(--orange)">⚠ Segurança:</strong> Informe novas senhas <strong>pessoalmente</strong>. Nunca por WhatsApp ou e-mail.
     </div>
