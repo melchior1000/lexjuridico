@@ -104,6 +104,8 @@ const {runDailyOfficeJobs} = require('./lib/office-daily-jobs');
 // Andamentos: o mais novo pela data real (nunca a posição no array); Datajud: a mesma leitura da rotina diária.
 const Andamentos = require('./lib/andamentos');
 const Datajud = require('./lib/datajud');
+// Valor em reais digitado pelo titular: a mesma leitura sem ambiguidade dos honorários.
+const {centavos: centavosBR} = require('./lib/honorarios');
 const {createDeadlineScheduler} = require('./lib/deadline-scheduler');
 const { createSupabaseRequest, requireSuccess, rowsFromResult } = require('./lib/supabase');
 const { createLeituraEstrita } = require('./lib/config-estrita');
@@ -6103,6 +6105,14 @@ const _PIX_CONFIG = {
   celular: process.env.PIX_TELEFONE || ''
 };
 
+// Valor em reais digitado pelo titular ("1.500,00", "1500", "150.00", "R$ 1.500").
+// Antes "1.500,00" virava 1,50 (parseFloat com a vírgula trocada). O que não der para ler
+// sem adivinhar ("1,500.00", "mil reais", negativo) volta null e o comando pergunta de novo.
+function _lerValorReais(v) {
+  const c = centavosBR(v);
+  return c == null ? null : c / 100;
+}
+
 // Gera código PIX EMV estático (padrão Banco Central do Brasil)
 function _gerarPixPayloadBackend(valor, descricao) {
   const chave = _PIX_CONFIG.chave || '';
@@ -6620,12 +6630,16 @@ async function processarMensagem(ctx, dados) {
   if(/^\/cobrar\s+/i.test(txt) && isAdmin(chatId)) {
     const partes = txt.replace(/^\/cobrar\s+/i, '').split('|').map(s => s.trim());
     if(partes.length < 3) {
-      await env('📋 *Como usar o /cobrar:*\n\n`/cobrar Nome do Cliente | 61999991234 | 150.00 | Mensalidade Abril/2026`\n\nSepare com `|` (barra):\n1. Nome do cliente\n2. WhatsApp (com DDD)\n3. Valor em R$\n4. Referência (opcional)', ctx);
+      await env('📋 *Como usar o /cobrar:*\n\n`/cobrar Nome do Cliente | 61999991234 | 1.500,00 | Mensalidade Abril/2026`\n\nSepare com `|` (barra):\n1. Nome do cliente\n2. WhatsApp (com DDD)\n3. Valor em R$\n4. Referência (opcional)', ctx);
       return;
     }
     const [nome, whats, valorStr, ref] = partes;
-    const valor = parseFloat((valorStr||'').replace(',','.'));
-    if(!nome || !whats || isNaN(valor) || valor <= 0) {
+    const valor = _lerValorReais(valorStr);
+    if(valorStr && valor === null) {
+      await env('⚠️ Não entendi o valor "' + valorStr + '". Escreva assim: 1.500,00 ou 1500. Nada foi cobrado.', ctx);
+      return;
+    }
+    if(!nome || !whats || valor === null || valor <= 0) {
       await env('⚠️ Dados inválidos. Use: /cobrar Nome | WhatsApp | Valor | Referência', ctx);
       return;
     }
