@@ -28,16 +28,6 @@ function entre(fonte, inicio, fim) {
   assert.ok(b > a, 'marcador ausente: ' + fim);
   return fonte.slice(a, b);
 }
-// Roda um trecho de comando de bot.js dentro de uma função assíncrona com as variáveis dadas.
-async function rodar(corpo, vars) {
-  const ctx = vm.createContext({console: {log() {}, warn() {}, error() {}}, ...vars});
-  return vm.runInContext('(async()=>{' + corpo + '\n})()', ctx);
-}
-function contexto(vars, ...nomes) {
-  const ctx = vm.createContext({console: {log() {}, warn() {}, error() {}}, ...vars});
-  vm.runInContext(nomes.map(doBot).join('\n'), ctx);
-  return ctx;
-}
 const {centavos} = require('../lib/honorarios');
 function talvezDoBot(nome) { try { return doBot(nome); } catch { return ''; } }
 
@@ -66,4 +56,30 @@ test('1. /cobrar lê "1.500,00" como R$ 1.500,00 e recusa valor que não entende
     assert.deepEqual(r.cobrados, [], texto + ' não pode virar cobrança');
     assert.match(r.msgs.join('\n'), /não entendi o valor|Dados inválidos/i);
   }
+});
+
+// ── 2. /calc ─────────────────────────────────────────────────────────────────
+async function calc(arg) {
+  const msgs = [], chamadas = [];
+  const corpo = entre(BOT, "if(low.startsWith('/calc')) {", '// ── RED TEAM');
+  const ctx = vm.createContext({
+    console, low: '/calc', txt: '/calc ' + arg, ctx: {}, env: async m => { msgs.push(m); }, centavosBR: centavos,
+    _fmtBRL: v => 'R$ ' + v,
+    _calc: {
+      jurosSimples: (c, i, n) => { chamadas.push(['simples', c, i, n]); return {capital: c, taxa: i, meses: n, juros: 0, total: c}; },
+      jurosCompostos: (c, i, n) => { chamadas.push(['composto', c, i, n]); return {capital: c, taxa: i, meses: n, juros: 0, montante: c}; },
+      corrigir: (v, idx) => { chamadas.push(['corrige', v, idx]); return {original: v, indice: idx, correcao: 0, corrigido: v}; }
+    }
+  });
+  vm.runInContext(doBot('_lerValorReais'), ctx);
+  await vm.runInContext('(async()=>{' + corpo + '\n})()', ctx);
+  return {msgs, chamadas};
+}
+test('2. /calc lê C=50.000 e V=5.000,50 como valores em reais e recusa o que não entende', async () => {
+  assert.deepEqual((await calc('composto C=50.000 i=1 n=12')).chamadas, [['composto', 50000, 1, 12]]);
+  assert.deepEqual((await calc('simples C=10000 i=0,5 n=24')).chamadas, [['simples', 10000, 0.5, 24]]);
+  assert.deepEqual((await calc('corrige V=5.000,50 idx=15.7')).chamadas, [['corrige', 5000.5, 15.7]]);
+  const r = await calc('composto C=50,000.00 i=1 n=12');
+  assert.deepEqual(r.chamadas, []);
+  assert.match(r.msgs.join('\n'), /não entendi o valor C=50,000\.00/i);
 });

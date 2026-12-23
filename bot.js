@@ -7234,8 +7234,17 @@ REGRAS:
       return;
     }
     try {
-      const parse = (s, k) => { const m = s.match(new RegExp(k+'=([\\-0-9.,]+)')); return m ? parseFloat(m[1].replace(',','.')) : null; };
-      const c = parse(arg,'C'), i = parse(arg,'i'), n = parse(arg,'n'), v = parse(arg,'V'), idx = parse(arg,'idx');
+      const bruto = (s, k) => { const m = s.match(new RegExp(k+'=([\\-0-9.,]+)')); return m ? m[1] : null; };
+      const parse = (s, k) => { const b = bruto(s, k); return b === null ? null : parseFloat(b.replace(',','.')); };
+      // Capital (C) e valor (V) são dinheiro: "50.000" é cinquenta mil, não 50 (antes virava 50).
+      const dinheiro = k => {
+        const b = bruto(arg, k);
+        if(b === null) return null;
+        const valor = _lerValorReais(b);
+        if(valor === null) throw new Error('não entendi o valor '+k+'='+b+'. Escreva assim: '+k+'=50.000 ou '+k+'=50000,00');
+        return valor;
+      };
+      const c = dinheiro('C'), i = parse(arg,'i'), n = parse(arg,'n'), v = dinheiro('V'), idx = parse(arg,'idx');
       let r;
       if(/^simples/i.test(arg) && c!==null && i!==null && n!==null) {
         r = _calc.jurosSimples(c, i, n);
