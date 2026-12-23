@@ -4976,14 +4976,24 @@ async function _escalarParaAdvogado(processo, cliente, motivo, conversa) {
       
       // Avisa o cliente com tom humano
       const msgCliente = 'Oi' + (clienteNome !== 'cliente' ? ', ' + clienteNome.split(' ')[0] : '') + '! Estou tentando falar com ' + _titularCliente() + ' sobre o seu caso, mas deve estar em atendimento agora. Assim que eu conseguir falar com o advogado ou com a secretária, te dou um retorno, tá? Não vou te deixar sem resposta!';
+      // O aviso à equipe diz o que de fato aconteceu com o cliente (antes dizia "Já avisei" sempre).
+      let avisoCliente = 'falhou';
       try {
         // Contato pediu para não receber mensagens automáticas: só o titular fala com ele
         // (a cobrança da equipe, abaixo, continua).
         if(await whatsappAutomaticAllowed(clienteNum)) {
-          await envWhatsApp(msgCliente, clienteNum, { podeEnviar: () => whatsappAutomaticAllowed(clienteNum) });
-          _registrarMsgCentral('whatsapp', 'saida', clienteNum, 'Lex (auto)', msgCliente);
-        }
+          const enviado = await envWhatsApp(msgCliente, clienteNum, { podeEnviar: () => whatsappAutomaticAllowed(clienteNum) });
+          if(enviado) {
+            avisoCliente = 'enviado';
+            _registrarMsgCentral('whatsapp', 'saida', clienteNum, 'Lex (auto)', msgCliente);
+          }
+        } else avisoCliente = 'nao_quer';
       } catch(e) { console.warn('[Lex] Erro follow-up cliente:', e.message); }
+      const fraseCliente = avisoCliente === 'enviado'
+        ? '❗ O cliente está esperando retorno. Já avisei que estamos tentando falar com vocês.\n'
+        : avisoCliente === 'nao_quer'
+          ? '❗ O cliente está esperando retorno. Não mandei aviso: o cliente pediu para não receber mensagens automáticas.\n'
+          : '❗ O cliente está esperando retorno e NÃO consegui avisar o cliente pelo WhatsApp (o envio não foi confirmado).\n';
       
       // Cobra a equipe no Telegram (titular + Secretária)
       const cobranca = '⚠️ *RETORNO PENDENTE*\n\n'
@@ -4992,7 +5002,7 @@ async function _escalarParaAdvogado(processo, cliente, motivo, conversa) {
         + (processo ? '📁 Processo: ' + (processo.nome||processo.numero||'—') + '\n' : '')
         + '⏰ Escalonado há 5 minutos\n'
         + '💬 Motivo: ' + String(motivo||'escalonamento') + '\n\n'
-        + '❗ O cliente está esperando retorno. Já avisei que estamos tentando falar com vocês.\n'
+        + fraseCliente
         + 'Respondam pelo painel (Central de Mensagens) ou diretamente no WhatsApp.';
       try { await _notificarEquipe(cobranca); } catch(e) { console.warn('[Lex] Erro cobrança equipe:', e.message); }
     }, 5 * 60 * 1000); // 5 minutos

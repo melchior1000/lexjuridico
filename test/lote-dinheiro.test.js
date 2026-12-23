@@ -144,3 +144,35 @@ test('4. PIX: sem PIX_BENEFICIARIO usa o nome do escritório; sem nome nenhum n�
   assert.match(r.erro, /nome do recebedor/i);
   assert.equal(vazio.registro.whatsapp.length, 0);
 });
+
+// ── 5. Retorno de 5 minutos: a frase à equipe diz o que aconteceu com o cliente ──
+async function retornoCincoMinutos({permitido, enviou}) {
+  const timers = [], equipe = [], central = [];
+  const ctx = vm.createContext({
+    CRYPTO: require('node:crypto'), _agoraIso: () => '2026-12-23T12:00:00Z',
+    _estadoSecretarioWhatsApp: {escalonamentos_memoria: []}, SECRETARIO_WHATSAPP_CONFIG: {numero_advogado: ''},
+    _notificarEquipe: async t => { equipe.push(t); }, logAtividade: async () => {},
+    _titularCliente: () => 'o Dr. Fulano',
+    whatsappAutomaticAllowed: async () => permitido,
+    envWhatsApp: async () => enviou,
+    _registrarMsgCentral: (...a) => central.push(a),
+    setTimeout: (fn, ms) => timers.push({fn, ms}), console: {warn() {}, log() {}, error() {}}
+  });
+  vm.runInContext(doBot('_escalarParaAdvogado') + '\nthis.f=_escalarParaAdvogado;', ctx);
+  await ctx.f({nome: 'Proc'}, {nome: 'Maria Silva', whatsapp_jid: '5561988887777@s.whatsapp.net'}, 'dúvida', []);
+  await timers.find(t => t.ms === 5 * 60 * 1000).fn();
+  return {aviso: equipe.find(t => /RETORNO PENDENTE/.test(t)), central};
+}
+test('5. Retorno de 5 min: só diz "Já avisei" quando o envio ao cliente saiu', async () => {
+  const optout = await retornoCincoMinutos({permitido: false, enviou: true});
+  assert.doesNotMatch(optout.aviso, /Já avisei/);
+  assert.match(optout.aviso, /pediu para não receber mensagens automáticas/);
+  assert.equal(optout.central.length, 0);
+  const falhou = await retornoCincoMinutos({permitido: true, enviou: false});
+  assert.doesNotMatch(falhou.aviso, /Já avisei/);
+  assert.match(falhou.aviso, /não consegui avisar o cliente/i);
+  assert.equal(falhou.central.length, 0, 'não registra saída que não houve');
+  const ok = await retornoCincoMinutos({permitido: true, enviou: true});
+  assert.match(ok.aviso, /Já avisei/);
+  assert.equal(ok.central.length, 1);
+});
