@@ -173,7 +173,10 @@ function followup(clientes,{upsertOk=()=>true}={}){
     _agoraIso:()=>new Date().toISOString()
   };
   vm.createContext(ctx);
-  vm.runInContext(['_salvarPerfilCliente','_arquivarClienteMorto','_marcarEAvisar','_executarFollowupClientesPendentes'].map(n=>extrair(n)).join('\n')+'\nvar _followupClientesEmCurso=false;',ctx);
+  const protegidos=(BOT.match(/\nconst (_STATUS_CLIENTE_PROTEGIDO = [^\n]+)/)||[])[1];
+  vm.runInContext((protegidos?'var '+protegidos+'\n':'')+['_salvarPerfilCliente','_arquivarClienteMorto','_marcarEAvisar','_executarFollowupClientesPendentes'].map(n=>extrair(n)).join('\n')+'\nvar _followupClientesEmCurso=false;',ctx);
+  // Erro dentro da rodada é engolido pelo try/catch dela: o teste o expõe.
+  ctx.console={...silencio,warn:(...a)=>{if(/\[followup\] erro/.test(String(a[0])))log.push('ERRO '+a.slice(1).join(' '));}};
   return {ctx,log,tabela};
 }
 
@@ -183,7 +186,7 @@ test('3. LGPD: cliente que falou há 2 horas não é apagado só porque o 1º co
     data_primeiro_contato:new Date(agora-31*DIA).toISOString(),ultimo_contato:new Date(agora-2*3600000).toISOString(),
     perguntou_fechamento:true,lembrete_24h_enviado:true,lembrete_48h_enviado:true}]);
   await f.ctx._executarFollowupClientesPendentes();
-  assert.equal(f.log.filter(l=>l.startsWith('DELETE')).length,0,f.log.join('\n'));
+  assert.equal(f.log.filter(l=>l.startsWith('DELETE')||l.startsWith('ERRO')).length,0,f.log.join('\n'));
   assert.ok(f.tabela.has('5538999990000'));
 });
 
@@ -191,7 +194,7 @@ test('3. LGPD: cliente pronto para petição nunca é apagado, mesmo parado há 
   const velho=new Date(Date.now()-40*DIA).toISOString();
   const f=followup([{chat_id:'2',canal:'telegram',nome:'João',status:'pronto_peticao',data_primeiro_contato:velho,ultimo_contato:velho,perguntou_fechamento:true,admin_notificado_sumico_72h:true,lembrete_docs_10d_enviado:true,lembrete_24h_enviado:true,lembrete_48h_enviado:true}]);
   await f.ctx._executarFollowupClientesPendentes();
-  assert.equal(f.log.filter(l=>l.startsWith('DELETE')).length,0,f.log.join('\n'));
+  assert.equal(f.log.filter(l=>l.startsWith('DELETE')||l.startsWith('ERRO')).length,0,f.log.join('\n'));
 });
 
 test('3. LGPD: só apaga depois de gravar no arquivo morto; arquivo morto recusado = não apaga',async()=>{
@@ -199,7 +202,7 @@ test('3. LGPD: só apaga depois de gravar no arquivo morto; arquivo morto recusa
   const cli={chat_id:'3',canal:'telegram',nome:'Ana',status:'iniciando',data_primeiro_contato:velho,ultimo_contato:velho};
   const recusa=followup([cli],{upsertOk:t=>t!=='arquivo_morto_indice'});
   await recusa.ctx._executarFollowupClientesPendentes();
-  assert.equal(recusa.log.filter(l=>l.startsWith('DELETE')).length,0,recusa.log.join('\n'));
+  assert.equal(recusa.log.filter(l=>l.startsWith('DELETE')||l.startsWith('ERRO')).length,0,recusa.log.join('\n'));
   assert.ok(recusa.tabela.has('3'));
   const ok=followup([cli]);
   await ok.ctx._executarFollowupClientesPendentes();
@@ -222,7 +225,7 @@ test('4. lembrete de 24 h: com o banco recusando a marca, o cliente não recebe 
   const cli={chat_id:'5538999990001',canal:'whatsapp',nome:'Rui',status:'coletando_pessoais',data_primeiro_contato:antes,ultimo_contato:antes,atualizado_em:antes};
   const recusa=followup([cli],{upsertOk:()=>false});
   for(let i=0;i<3;i++)await recusa.ctx._executarFollowupClientesPendentes();
-  assert.equal(recusa.log.filter(l=>l.startsWith('LEMBRETE')).length,0,recusa.log.join('\n'));
+  assert.equal(recusa.log.filter(l=>l.startsWith('LEMBRETE')||l.startsWith('ERRO')).length,0,recusa.log.join('\n'));
   const ok=followup([cli]);
   for(let i=0;i<3;i++)await ok.ctx._executarFollowupClientesPendentes();
   assert.equal(ok.log.filter(l=>l.startsWith('LEMBRETE')).length,1,'com o banco gravando, sai uma vez');

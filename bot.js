@@ -4480,10 +4480,13 @@ async function _carregarPerfilCliente(chatId, canal, nomeUsuario) {
   return _perfilClienteNovo(chatId, canal, nomeUsuario);
 }
 
+// sbUpsert não lança quando o banco recusa: devolve {ok:false,status}. Só é true com a
+// gravação confirmada (antes devolvia true com o banco recusando).
 async function _salvarPerfilCliente(perfil) {
   perfil.atualizado_em = new Date().toISOString();
   try {
-    await sbUpsert('clientes_pendentes', perfil, 'chat_id');
+    const r = await sbUpsert('clientes_pendentes', perfil, 'chat_id');
+    if(!r || r.ok !== true) { console.warn('salvarPerfilCliente: banco não confirmou (HTTP '+(r && r.status || 0)+')'); return false; }
     return true;
   } catch(e) { console.warn('salvarPerfilCliente erro:', e.message); return false; }
 }
@@ -5571,6 +5574,40 @@ async function _lembreteAutomatico(c, texto) {
   return r.enviado === true;
 }
 
+// Status de cliente pendente que o descarte automático (LGPD) nunca apaga: o caso está pronto
+// para a petição ou esperando o advogado.
+const _STATUS_CLIENTE_PROTEGIDO = new Set(['pronto_peticao','aguardando_advogado']);
+
+// Cópia do cliente no arquivo morto (mesmo registro de /api/arquivo-morto/limpar). true só com
+// a gravação confirmada pelo banco: sem cópia, ninguém apaga o cliente.
+async function _arquivarClienteMorto(c) {
+  try {
+    const r = await sbUpsert('arquivo_morto_indice', {
+      id_indice: 'cli_'+String(c.chat_id),
+      chat_id: String(c.chat_id),
+      nome: c.nome || c.nome_usuario_canal || '',
+      caso_tipo: c.caso_tipo || '',
+      status_original: c.status || '',
+      ultimo_contato: c.ultimo_contato || c.atualizado_em || c.criado_em || null,
+      resumo: (c.caso_descricao || '').substring(0,500),
+      arquivado_em: new Date().toISOString()
+    }, 'id_indice');
+    return !!r && r.ok === true;
+  } catch(e) { return false; }
+}
+
+// Marca ANTES de mandar e só manda se a marca gravou: com o banco recusando, o lembrete não sai
+// de novo a cada hora (antes saía, porque a marca nunca ficava gravada). Se o envio não sair, a
+// marca volta (a gravação do fim da rodada leva a volta), salvo mantemSeFalhar (aviso interno).
+async function _marcarEAvisar(c, campo, enviar, {mantemSeFalhar=false}={}) {
+  c[campo] = true;
+  if(!await _salvarPerfilCliente(c)) { c[campo] = false; console.warn('[followup] marca '+campo+' não gravou; aviso adiado ('+(c.nome||c.chat_id)+')'); return false; }
+  let ok = false;
+  try { ok = (await enviar()) === true; } catch(e) { ok = false; }
+  if(!ok && !mantemSeFalhar) c[campo] = false;
+  return ok;
+}
+
 let _followupClientesEmCurso = false;
 async function _executarFollowupClientesPendentes() {
   // Com o ritmo das automáticas a rodada pode demorar; nunca duas ao mesmo tempo.
@@ -5598,30 +5635,35 @@ async function _executarFollowupClientesPendentes() {
       const ultimo = new Date(c.ultimo_contato || c.atualizado_em || c.criado_em || _agoraIso()).getTime();
       const diffPrimeiroH = (agora - primeiro) / 3600000;
       const diffH = (agora - ultimo) / 3600000;
-      if(diffPrimeiroH >= 24*30) {
-        await sbDelete('clientes_pendentes', { chat_id: String(c.chat_id) }).catch(()=>{});
-        await envTelegram('LGPD: cliente '+(c.nome||c.chat_id)+' descartado automaticamente apos 30 dias sem resposta.', null, CHAT_ID).catch(()=>{});
+      // LGPD: 30 dias SEM CONTATO, contados do mais recente entre o 1º e o último contato
+      // (antes contava só do 1º e apagava quem tinha falado há horas). Cliente pronto para
+      // petição ou aguardando o advogado nunca é descartado aqui. atualizado_em não entra: a
+      // própria rodada o atualiza a cada hora.
+      const ultimoContatoReal = Math.max(primeiro, new Date(c.ultimo_contato || 0).getTime() || 0);
+      const semContatoH = (agora - ultimoContatoReal) / 3600000;
+      const protegido = _STATUS_CLIENTE_PROTEGIDO.has(String(c.status || ''));
+      if(!protegido && semContatoH >= 24*30) {
+        // Só apaga depois de gravar a cópia no arquivo morto, e só conta com exclusão confirmada.
+        if(!await _arquivarClienteMorto(c)) { console.warn('[followup] LGPD: arquivo morto não gravou; '+(c.nome||c.chat_id)+' não foi descartado'); continue; }
+        const del = await sbDelete('clientes_pendentes', { chat_id: String(c.chat_id) }).catch(()=>null);
+        if(!del || del.ok !== true) { console.warn('[followup] LGPD: exclusão não confirmada ('+(c.nome||c.chat_id)+')'); continue; }
+        await envTelegram('LGPD: cliente '+(c.nome||c.chat_id)+' descartado automaticamente apos 30 dias sem contato (copia no arquivo morto).', null, CHAT_ID).catch(()=>{});
         continue;
       } else if(diffPrimeiroH >= 24*5 && !c.perguntou_fechamento) {
-        await envTelegram('Vamos fechar acao com este cliente? Aguardando confirmacao.\nCliente: '+(c.nome||c.chat_id)+' | chat '+c.chat_id, null, CHAT_ID).catch(()=>{});
-        c.perguntou_fechamento = true;
+        await _marcarEAvisar(c, 'perguntou_fechamento', ()=>envTelegram('Vamos fechar acao com este cliente? Aguardando confirmacao.\nCliente: '+(c.nome||c.chat_id)+' | chat '+c.chat_id, null, CHAT_ID).catch(()=>false), {mantemSeFalhar:true});
       } else if(diffH >= 72 && !c.admin_notificado_sumico_72h) {
-        await envTelegram('👻 Cliente sem resposta há 72h: '+(c.nome||c.chat_id)+' | chat '+c.chat_id+'.', null, CHAT_ID).catch(()=>{});
-        c.admin_notificado_sumico_72h = true;
+        await _marcarEAvisar(c, 'admin_notificado_sumico_72h', ()=>envTelegram('👻 Cliente sem resposta há 72h: '+(c.nome||c.chat_id)+' | chat '+c.chat_id+'.', null, CHAT_ID).catch(()=>false), {mantemSeFalhar:true});
       } else if(diffH >= 24*10 && !(c.lembrete_docs_10d_enviado) && podeLembrar) {
         const nomeProc = c.nome || c.chat_id;
         const docsPend = Array.isArray(c.campos_verificar) && c.campos_verificar.length
           ? c.campos_verificar.slice(0,6).join(', ')
           : (String(c.docs_faltantes || c.docsPendentes || '').trim() || 'documentos pendentes do caso');
-        if(await _lembreteAutomatico(c,
-          'Lembrete de documentação: seguimos aguardando os documentos para avançar no seu caso ('+nomeProc+'). Pendências: '+docsPend+'.'))
-          c.lembrete_docs_10d_enviado = true;
+        await _marcarEAvisar(c, 'lembrete_docs_10d_enviado', ()=>_lembreteAutomatico(c,
+          'Lembrete de documentação: seguimos aguardando os documentos para avançar no seu caso ('+nomeProc+'). Pendências: '+docsPend+'.'));
       } else if(diffH >= 48 && !c.lembrete_48h_enviado && podeLembrar) {
-        if(await _lembreteAutomatico(c, 'Passando para reforçar: quando puder, me envie os dados/documentos pendentes para eu concluir seu atendimento jurídico 😊'))
-          c.lembrete_48h_enviado = true;
+        await _marcarEAvisar(c, 'lembrete_48h_enviado', ()=>_lembreteAutomatico(c, 'Passando para reforçar: quando puder, me envie os dados/documentos pendentes para eu concluir seu atendimento jurídico 😊'));
       } else if(diffH >= 24 && !c.lembrete_24h_enviado && podeLembrar) {
-        if(await _lembreteAutomatico(c, 'Oi! Só lembrando do seu atendimento jurídico. Assim que puder, me responda por aqui que eu sigo com sua triagem.'))
-          c.lembrete_24h_enviado = true;
+        await _marcarEAvisar(c, 'lembrete_24h_enviado', ()=>_lembreteAutomatico(c, 'Oi! Só lembrando do seu atendimento jurídico. Assim que puder, me responda por aqui que eu sigo com sua triagem.'));
       }
       await _salvarPerfilCliente(c);
     }
@@ -12793,23 +12835,19 @@ if(url==='/api/memoria' && req.method==='GET') {
         const dt = new Date(r.ultimo_contato || r.atualizado_em || r.criado_em || Date.now()).getTime();
         return (Date.now() - dt) > 30*24*3600000;
       });
+      // Só apaga quem ganhou a cópia no arquivo morto; só conta exclusão confirmada pelo banco.
+      // Antes apagava mesmo com o arquivo morto recusado e contava tudo como removido.
       let removidos = 0;
+      const falhas = [];
       for(const c of alvo) {
-        await sbUpsert('arquivo_morto_indice', {
-          id_indice: 'cli_'+String(c.chat_id),
-          chat_id: String(c.chat_id),
-          nome: c.nome || c.nome_usuario_canal || '',
-          caso_tipo: c.caso_tipo || '',
-          status_original: c.status || '',
-          ultimo_contato: c.ultimo_contato || c.atualizado_em || c.criado_em || null,
-          resumo: (c.caso_descricao || '').substring(0,500),
-          arquivado_em: new Date().toISOString()
-        }, 'id_indice');
-        await sbDelete('clientes_pendentes', { chat_id: String(c.chat_id) });
+        if(!await _arquivarClienteMorto(c)) { falhas.push({ chat_id:String(c.chat_id), motivo:'arquivo morto não gravou; cliente mantido' }); continue; }
+        const del = await sbDelete('clientes_pendentes', { chat_id: String(c.chat_id) }).catch(()=>null);
+        if(!del || del.ok !== true) { falhas.push({ chat_id:String(c.chat_id), motivo:'exclusão não confirmada pelo banco' }); continue; }
         removidos++;
       }
       res.writeHead(200, corsHeaders(req));
-      res.end(JSON.stringify({ ok:true, tipo, removidos }));
+      res.end(JSON.stringify({ ok:falhas.length===0, tipo, removidos, falhas,
+        ...(falhas.length ? { erro: falhas.length+' cliente(s) não foram removidos; confira a lista de falhas.' } : {}) }));
     } catch(e) { res.writeHead(_statusErroLex(e),corsHeaders(req)); res.end(JSON.stringify({error:e.message})); }
     return;
   }
