@@ -96,7 +96,7 @@ test('mensagem comum não é afetada e banco ilegível suspende automáticas na 
 test('servidor: lembretes e avisos automáticos ao cliente passam pela checagem',()=>{
   const src=fs.readFileSync(path.join(__dirname,'..','bot.js'),'utf8');
   const f=src.indexOf('async function _executarFollowupClientesPendentes(');
-  const corpo=src.slice(f,f+4000);
+  const corpo=src.slice(f,src.indexOf('\n}\n',f)); // a função inteira (cresceu em 23/12/2026)
   assert.match(corpo,/const podeLembrar = c\.canal !== 'whatsapp' \|\| await whatsappAutomaticAllowed\(c\.chat_id\);/);
   for(const lembrete of ['lembrete_docs_10d_enviado)','lembrete_48h_enviado','lembrete_24h_enviado'])
     assert.ok(corpo.includes(lembrete+' && podeLembrar'),lembrete);
