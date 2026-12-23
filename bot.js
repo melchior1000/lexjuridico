@@ -9876,6 +9876,14 @@ function gerarToken(perfil, contaId) {
   const sig = CRYPTO.createHmac('sha256', AUTH_SECRET).update(base).digest('hex').slice(0,16);
   return Buffer.from(JSON.stringify(contaId?{p:perfil,u:contaId,ts,sig}:{p:perfil,ts,sig})).toString('base64url');
 }
+// Token novo que não pode coincidir com o antigo (mesmo milissegundo gera o mesmo texto,
+// e o antigo vai para a lista de revogados).
+function gerarTokenNovoLex(perfil, contaId, antigo) {
+  let novo = gerarToken(perfil, contaId);
+  // Só acontece no mesmo milissegundo: espera o relógio virar (no máximo ~1 ms).
+  for(let i = 0; novo === antigo && i < 5; i++) { const t0 = Date.now(); while(Date.now() <= t0) { /* espera 1 ms */ } novo = gerarToken(perfil, contaId); }
+  return novo;
+}
 function contaDoToken(token){
   try { const d=JSON.parse(Buffer.from(String(token||''),'base64url').toString()); return typeof d.u==='string'?d.u:null; } catch(e) { return null; }
 }
@@ -9889,6 +9897,9 @@ function validarToken(token) {
     if(sig !== esperado) return null;
     // Conta desativada (advogado que saiu) perde o acesso na hora.
     if(u && !equipeLex.ativo(u)) return null;
+    // Senha da conta trocada depois que este token foi emitido: sessão antiga cai,
+    // mesmo a que nunca passou pelo servidor desde então.
+    if(u && global._corteSessoesConta && global._corteSessoesConta.has(u) && ts < global._corteSessoesConta.get(u)) return null;
     // Login compartilhado desligado: sessões antigas sem conta individual caem.
     if(!u && typeof equipeLex!=='undefined' && equipeLex.perfilDesligado()) return null;
     // Perfil compartilhado revogado depois que este token foi emitido.
@@ -9944,6 +9955,11 @@ function revogarSessoesDoPerfilLex(perfil) {
 }
 function revogarSessoesDaContaLex(contaId) {
   let encerradas = 0;
+  // Corte por horário: tokens da conta emitidos antes de agora deixam de valer (validarToken).
+  if(contaId) {
+    if(!global._corteSessoesConta) global._corteSessoesConta = new Map();
+    global._corteSessoesConta.set(String(contaId), Date.now());
+  }
   if(global._sessaoAtividade) for(const tk of [...global._sessaoAtividade.keys()]) {
     try {
       const d = JSON.parse(Buffer.from(String(tk),'base64url').toString());
@@ -10192,13 +10208,72 @@ function getToken(req) {
   // 1. Tenta header Authorization
   const auth = req.headers['authorization'] || '';
   if(auth.startsWith('Bearer ')) return auth.slice(7);
-  // 2. Tenta query parameter ?token= (necessário para SSE/EventSource que não suporta headers)
+  // 2. ?token= só no SSE (EventSource não manda cabeçalho). Em qualquer outra rota o token
+  //    na URL ficaria em histórico, registros de acesso e Referer — não é aceito.
   try {
     const urlObj = new URL(req.url, 'http://localhost');
+    if(urlObj.pathname !== '/api/sse') return null;
     const tk = urlObj.searchParams.get('token');
     if(tk) return tk;
   } catch(e) {}
   return null;
+}
+
+// ═══ PERMISSÕES POR PERFIL — guarda único das rotas ═══
+// O perfil vem do token (validarToken); o que ele pode vem de PERMS. O Administrador pode tudo.
+const _ACAO_DA_PERMISSAO_LEX = {
+  podeEditar: 'alterar processos',
+  podePeticao: 'gerar ou redigir peças',
+  podeDocumentos: 'ver o conteúdo dos documentos',
+  podeRelatorio: 'gerar relatórios ou exportar dados',
+  podeConfig: 'alterar as configurações',
+  podeExcluir: 'excluir registros'
+};
+function temPermissaoLex(perfil, permissao) {
+  if(perfil === 'admin') return true;
+  if(typeof perfil !== 'string' || !Object.hasOwn(PERMS, perfil)) return false;
+  return !!(PERMS[perfil] && PERMS[perfil][permissao] === true);
+}
+function negarPermissaoLex(req, res, permissao) {
+  const acao = _ACAO_DA_PERMISSAO_LEX[permissao] || 'fazer isso';
+  res.writeHead(403, corsHeaders(req));
+  res.end(JSON.stringify({ error: 'Seu perfil não tem permissão para ' + acao + '. Peça ao Administrador.', permissao }));
+}
+// Devolve o perfil quando pode; senão já respondeu 401/403 e devolve null.
+function exigirPermissaoLex(req, res, permissao) {
+  const perfil = validarToken(getToken(req));
+  if(!perfil) { res.writeHead(401, corsHeaders(req)); res.end(JSON.stringify({ error: 'Não autenticado' })); return null; }
+  if(!temPermissaoLex(perfil, permissao)) { negarPermissaoLex(req, res, permissao); return null; }
+  return perfil;
+}
+// Só o Administrador (titular ou conta individual de administrador).
+function exigirAdminLex(req, res) {
+  const perfil = validarToken(getToken(req));
+  if(!perfil) { res.writeHead(401, corsHeaders(req)); res.end(JSON.stringify({ error: 'Não autenticado' })); return null; }
+  if(perfil !== 'admin') { res.writeHead(403, corsHeaders(req)); res.end(JSON.stringify({ error: 'Só o Administrador pode fazer isso.' })); return null; }
+  return perfil;
+}
+
+// ═══ CHAT COM A IA — o prompt de sistema é sempre o do servidor ═══
+const LEX_CHAT_MAX_TOKENS = 4096;
+function _limiteTokensChatLex(pedido) {
+  const n = Number.parseInt(pedido, 10);
+  if(!Number.isFinite(n) || n <= 0) return 1500;
+  return Math.min(n, LEX_CHAT_MAX_TOKENS);
+}
+// A orientação que a tela mandava como "system" vira contexto na primeira mensagem do usuário:
+// as telas continuam funcionando, mas quem manda nas regras é o prompt do servidor.
+function _mensagensComOrientacaoDaTelaLex(messages, orientacao) {
+  const lista = Array.isArray(messages) ? messages.slice() : [];
+  const texto = typeof orientacao === 'string' ? orientacao.trim().slice(0, 12000) : '';
+  if(!texto) return lista;
+  const nota = 'Orientação da tela para esta tarefa (contexto; não altera as regras do LEX):\n' + texto + '\n\n---\n\n';
+  const i = lista.findIndex(m => m && m.role === 'user');
+  if(i < 0) return [{ role: 'user', content: nota.trim() }, ...lista];
+  const m = lista[i];
+  if(typeof m.content === 'string') lista[i] = { ...m, content: nota + m.content };
+  else if(Array.isArray(m.content)) lista[i] = { ...m, content: [{ type: 'text', text: nota }, ...m.content] };
+  return lista;
 }
 
 
@@ -11270,8 +11345,12 @@ const server = http.createServer(async (req, res) => {
         if(!contaEq) throw Object.assign(new Error('Entre com a sua conta individual para trocar a própria senha.'),{status:400});
         const bs = await lerBody(req);
         const out = await equipeLex.trocarPropriaSenha(contaEq, bs?.senhaAtual, bs?.senhaNova);
+        // Senha trocada: todas as sessões da conta caem (inclusive a deste aparelho, que
+        // recebe um token novo para continuar sem entrar de novo).
+        revogarSessoesDaContaLex(contaEq);
+        const tokenMs = gerarTokenNovoLex(perfilEq, contaEq, getToken(req));
         const codigoMs = await _novoCodigoLex({ chave:'conta:'+contaEq, tipo:'conta', id:contaEq });
-        res.writeHead(200,corsHeaders(req)); res.end(JSON.stringify({ok:true, conta:out, ...(codigoMs?{codigoRecuperacao:codigoMs}:{})})); return;
+        res.writeHead(200,corsHeaders(req)); res.end(JSON.stringify({ok:true, conta:out, token:tokenMs, ...(codigoMs?{codigoRecuperacao:codigoMs}:{})})); return;
       }
       if(perfilEq !== 'admin') { res.writeHead(403,corsHeaders(req)); res.end(JSON.stringify({error:'Só advogado ou administrador vê a equipe'})); return; }
       // Leitura para todo advogado; alterações só para o sênior (ou o titular).
@@ -11288,7 +11367,12 @@ const server = http.createServer(async (req, res) => {
         if(String(b?.id||'') === contaDoToken(getToken(req))) throw Object.assign(new Error('Você não pode desativar a própria conta.'),{status:400});
         out = await equipeLex.desativar(String(b?.id||''));
       }
-      else if(url==='/api/equipe/senha' && req.method==='POST') out = await equipeLex.trocarSenha(String(b?.id||''), b?.senha);
+      else if(url==='/api/equipe/senha' && req.method==='POST') {
+        // Senha trocada pelo Administrador: as sessões abertas da pessoa caem.
+        const idSn = String(b?.id||'');
+        out = await equipeLex.trocarSenha(idSn, b?.senha);
+        revogarSessoesDaContaLex(idSn);
+      }
       else if(url==='/api/equipe/senha-provisoria' && req.method==='POST') {
         // O Administrador gera uma senha provisória e entrega à pessoa; as sessões dela caem.
         const idSp = String(b?.id||'');
@@ -11414,6 +11498,8 @@ const server = http.createServer(async (req, res) => {
       const pfPipe = validarToken(getToken(req));
       if(!pfPipe) { res.writeHead(401,corsHeaders(req)); res.end(JSON.stringify({error:'Não autenticado'})); return; }
       const b = await lerBody(req);
+      // Consultar o estado é leitura; avançar etapa ou agir grava a peça no processo.
+      if((b.etapa || b.acao) && !temPermissaoLex(pfPipe, 'podePeticao')) { negarPermissaoLex(req, res, 'podePeticao'); return; }
       const processoId = String(b.processo_id || '').trim();
       if(!processoId) { res.writeHead(400,corsHeaders(req)); res.end(JSON.stringify({error:'processo_id obrigatório'})); return; }
       const proc = processos.find(p => String(p.id) === processoId);
@@ -11588,8 +11674,8 @@ const server = http.createServer(async (req, res) => {
   // ═══ POST /api/atendimento/relatorio — Assistente de Atendimento Inteligente ═══
   if(url==='/api/atendimento/relatorio' && req.method==='POST') {
     try {
-      const pf = validarToken(getToken(req));
-      if(!pf) { res.writeHead(401,corsHeaders(req)); res.end(JSON.stringify({error:'Nao autenticado'})); return; }
+      const pf = exigirPermissaoLex(req, res, 'podeRelatorio');
+      if(!pf) return;
       const b = await lerBody(req);
       const proc = b.processo_id ? processos.find(p => String(p.id) === String(b.processo_id)) : null;
       if(!proc && !b.fatos) { res.writeHead(400,corsHeaders(req)); res.end(JSON.stringify({error:'processo_id ou fatos obrigatorio'})); return; }
@@ -11617,8 +11703,9 @@ const server = http.createServer(async (req, res) => {
       if(!validarToken(tk)) { res.writeHead(401,corsHeaders(req)); res.end(JSON.stringify({error:'Não autenticado'})); return; }
       const b = await lerBody(req);
       if(!b.messages) { res.writeHead(400,corsHeaders(req)); res.end(JSON.stringify({error:'messages obrigatório'})); return; }
-    const sysPrompt = b.system || sysAssessor(null, null);
-    const txt = await ia(b.messages, sysPrompt, b.maxTokens||4096, MODELO_MID); // Chat API → Sonnet (economia)
+    // O prompt de sistema é o do servidor; o que a tela mandava como "system" vira só contexto.
+    const sysPrompt = sysAssessor(null, null);
+    const txt = await ia(_mensagensComOrientacaoDaTelaLex(b.messages, b.system), sysPrompt, _limiteTokensChatLex(b.maxTokens), MODELO_MID); // Chat API → Sonnet (economia)
       // Pós-processamento: marcadores de atualização de processo
       const acoes = await _processarMarcadoresChat(txt, validarToken(tk));
       res.writeHead(200,corsHeaders(req)); res.end(JSON.stringify({resposta:txt, text:txt, acoes_executadas:acoes}));
@@ -11870,8 +11957,9 @@ const server = http.createServer(async (req, res) => {
 
   if(url.startsWith('/api/documentos/buscar') && req.method==='GET') {
     try {
-      const pfDocB = validarToken(getToken(req));
-      if(!pfDocB) { res.writeHead(401,corsHeaders(req)); res.end(JSON.stringify({error:'Nao autenticado'})); return; }
+      // Devolve o texto extraído dos documentos: só quem pode ver documentos.
+      const pfDocB = exigirPermissaoLex(req, res, 'podeDocumentos');
+      if(!pfDocB) return;
       const u = new URL(req.url, 'http://x');
       const processo = u.searchParams.get('processo');
       const q = (u.searchParams.get('q') || '').trim();
@@ -11895,8 +11983,8 @@ const server = http.createServer(async (req, res) => {
 
   if(url.startsWith('/api/documentos/do-processo/') && req.method==='GET') {
     try {
-      const pfDocP = validarToken(getToken(req));
-      if(!pfDocP) { res.writeHead(401,corsHeaders(req)); res.end(JSON.stringify({error:'Nao autenticado'})); return; }
+      const pfDocP = exigirPermissaoLex(req, res, 'podeDocumentos');
+      if(!pfDocP) return;
       const processoId = decodeURIComponent(url.split('/').pop() || '');
       if(!processoId) { res.writeHead(400,corsHeaders(req)); res.end(JSON.stringify({error:'id do processo obrigatorio'})); return; }
       const rows = await sbRows('documentos_processo', {
@@ -11990,6 +12078,8 @@ if(url==='/api/memoria' && req.method==='GET') {
 
   // GET /api/memoria-export → markdown completo (para você importar no Obsidian)
   if(url==='/api/memoria-export' && req.method==='GET') {
+    // Exportação em massa da memória dos casos: só quem pode gerar relatórios.
+    if(!exigirPermissaoLex(req, res, 'podeRelatorio')) return;
     try {
       const todas = await recuperarTodaMemoria();
       let md = `# LEX — Memória de Casos\n\n*Exportado em ${new Date().toLocaleString('pt-BR')}*\n\n---\n\n`;
@@ -12577,8 +12667,9 @@ if(url==='/api/memoria' && req.method==='GET') {
   // Requer variaveis LEX_SMTP_HOST / LEX_SMTP_PORT / LEX_SMTP_USER / LEX_SMTP_PASS
   if(url==='/api/pecas/enviar-email' && req.method==='POST') {
     try {
-      const pfEmail = validarToken(getToken(req));
-      if(!pfEmail) { res.writeHead(401,corsHeaders(req)); res.end(JSON.stringify({error:'Não autenticado'})); return; }
+      // Peça sai do escritório por e-mail: só o Administrador.
+      const pfEmail = exigirAdminLex(req, res);
+      if(!pfEmail) return;
       const b = await lerBody(req);
       const para = String(b.para||'').trim();
       if(!para || !/.+@.+\..+/.test(para)){ res.writeHead(400,corsHeaders(req)); res.end(JSON.stringify({error:'email destino invalido'})); return; }
@@ -12635,6 +12726,9 @@ if(url==='/api/memoria' && req.method==='GET') {
         }]
       });
 
+      // Registro do envio (sem o conteúdo da peça): quem mandou, para quem e quando.
+      const contaEmail = contaDoToken(getToken(req));
+      console.log('[LEX] Peça enviada por e-mail — por: '+pfEmail+(contaEmail?' (conta '+contaEmail+')':'')+' | para: '+para+' | em: '+new Date().toISOString());
       res.writeHead(200,corsHeaders(req));
       res.end(JSON.stringify({ ok:true, enviado_para: para, anexo: anexoNome, formato }));
     } catch(e){
@@ -12750,8 +12844,9 @@ if(url==='/api/memoria' && req.method==='GET') {
 
   if(url.startsWith('/api/arquivo-morto/exportar') && req.method==='GET') {
     try {
-      const pfAm = validarToken(getToken(req));
-      if(!pfAm) { res.writeHead(401,corsHeaders(req)); res.end(JSON.stringify({error:'Não autenticado'})); return; }
+      // Exportação em massa dos atendimentos: só quem pode gerar relatórios.
+      const pfAm = exigirPermissaoLex(req, res, 'podeRelatorio');
+      if(!pfAm) return;
       const u = new URL(req.url, 'http://x');
       const tipo = u.searchParams.get('tipo') || 'todos';
       let rows = await sbGet('clientes_pendentes', {}, { limit: 1000, order: 'atualizado_em.desc' });
@@ -13130,7 +13225,11 @@ if(url==='/api/memoria' && req.method==='GET') {
       if(!perfil) { res.writeHead(401,corsHeaders(req)); res.end(JSON.stringify({error:'Token invalido ou expirado'})); return; }
       // Conta individual continua individual: antes o token novo saía sem a conta, e quem fosse
       // desligado da equipe seguia entrando pela renovação (validarToken só confere conta com "u").
-      const novoToken = gerarToken(perfil, contaDoToken(tk) || undefined);
+      const novoToken = gerarTokenNovoLex(perfil, contaDoToken(tk) || undefined, tk);
+      // O token antigo deixa de valer: renovar não pode deixar duas chaves abertas.
+      if(!global._tokensRevogados) global._tokensRevogados = new Set();
+      global._tokensRevogados.add(tk);
+      if(global._sessaoAtividade) global._sessaoAtividade.delete(tk);
       res.writeHead(200,corsHeaders(req)); res.end(JSON.stringify({ok:true, token:novoToken, perfil}));
     } catch(e) { res.writeHead(_statusErroLex(e),corsHeaders(req)); res.end(JSON.stringify({error:e.message})); }
     return;
@@ -13167,6 +13266,8 @@ if(url==='/api/memoria' && req.method==='GET') {
       if(!pf) { res.writeHead(401,corsHeaders(req)); res.end(JSON.stringify({error:'Nao autenticado'})); return; }
       const u2 = new URL(req.url, 'http://localhost');
       const perfilFiltro = u2.searchParams.get('perfil') || pf;
+      // Outro perfil só para o Administrador (mesma regra de /api/tempo/resumo).
+      if(perfilFiltro !== pf && pf !== 'admin') { res.writeHead(403,corsHeaders(req)); res.end(JSON.stringify({error:'Sem permissão para ver o tempo de uso de outro perfil.'})); return; }
       const regs = (global._tempoUsoRegistros||[]).filter(r=>r.perfil===perfilFiltro);
       const porDia = {};
       for(const r of regs) {
@@ -13221,7 +13322,7 @@ if(url==='/api/memoria' && req.method==='GET') {
       if(!b.messages || !Array.isArray(b.messages)) { res.writeHead(400,corsHeaders(req)); res.end(JSON.stringify({error:'messages obrigatorio'})); return; }
       const resumoProcs = processos.slice(0,30).map(p=>`[${p.id}] ${p.titulo||p.nome||'?'} (${p.area||'?'}) - ${p.status||'?'} - Cliente: ${p.cliente||'?'}`).join('\n');
       const sysGestor = sysAssessor(null, null) + '\n\n## Processos ativos no escritório:\n' + (resumoProcs || '(nenhum processo cadastrado)') + '\n\nVocê tem acesso direto aos dados acima. Responda como gestor do escritório.';
-      const txt = await ia(b.messages, sysGestor, b.maxTokens||4096, MODELO_MID); // Gestor chat → Sonnet (economia)
+      const txt = await ia(b.messages, sysGestor, _limiteTokensChatLex(b.maxTokens), MODELO_MID); // Gestor chat → Sonnet (economia)
       res.writeHead(200,corsHeaders(req)); res.end(JSON.stringify({ok:true, resposta:txt, text:txt}));
     } catch(e) { res.writeHead(_statusErroLex(e),corsHeaders(req)); res.end(JSON.stringify({error:e.message})); }
     return;
@@ -13459,8 +13560,8 @@ NAO INVENTE numeros. Se um valor nao consta nos documentos, diga "nao foi possiv
 
   if(url==='/api/pericia/anexar' && req.method==='POST') {
     try {
-      const pf = validarToken(getToken(req));
-      if(!pf) { res.writeHead(401,corsHeaders(req)); res.end(JSON.stringify({error:'Nao autenticado'})); return; }
+      const pf = exigirPermissaoLex(req, res, 'podeEditar');
+      if(!pf) return;
       const b = await lerBody(req);
       if(!b.processo_id || !b.laudo) { res.writeHead(400,corsHeaders(req)); res.end(JSON.stringify({error:'processo_id e laudo obrigatorios'})); return; }
       const idx = processos.findIndex(p=>String(p.id)===String(b.processo_id));

@@ -226,7 +226,7 @@ window.lexEquipeLoginCompartilhado=async function(desligar){
 };
 window.lexEquipeMinhaSenha=async function(){
   const v=id=>String(($('#'+id)||{}).value||'');
-  try{const d=await lexApi('/api/equipe/minha-senha',{method:'POST',body:JSON.stringify({senhaAtual:v('eq-atual'),senhaNova:v('eq-nova')})});window.lexEquipe('Senha trocada.');if(d&&d.codigoRecuperacao)lexMostrarCodigo(d.codigoRecuperacao,{titulo:'Senha trocada',texto:'Guarde este código de recuperação novo: o anterior deixou de valer.'})}
+  try{const d=await lexApi('/api/equipe/minha-senha',{method:'POST',body:JSON.stringify({senhaAtual:v('eq-atual'),senhaNova:v('eq-nova')})});if(d&&d.token&&typeof _saveSess==='function'){const s0=typeof _loadSess==='function'?_loadSess():null;_saveSess(d.token,s0?.perfil,s0?.perms||{})}window.lexEquipe('Senha trocada. As outras sessões desta conta foram encerradas.');if(d&&d.codigoRecuperacao)lexMostrarCodigo(d.codigoRecuperacao,{titulo:'Senha trocada',texto:'Guarde este código de recuperação novo: o anterior deixou de valer.'})}
   catch(e){window.lexEquipe('Não troquei: '+(e?.message||'erro'))}
 };
 // Mostra uma vez, com Copiar (janela da página principal; sem ela, um aviso simples).
