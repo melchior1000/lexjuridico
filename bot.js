@@ -843,6 +843,13 @@ const notificationDigest = new NotificationDigest(recordStore,(...args)=>envTele
 // Com a IA pausada pelo teto do mês, nenhuma parte do LEX conta com ela (tarefas esperam,
 // recepção usa as frases fixas).
 const aiAvailable=()=>!aiBloqueadaPorTeto()&&!!(IA_PROVIDER==='openai'?OPENAI_API_KEY:IA_PROVIDER==='google'?GOOGLE_API_KEY:AK);
+// Linha "IA:" do /status: o estado real e, fora do ar, o motivo (antes era sempre "IA: OK").
+function _statusIaTexto() {
+  if(process.env.LEX_AI_NO_CREDIT==='1') return 'IA: fora — '+(process.env.LEX_AI_SEM_IA_MOTIVO==='teto'?'teto de gasto de IA do mês atingido':'sem crédito no provedor')+'. Sigo pelo executor de ordens.';
+  if(aiBloqueadaPorTeto()) return 'IA: fora — teto de gasto de IA do mês atingido. Sigo pelo executor de ordens.';
+  if(!aiAvailable()) return 'IA: fora — chave do provedor ('+IA_PROVIDER+') não configurada no servidor. Sigo pelo executor de ordens.';
+  return 'IA: OK ('+IA_PROVIDER+')';
+}
 // Guarda do crédito da IA: recusa por falta de crédito liga sozinho o modo sem IA
 // (LEX_AI_NO_CREDIT), avisa o titular uma vez e, a cada 30 min, testa se o crédito voltou.
 const {createCreditGuard,mensagemSemIA}=require('./lib/ai-credit');
@@ -6710,7 +6717,7 @@ async function processarMensagem(ctx, dados) {
 
   if(low==='/prazos') { await env(formatPrazos(getPrazos(15)), ctx); return; }
   if(low==='/status') {
-    await env('Lex Bot ativo\nIA: OK\nProcessos: '+processos.length+'\nMemória sessões: '+Object.keys(MEMORIA).length+'\n'+horaBrasilia().toLocaleString('pt-BR'), ctx);
+    await env('Lex Bot ativo\n'+_statusIaTexto()+'\nProcessos: '+processos.length+'\nMemória sessões: '+Object.keys(MEMORIA).length+'\n'+horaBrasilia().toLocaleString('pt-BR'), ctx);
     return;
   }
   if(low==='/fila') {

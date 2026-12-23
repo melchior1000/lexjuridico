@@ -202,3 +202,25 @@ test('6. /esquecer confere o banco e diz quantos registros saíram', async () =>
   assert.deepEqual({...filtro}, {chat_id: 'eq.5561999'});
   assert.match(cabecalhos?.Prefer || '', /return=representation/);
 });
+
+// ── 7. /status mostra o estado real da IA ────────────────────────────────────
+async function status({disponivel, teto = false, semCredito = false, provedor = 'anthropic'}) {
+  const msgs = [];
+  const corpo = entre(BOT, "if(low==='/status') {", "if(low==='/fila')");
+  const ctx = vm.createContext({
+    console, low: '/status', ctx: {}, env: async m => { msgs.push(m); }, processos: [], MEMORIA: {},
+    horaBrasilia: () => new Date('2026-12-23T12:00:00Z'), aiAvailable: () => disponivel, aiBloqueadaPorTeto: () => teto,
+    IA_PROVIDER: provedor, process: {env: semCredito ? {LEX_AI_NO_CREDIT: '1'} : {}}
+  });
+  vm.runInContext(talvezDoBot('_statusIaTexto'), ctx);
+  await vm.runInContext('(async()=>{' + corpo + '\n})()', ctx);
+  return msgs[0];
+}
+test('7. /status: IA fora não aparece como "IA: OK" e o motivo aparece', async () => {
+  const semChave = await status({disponivel: false});
+  assert.doesNotMatch(semChave, /IA: OK/);
+  assert.match(semChave, /IA: fora.*chave/);
+  assert.match(await status({disponivel: false, teto: true}), /IA: fora.*teto/);
+  assert.match(await status({disponivel: true, semCredito: true}), /IA: fora.*crédito/);
+  assert.match(await status({disponivel: true}), /IA: OK/);
+});
