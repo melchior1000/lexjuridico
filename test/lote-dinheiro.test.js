@@ -468,3 +468,35 @@ test('15b. Salvar do formulário antigo grava no servidor e só diz "salvas" com
   assert.equal(falhou.toasts.at(-1)[1], 'erro');
   assert.match(falhou.toasts.at(-1)[0], /Somente administrador/);
 });
+
+// ── 16. Evolução da dívida: taxa anual vira mensal equivalente; sem série, recusa ─
+function indices() {
+  const codigo = entre(IDX, 'const SELIC_HISTORICA', '// Formata número como moeda brasileira');
+  const ctx = vm.createContext({console});
+  vm.runInContext(codigo + '\nthis.f=calcularFatorCorrecao;this.SELIC=SELIC_HISTORICA;this.IPCA=IPCA_ANUAL;', ctx);
+  return ctx;
+}
+test('16. Evolução da dívida: Selic anual em mensal equivalente, proporção por dias e recusa sem série', () => {
+  const x = indices();
+  // Um mês de Selic com a meta de 10,75% a.a. = (1,1075)^(1/12), não 1,1075.
+  assert.ok(Math.abs(x.f('2024-01-01', '2024-02-01', 'selic') - Math.pow(1.1075, 1 / 12)) < 1e-9);
+  // 2023 inteiro: em torno de 13% (o código antigo dava ~4,7 vezes o valor).
+  const ano = x.f('2023-01-01', '2024-01-01', 'selic');
+  const esperado = x.SELIC['2023'].reduce((f, a) => f * Math.pow(1 + a / 100, 1 / 12), 1);
+  assert.ok(Math.abs(ano - esperado) < 1e-9, ano + ' x ' + esperado);
+  assert.ok(ano > 1.12 && ano < 1.15);
+  // Meio mês = metade do expoente mensal.
+  assert.ok(Math.abs(x.f('2024-01-01', '2024-01-16', 'selic') - Math.pow(1.1075, 15 / 31 / 12)) < 1e-9);
+  // IPCA de 2 dias não vira o IPCA do ano inteiro.
+  const doisDias = x.f('2024-06-01', '2024-06-03', 'ipca');
+  assert.ok(Math.abs(doisDias - Math.pow(1 + x.IPCA['2024'] / 100, 2 / 366)) < 1e-9, String(doisDias));
+  assert.equal(x.f('2024-03-10', '2024-03-10', 'selic'), 1);
+  // Ano fora da tabela: recusa em vez de contar 0%.
+  assert.throws(() => x.f('2024-12-01', '2025-02-01', 'ipca'), /2025/);
+  assert.throws(() => x.f('2025-01-01', '2026-12-01', 'selic'), /2025/);
+  // IGP-M, INPC e TR sem série real: recusa em vez de inventar.
+  for (const idx of ['igpm', 'inpc', 'tr']) assert.throws(() => x.f('2023-01-01', '2023-06-01', idx), /série/i, idx);
+  // A tela mostra a recusa em vez de um número.
+  const tela = entre(IDX, 'function calcularEvolucaoDivida() {', '// Nome do tipo de cálculo');
+  assert.match(tela, /try\s*\{[\s\S]*calcularFatorCorrecao[\s\S]*\}\s*catch/);
+});

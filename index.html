@@ -1259,9 +1259,9 @@ table{max-width:100%;}
           <select class="fi" id="divida-indice-correcao">
             <option value="selic">SELIC (acumulada)</option>
             <option value="ipca">IPCA/IBGE</option>
-            <option value="igpm">IGP-M/FGV</option>
-            <option value="inpc">INPC/IBGE</option>
-            <option value="tr">TR (para débitos antigos)</option>
+            <option value="igpm" disabled>IGP-M/FGV (sem série no LEX)</option>
+            <option value="inpc" disabled>INPC/IBGE (sem série no LEX)</option>
+            <option value="tr" disabled>TR (sem série no LEX)</option>
           </select>
         </div>
         <div class="fg">
@@ -10619,58 +10619,71 @@ const IPCA_ANUAL = {
   '1999': 8.94
 };
 
-// Calcula fator de correção SELIC acumulada entre duas datas
+// ─── Fatores de correção ───────────────────────────────────────────────────────
+// As tabelas acima trazem taxas ANUAIS. Antes a Selic anual era aplicada como se fosse mensal
+// (12 meses de 13,75% a.a. davam ~4,7 vezes o valor), o IPCA do ano inteiro entrava para poucos
+// dias, ano fora da tabela valia 0% e IGP-M/INPC eram o IPCA × 1,05 / × 0,98 (inventados).
+// Agora: taxa anual vira mensal equivalente ((1+a)^(1/12) − 1), proporcional aos dias do mês;
+// o IPCA anual é proporcional aos dias do ano; sem série para o período ou para o índice, o
+// cálculo é RECUSADO com mensagem clara, em vez de devolver número errado.
+const _DIA_MS_INDICE = 86400000;
+// "AAAA-MM-DD" como dia civil (UTC): o fuso do aparelho não muda o mês nem o ano.
+function _diaCivilIndice(v) {
+  const m = String(v || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) throw new Error('Data inválida para o cálculo: "' + v + '". Use AAAA-MM-DD.');
+  return Date.UTC(+m[1], +m[2] - 1, +m[3]);
+}
+function _faixaTabela(tabela) {
+  const anos = Object.keys(tabela).map(Number).sort((x, y) => x - y);
+  return anos[0] + ' a ' + anos[anos.length - 1];
+}
+function _semSerieNoAno(indice, ano, tabela) {
+  return new Error('Não tenho a série do ' + indice + ' de ' + ano + ' na tabela do LEX (cobre ' + _faixaTabela(tabela) + '). O cálculo não foi feito para não devolver número errado: use um período coberto ou o índice acumulado oficial (comando /calc corrige).');
+}
+
+// Selic acumulada entre duas datas: meta anual do mês → taxa mensal equivalente, pelos dias do mês.
 function calcularFatorSelic(dataInicio, dataFim) {
-  const inicio = new Date(dataInicio);
-  const fim = new Date(dataFim);
-  let fator = 1.0;
-  
-  const anoInicio = inicio.getFullYear();
-  const mesInicio = inicio.getMonth();
-  const anoFim = fim.getFullYear();
-  const mesFim = fim.getMonth();
-  
-  for (let ano = anoInicio; ano <= anoFim; ano++) {
-    const taxas = SELIC_HISTORICA[ano.toString()];
-    if (!taxas) continue;
-    
-    for (let mes = 0; mes < 12; mes++) {
-      if (ano === anoInicio && mes < mesInicio) continue;
-      if (ano === anoFim && mes > mesFim) break;
-      
-      const taxaMensal = taxas[mes] / 100;
-      fator *= (1 + taxaMensal);
-    }
+  const ini = _diaCivilIndice(dataInicio), fim = _diaCivilIndice(dataFim);
+  let fator = 1, t = ini;
+  while (t < fim) {
+    const d = new Date(t), ano = d.getUTCFullYear(), mes = d.getUTCMonth();
+    const taxas = SELIC_HISTORICA[String(ano)];
+    if (!taxas) throw _semSerieNoAno('SELIC', ano, SELIC_HISTORICA);
+    const inicioMes = Date.UTC(ano, mes, 1), proximoMes = Date.UTC(ano, mes + 1, 1);
+    const ate = Math.min(fim, proximoMes);
+    const mensal = Math.pow(1 + taxas[mes] / 100, 1 / 12) - 1;
+    fator *= Math.pow(1 + mensal, (ate - t) / (proximoMes - inicioMes));
+    t = ate;
   }
-  
   return fator;
 }
 
-// Calcula fator de correção IPCA acumulada
+// IPCA acumulado entre duas datas: IPCA do ano proporcional aos dias do ano dentro do período.
 function calcularFatorIPCA(dataInicio, dataFim) {
-  const inicio = new Date(dataInicio);
-  const fim = new Date(dataFim);
-  let fator = 1.0;
-  
-  for (let ano = inicio.getFullYear(); ano <= fim.getFullYear(); ano++) {
-    const taxa = IPCA_ANUAL[ano.toString()];
-    if (taxa) {
-      fator *= (1 + taxa / 100);
-    }
+  const ini = _diaCivilIndice(dataInicio), fim = _diaCivilIndice(dataFim);
+  let fator = 1, t = ini;
+  while (t < fim) {
+    const ano = new Date(t).getUTCFullYear();
+    const taxa = IPCA_ANUAL[String(ano)];
+    if (taxa == null) throw _semSerieNoAno('IPCA', ano, IPCA_ANUAL);
+    const inicioAno = Date.UTC(ano, 0, 1), proximoAno = Date.UTC(ano + 1, 0, 1);
+    const ate = Math.min(fim, proximoAno);
+    fator *= Math.pow(1 + taxa / 100, (ate - t) / (proximoAno - inicioAno));
+    t = ate;
   }
-  
   return fator;
 }
 
-// Calcula fator genérico baseado no índice escolhido
+// Fator do índice escolhido. IGP-M, INPC e TR não têm série carregada no LEX: recusa.
 function calcularFatorCorrecao(dataInicio, dataFim, indice) {
   switch(indice) {
     case 'selic': return calcularFatorSelic(dataInicio, dataFim);
     case 'ipca': return calcularFatorIPCA(dataInicio, dataFim);
-    case 'igpm': return calcularFatorIPCA(dataInicio, dataFim) * 1.05; // IGP-M ~ IPCA + 5%
-    case 'inpc': return calcularFatorIPCA(dataInicio, dataFim) * 0.98; // INPC ~ IPCA - 2%
-    case 'tr': return 1.0; // TR zerada desde 2017
-    default: return calcularFatorSelic(dataInicio, dataFim);
+    case 'igpm': case 'inpc': case 'tr': {
+      const nome = {igpm: 'IGP-M/FGV', inpc: 'INPC/IBGE', tr: 'TR'}[indice];
+      throw new Error('Não há série oficial do ' + nome + ' carregada no LEX; o cálculo não foi feito para não inventar número. Use SELIC ou IPCA, ou informe o índice acumulado oficial (comando /calc corrige).');
+    }
+    default: throw new Error('Índice de correção desconhecido: "' + indice + '". Use SELIC ou IPCA.');
   }
 }
 
@@ -10717,8 +10730,15 @@ function calcularEvolucaoDivida() {
   // Multa moratória (aplicada uma vez sobre o principal)
   const multa = principal * (multaPercentual / 100);
   
-  // Correção monetária com índice real
-  const fatorCorrecao = calcularFatorCorrecao(dataOrigem, dataAtual, indiceCorrecao);
+  // Correção monetária com índice real. Sem série para o índice ou para o período, o LEX
+  // recusa (calcularFatorCorrecao lança) e mostra o motivo em vez de um número errado.
+  let fatorCorrecao;
+  try {
+    fatorCorrecao = calcularFatorCorrecao(dataOrigem, dataAtual, indiceCorrecao);
+  } catch (e) {
+    alert('Cálculo não feito: ' + e.message);
+    return;
+  }
   const principalCorrigido = principal * fatorCorrecao;
   const correcao = principalCorrigido - principal;
   
