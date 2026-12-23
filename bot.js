@@ -1968,7 +1968,7 @@ function getProcPrep() {
 async function analisarDoc(buffer, isPdf, nome) {
   // PROMPT REFORCADO - extrai CABECALHO de processos judiciais E administrativos
   // Consumido por _pAnal/_pIntakeAgenteAnalisou no frontend para preencher o form.
-  const prompt=`Voce e o EXTRATOR JURIDICO ELITE do escritorio escritório configurado no LEX. Leia com ATENCAO TOTAL AO CABECALHO (todas as paginas, foco na 1a pagina) e extraia DADOS ESTRUTURADOS.
+  const prompt=`Voce e o EXTRATOR JURIDICO ELITE do ${_idLex().escritorioFrase}. Leia com ATENCAO TOTAL AO CABECALHO (todas as paginas, foco na 1a pagina) e extraia DADOS ESTRUTURADOS.
 
 ╔══════════════════════════════════════════════════════════════════════════╗
 ║  REGRA ABSOLUTA ANTI-ALUCINACAO (LEIA 3 VEZES):                         ║
@@ -2140,7 +2140,7 @@ function _validarEvidenciasContraTexto(obj, textoPdf, nomeArq){
 }
 
 async function analisarDocTexto(textoExtraido, nome, meta){
-  const prompt=`Voce e o EXTRATOR JURIDICO ELITE do escritorio escritório configurado no LEX. Sua missao: ler o texto abaixo (extraido via pdf.js do arquivo "${nome||'documento'}") e EXTRAIR SOMENTE dados que ESTAO LITERALMENTE ESCRITOS NO TEXTO.
+  const prompt=`Voce e o EXTRATOR JURIDICO ELITE do ${_idLex().escritorioFrase}. Sua missao: ler o texto abaixo (extraido via pdf.js do arquivo "${nome||'documento'}") e EXTRAIR SOMENTE dados que ESTAO LITERALMENTE ESCRITOS NO TEXTO.
 
 ╔══════════════════════════════════════════════════════════════════════════╗
 ║  REGRA ABSOLUTA ANTI-ALUCINACAO (LEIA 3 VEZES ANTES DE COMECAR):        ║
@@ -5258,7 +5258,7 @@ async function _conversarWhatsAppCliente(numero, mensagem, sessao) {
   }) : '{}';
   const historicoTxt = _resumoUltimasMensagensSessao(sessao, 10);
   const system = [
-    'Voce e o atendente do escritorio escritório configurado no LEX no WhatsApp.',
+    'Voce e o atendente do '+_idLex().escritorioFrase+' no WhatsApp.',
     'REGRA PRINCIPAL: Converse como um ser humano REAL — igual uma conversa no WhatsApp com um amigo profissional.',
     'Use linguagem natural, coloquial mas educada. Pode usar "vc", "tbm", "pq", contrações normais do dia a dia.',
     'Demonstre empatia REAL — "Entendo sua preocupação, é normal ficar ansioso com isso", "Imagino como deve ser difícil".',
@@ -6150,7 +6150,7 @@ function _pixTexto(v, max, maiusculas = true) {
   if(maiusculas) t = t.toUpperCase();
   return t.substring(0, max).trim();
 }
-// Nome do recebedor: PIX_BENEFICIARIO; sem ele, o nome do escritório configurado no LEX; sem
+// Nome do recebedor: PIX_BENEFICIARIO; sem ele, o nome do escritório (perfil salvo no LEX); sem
 // ele, o do titular. Vazio = não dá para gerar PIX (o banco do cliente recusa "59 00").
 function _pixNomeRecebedor() {
   const id = (typeof _idLex === 'function' ? _idLex() : null) || {};
@@ -6227,7 +6227,7 @@ async function _lexCobrarClienteWhatsApp(clienteNome, clienteWhatsapp, valor, re
     + codigo + '\n\n'
     + 'É só copiar o código acima e colar no app do seu banco! Se preferir, pode usar o PIX por chave aleatória ou entrar em contato pelo ' + _PIX_CONFIG.celular + '.\n\n'
     + 'Qualquer dúvida, estou por aqui! 🤝\n'
-    + '— Lex, Escritório escritório configurado no LEX';
+    + '— Lex' + (_idLex().escritorio ? ', ' + _idLex().escritorio : '');
   
   try {
     const jid = clienteWhatsapp.includes('@') ? clienteWhatsapp : (clienteWhatsapp.replace(/\D/g,'') + '@s.whatsapp.net');
@@ -10752,7 +10752,7 @@ function _formatarRelatorioAtendimento(rel, processo) {
   });
   L.push('');
   L.push('═══════════════════════════════════════════════════════');
-  L.push('Gerado por Lex — Escritório Virtual escritório configurado no LEX');
+  L.push('Gerado por Lex — Escritório Virtual' + (_idLex().escritorio ? ' ' + _idLex().escritorio : ''));
   L.push((ESCRITORIO.registro||'[OAB não configurada]')+' — ' + new Date().toLocaleString('pt-BR'));
   L.push('═══════════════════════════════════════════════════════');
   return L.join('\n');

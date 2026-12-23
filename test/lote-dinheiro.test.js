@@ -224,3 +224,15 @@ test('7. /status: IA fora não aparece como "IA: OK" e o motivo aparece', async 
   assert.match(await status({disponivel: true, semCredito: true}), /IA: fora.*crédito/);
   assert.match(await status({disponivel: true}), /IA: OK/);
 });
+
+// ── 8. Texto de preenchimento não vai ao cliente ─────────────────────────────
+test('8. Nenhum "escritório configurado no LEX" em bot.js; a cobrança assina com o nome real', async () => {
+  const linhas = BOT.split('\n').map((l, i) => (i + 1) + ': ' + l.trim()).filter(l => /escrit[oó]rio configurado no LEX/i.test(l));
+  assert.deepEqual(linhas, [], 'texto de preenchimento no bot.js');
+  const {ctx, registro} = cobrancaPix({escritorio: 'Silva Advocacia'});
+  await ctx.cobrar('Maria Silva', '5561988887777@s.whatsapp.net', 1500, 'Honorários');
+  assert.match(registro.whatsapp[0].split('\n').pop(), /^— Lex, Silva Advocacia$/);
+  const semNome = cobrancaPix({escritorio: ''});
+  await semNome.ctx.cobrar('Maria Silva', '5561988887777@s.whatsapp.net', 1500, 'Honorários');
+  assert.equal(semNome.registro.whatsapp[0].split('\n').pop(), '— Lex');
+});
