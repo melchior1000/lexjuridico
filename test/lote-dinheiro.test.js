@@ -236,3 +236,28 @@ test('8. Nenhum "escritório configurado no LEX" em bot.js; a cobrança assina c
   await semNome.ctx.cobrar('Maria Silva', '5561988887777@s.whatsapp.net', 1500, 'Honorários');
   assert.equal(semNome.registro.whatsapp[0].split('\n').pop(), '— Lex');
 });
+
+// ── 9. Prazos urgentes enxergam prazo ISO e prazo confirmado ─────────────────
+test('9. getPrazos: prazo em AAAA-MM-DD e prazo confirmado (prazos_abertos / prazoReal) entram nos urgentes', () => {
+  const dia = n => new Intl.DateTimeFormat('en-CA', {timeZone: 'America/Sao_Paulo'}).format(new Date(Date.now() + n * 86400000));
+  const amanha = dia(1), [y, m, d] = amanha.split('-');
+  const processos = [
+    {nome: 'A', prazo: amanha},                                                      // gravado pelo LEX vivo
+    {nome: 'B', prazo: '', prazoReal: amanha, prazos_abertos: [{djen_id: '9', due_at: amanha}]}, // confirmado
+    {nome: 'C', prazo: d + '/' + m + '/' + y},                                         // antigo dd/mm/aaaa
+    {nome: 'D', prazo: '', prazoReal: dia(2)},                                         // confirmado, processo antigo
+    {nome: 'E', prazo: dia(60), prazos_abertos: [{djen_id: '7', due_at: dia(2)}]},     // confirmado vale mais que a anotação
+    {nome: 'F', prazo: '', prazoReal: dia(1), prazos_abertos: []},                     // todos os prazos cumpridos
+    {nome: 'G', prazo: '', prazoReal: dia(1), prazo_baixa: {ativa: true}},             // baixa total
+    {nome: 'H', prazo: dia(40)}
+  ];
+  const ctx = vm.createContext({processos, PrazosAbertos: require('../lib/prazos-abertos')});
+  vm.runInContext(['horaBrasilia', 'calcDias', '_prazoEfetivo', 'getPrazos', 'formatPrazos'].map(talvezDoBot).join('\n') + '\nthis.f=getPrazos;this.fmt=formatPrazos;this.calc=calcDias;', ctx);
+  const urgentes = ctx.f(3);
+  assert.deepEqual(urgentes.map(p => p.nome).sort(), ['A', 'B', 'C', 'D', 'E']);
+  assert.equal(urgentes.find(p => p.nome === 'E').dias, 2);
+  assert.equal(ctx.calc(amanha), 1);
+  assert.equal(ctx.calc(d + '/' + m + '/' + y), 1);
+  assert.equal(ctx.calc('sem data'), null);
+  assert.match(ctx.fmt(urgentes), /1d: A \(/);
+});

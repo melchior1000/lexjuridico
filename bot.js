@@ -104,6 +104,8 @@ const {runDailyOfficeJobs} = require('./lib/office-daily-jobs');
 // Andamentos: o mais novo pela data real (nunca a posição no array); Datajud: a mesma leitura da rotina diária.
 const Andamentos = require('./lib/andamentos');
 const Datajud = require('./lib/datajud');
+// Prazos confirmados pelo titular (um por intimação): os avisos de "prazos urgentes" leem daqui.
+const PrazosAbertos = require('./lib/prazos-abertos');
 // Valor em reais digitado pelo titular: a mesma leitura sem ambiguidade dos honorários.
 const {centavos: centavosBR} = require('./lib/honorarios');
 const {createDeadlineScheduler} = require('./lib/deadline-scheduler');
@@ -1884,9 +1886,12 @@ function getSistema(chatId, mem, memoriaCasoTexto) {
 // ════════════════════════════════════════════════════════════════════════════
 // UTIL — prazos
 // ════════════════════════════════════════════════════════════════════════════
+// Aceita dd/mm/aaaa (cadastro antigo) e AAAA-MM-DD (o LEX vivo e a confirmação de prazo gravam assim).
 function calcDias(prazoStr) {
   if(!prazoStr) return null;
-  const m=prazoStr.match(/(\d{2})\/(\d{2})\/(\d{4})/);
+  const txt=String(prazoStr);
+  const iso=txt.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  const m=iso?[null,iso[3],iso[2],iso[1]]:txt.match(/(\d{2})\/(\d{2})\/(\d{4})/);
   if(!m) return null;
   const prazo=new Date(+m[3], +m[2]-1, +m[1]);
   const hoje=horaBrasilia(); hoje.setHours(0,0,0,0); prazo.setHours(0,0,0,0);
@@ -1939,19 +1944,29 @@ function _calcularPrescricao(area, dataFato) {
 function formatPrazos(lista) {
   if(!lista.length) return 'Nenhum prazo crítico.';
   return lista.map(p=>{
-    const d=calcDias(p.prazo);
-    if(d===null) return '• '+p.nome+' — '+p.prazo;
+    const data=p.prazoEfetivo||p.prazo;
+    const d=calcDias(data);
+    const mostra=PrazosAbertos.brData(data);
+    if(d===null) return '• '+p.nome+' — '+mostra;
     if(d<0) return '🔴 VENCIDO há '+Math.abs(d)+'d: '+p.nome;
     if(d===0) return '🚨 HOJE: '+p.nome;
-    if(d<=3) return '⚠️ '+d+'d: '+p.nome+' ('+p.prazo+')';
-    return '📅 '+d+'d: '+p.nome+' ('+p.prazo+')';
+    if(d<=3) return '⚠️ '+d+'d: '+p.nome+' ('+mostra+')';
+    return '📅 '+d+'d: '+p.nome+' ('+mostra+')';
   }).join('\n');
+}
+
+// Data que vale para os avisos: o prazo confirmado mais próximo (prazos_abertos; processo antigo:
+// prazoReal sem baixa); sem confirmação, a data anotada no processo (prazo).
+function _prazoEfetivo(p) {
+  const confirmado=PrazosAbertos.prazosAbertos(p)[0]?.due_at;
+  if(confirmado) return confirmado;
+  if(!Array.isArray(p?.prazos_abertos) && p?.prazoReal && !PrazosAbertos.resolvido(p)) return String(p.prazoReal);
+  return p?.prazo ? String(p.prazo) : '';
 }
 
 function getPrazos(maxDias) {
   return processos
-    .filter(p=>p.prazo)
-    .map(p=>({...p, dias:calcDias(p.prazo)}))
+    .map(p=>{ const prazoEfetivo=_prazoEfetivo(p); return {...p, prazoEfetivo, dias:prazoEfetivo?calcDias(prazoEfetivo):null}; })
     .filter(p=>p.dias!==null && p.dias <= (maxDias||30))
     .sort((a,b)=>a.dias-b.dias);
 }
