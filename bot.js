@@ -88,7 +88,7 @@ const {persistProcessChange} = require('./lib/process-persistence');
 const Workflow = require('./lib/workflow');
 const {ProcessStore} = require('./lib/process-store');
 const {RecordStore} = require('./lib/record-store');
-const {NotificationDigest} = require('./lib/notification-digest');
+const {NotificationDigest, dentroJanelaManha, dentroJanelaNotificacao} = require('./lib/notification-digest');
 const {TaskEngine,resolveCase} = require('./lib/task-engine');
 const {officeRoutes,executeNaturalOfficeCommand} = require('./lib/office-routes');
 const {pickChoice,dailyBriefText,executeOfficeQuery} = require('./lib/office-queries');
@@ -390,7 +390,6 @@ const PDF_STREAM_THRESHOLD_MB = parseInt(process.env.PDF_STREAM_THRESHOLD_MB || 
 const PDF_TMP_DIR = process.env.PDF_TMP_DIR || path.join(os.tmpdir(), 'lex-pdfs');
 const FILA_MAX_CONCURRENT = 1;
 const CHUNK_RETRY_MAX = parseInt(process.env.CHUNK_RETRY_MAX || '4', 10);
-const CHUNK_TIMEOUT_MS = parseInt(process.env.CHUNK_TIMEOUT_MS || '180000', 10); // 180s para chunks grandes
 
 // Jobs de analise assincrona (PDFs grandes — cliente faz polling)
 const _jobsAnalise = {};
@@ -837,7 +836,9 @@ const telegramReception = createTelegramReception({records:recordStore,owner:CHA
     if(op) await envWhatsApp(text,op).catch(()=>false);
     return tg;
   }});
-const notificationDigest = new NotificationDigest(recordStore,(...args)=>envTelegram(...args));
+// {detalhe:true}: o resumo distingue recusa certa do Telegram (tenta de novo na próxima janela)
+// de resultado incerto (rede/tempo: no máximo uma nova tentativa, para não duplicar).
+const notificationDigest = new NotificationDigest(recordStore,(texto,tId,chatId)=>envTelegram(texto,tId,chatId,{detalhe:true}));
 // Com a IA pausada pelo teto do mês, nenhuma parte do LEX conta com ela (tarefas esperam,
 // recepção usa as frases fixas).
 const aiAvailable=()=>!aiBloqueadaPorTeto()&&!!(IA_PROVIDER==='openai'?OPENAI_API_KEY:IA_PROVIDER==='google'?GOOGLE_API_KEY:AK);
@@ -1493,8 +1494,11 @@ function _encerrarPreviasPorOutroAssunto(texto,canal){
   } catch(e) { return Promise.resolve(0); }
 }
 
-async function envTelegram(texto, tId, chatId) {
-  if(!TK || !(chatId || CHAT_ID)) return false;
+// opts.detalhe: devolve {ok, incerto} em vez de true/false. incerto = rede caiu ou passou do
+// tempo depois de enviar (pode ter chegado); recusa com resposta do Telegram (HTTP) é certa.
+async function envTelegram(texto, tId, chatId, opts) {
+  const fim=(ok,incerto=false)=>opts?.detalhe===true?{ok,incerto:!ok&&incerto}:ok;
+  if(!TK || !(chatId || CHAT_ID)) return fim(false);
   const pay={chat_id:chatId||CHAT_ID, text:String(texto).substring(0,4000)};
   if(tId) pay.message_thread_id=tId;
   try {
@@ -1504,8 +1508,8 @@ async function envTelegram(texto, tId, chatId) {
     if(!ok) console.warn('[Telegram] envio recusado: '+String(r?.description||r?.error_code||'sem confirmação').slice(0,160));
     // Falha ao fechar a prévia nunca muda o resultado do envio (que já aconteceu).
     if(ok && String(chatId||CHAT_ID)===String(CHAT_ID)) { try { await _encerrarPreviasPorOutroAssunto(texto,'telegram'); } catch(_) { /* envio confirmado */ } }
-    return ok;
-  } catch(e) { console.warn('[Telegram] envio nao confirmado: '+String(e?.message||'erro').split(TK||'\u0000').join('***').slice(0,160)); return false; }
+    return fim(ok);
+  } catch(e) { console.warn('[Telegram] envio nao confirmado: '+String(e?.message||'erro').split(TK||'\u0000').join('***').slice(0,160)); return fim(false,!Number.isInteger(e?.status)); }
 }
 
 async function envTelegramArq(buf, nome, tId, chatId) {
@@ -4475,10 +4479,13 @@ async function _carregarPerfilCliente(chatId, canal, nomeUsuario) {
   return _perfilClienteNovo(chatId, canal, nomeUsuario);
 }
 
+// sbUpsert não lança quando o banco recusa: devolve {ok:false,status}. Só é true com a
+// gravação confirmada (antes devolvia true com o banco recusando).
 async function _salvarPerfilCliente(perfil) {
   perfil.atualizado_em = new Date().toISOString();
   try {
-    await sbUpsert('clientes_pendentes', perfil, 'chat_id');
+    const r = await sbUpsert('clientes_pendentes', perfil, 'chat_id');
+    if(!r || r.ok !== true) { console.warn('salvarPerfilCliente: banco não confirmou (HTTP '+(r && r.status || 0)+')'); return false; }
     return true;
   } catch(e) { console.warn('salvarPerfilCliente erro:', e.message); return false; }
 }
@@ -5566,6 +5573,40 @@ async function _lembreteAutomatico(c, texto) {
   return r.enviado === true;
 }
 
+// Status de cliente pendente que o descarte automático (LGPD) nunca apaga: o caso está pronto
+// para a petição ou esperando o advogado.
+const _STATUS_CLIENTE_PROTEGIDO = new Set(['pronto_peticao','aguardando_advogado']);
+
+// Cópia do cliente no arquivo morto (mesmo registro de /api/arquivo-morto/limpar). true só com
+// a gravação confirmada pelo banco: sem cópia, ninguém apaga o cliente.
+async function _arquivarClienteMorto(c) {
+  try {
+    const r = await sbUpsert('arquivo_morto_indice', {
+      id_indice: 'cli_'+String(c.chat_id),
+      chat_id: String(c.chat_id),
+      nome: c.nome || c.nome_usuario_canal || '',
+      caso_tipo: c.caso_tipo || '',
+      status_original: c.status || '',
+      ultimo_contato: c.ultimo_contato || c.atualizado_em || c.criado_em || null,
+      resumo: (c.caso_descricao || '').substring(0,500),
+      arquivado_em: new Date().toISOString()
+    }, 'id_indice');
+    return !!r && r.ok === true;
+  } catch(e) { return false; }
+}
+
+// Marca ANTES de mandar e só manda se a marca gravou: com o banco recusando, o lembrete não sai
+// de novo a cada hora (antes saía, porque a marca nunca ficava gravada). Se o envio não sair, a
+// marca volta (a gravação do fim da rodada leva a volta), salvo mantemSeFalhar (aviso interno).
+async function _marcarEAvisar(c, campo, enviar, {mantemSeFalhar=false}={}) {
+  c[campo] = true;
+  if(!await _salvarPerfilCliente(c)) { c[campo] = false; console.warn('[followup] marca '+campo+' não gravou; aviso adiado ('+(c.nome||c.chat_id)+')'); return false; }
+  let ok = false;
+  try { ok = (await enviar()) === true; } catch(e) { ok = false; }
+  if(!ok && !mantemSeFalhar) c[campo] = false;
+  return ok;
+}
+
 let _followupClientesEmCurso = false;
 async function _executarFollowupClientesPendentes() {
   // Com o ritmo das automáticas a rodada pode demorar; nunca duas ao mesmo tempo.
@@ -5593,30 +5634,35 @@ async function _executarFollowupClientesPendentes() {
       const ultimo = new Date(c.ultimo_contato || c.atualizado_em || c.criado_em || _agoraIso()).getTime();
       const diffPrimeiroH = (agora - primeiro) / 3600000;
       const diffH = (agora - ultimo) / 3600000;
-      if(diffPrimeiroH >= 24*30) {
-        await sbDelete('clientes_pendentes', { chat_id: String(c.chat_id) }).catch(()=>{});
-        await envTelegram('LGPD: cliente '+(c.nome||c.chat_id)+' descartado automaticamente apos 30 dias sem resposta.', null, CHAT_ID).catch(()=>{});
+      // LGPD: 30 dias SEM CONTATO, contados do mais recente entre o 1º e o último contato
+      // (antes contava só do 1º e apagava quem tinha falado há horas). Cliente pronto para
+      // petição ou aguardando o advogado nunca é descartado aqui. atualizado_em não entra: a
+      // própria rodada o atualiza a cada hora.
+      const ultimoContatoReal = Math.max(primeiro, new Date(c.ultimo_contato || 0).getTime() || 0);
+      const semContatoH = (agora - ultimoContatoReal) / 3600000;
+      const protegido = _STATUS_CLIENTE_PROTEGIDO.has(String(c.status || ''));
+      if(!protegido && semContatoH >= 24*30) {
+        // Só apaga depois de gravar a cópia no arquivo morto, e só conta com exclusão confirmada.
+        if(!await _arquivarClienteMorto(c)) { console.warn('[followup] LGPD: arquivo morto não gravou; '+(c.nome||c.chat_id)+' não foi descartado'); continue; }
+        const del = await sbDelete('clientes_pendentes', { chat_id: String(c.chat_id) }).catch(()=>null);
+        if(!del || del.ok !== true) { console.warn('[followup] LGPD: exclusão não confirmada ('+(c.nome||c.chat_id)+')'); continue; }
+        await envTelegram('LGPD: cliente '+(c.nome||c.chat_id)+' descartado automaticamente apos 30 dias sem contato (copia no arquivo morto).', null, CHAT_ID).catch(()=>{});
         continue;
       } else if(diffPrimeiroH >= 24*5 && !c.perguntou_fechamento) {
-        await envTelegram('Vamos fechar acao com este cliente? Aguardando confirmacao.\nCliente: '+(c.nome||c.chat_id)+' | chat '+c.chat_id, null, CHAT_ID).catch(()=>{});
-        c.perguntou_fechamento = true;
+        await _marcarEAvisar(c, 'perguntou_fechamento', ()=>envTelegram('Vamos fechar acao com este cliente? Aguardando confirmacao.\nCliente: '+(c.nome||c.chat_id)+' | chat '+c.chat_id, null, CHAT_ID).catch(()=>false), {mantemSeFalhar:true});
       } else if(diffH >= 72 && !c.admin_notificado_sumico_72h) {
-        await envTelegram('👻 Cliente sem resposta há 72h: '+(c.nome||c.chat_id)+' | chat '+c.chat_id+'.', null, CHAT_ID).catch(()=>{});
-        c.admin_notificado_sumico_72h = true;
+        await _marcarEAvisar(c, 'admin_notificado_sumico_72h', ()=>envTelegram('👻 Cliente sem resposta há 72h: '+(c.nome||c.chat_id)+' | chat '+c.chat_id+'.', null, CHAT_ID).catch(()=>false), {mantemSeFalhar:true});
       } else if(diffH >= 24*10 && !(c.lembrete_docs_10d_enviado) && podeLembrar) {
         const nomeProc = c.nome || c.chat_id;
         const docsPend = Array.isArray(c.campos_verificar) && c.campos_verificar.length
           ? c.campos_verificar.slice(0,6).join(', ')
           : (String(c.docs_faltantes || c.docsPendentes || '').trim() || 'documentos pendentes do caso');
-        if(await _lembreteAutomatico(c,
-          'Lembrete de documentação: seguimos aguardando os documentos para avançar no seu caso ('+nomeProc+'). Pendências: '+docsPend+'.'))
-          c.lembrete_docs_10d_enviado = true;
+        await _marcarEAvisar(c, 'lembrete_docs_10d_enviado', ()=>_lembreteAutomatico(c,
+          'Lembrete de documentação: seguimos aguardando os documentos para avançar no seu caso ('+nomeProc+'). Pendências: '+docsPend+'.'));
       } else if(diffH >= 48 && !c.lembrete_48h_enviado && podeLembrar) {
-        if(await _lembreteAutomatico(c, 'Passando para reforçar: quando puder, me envie os dados/documentos pendentes para eu concluir seu atendimento jurídico 😊'))
-          c.lembrete_48h_enviado = true;
+        await _marcarEAvisar(c, 'lembrete_48h_enviado', ()=>_lembreteAutomatico(c, 'Passando para reforçar: quando puder, me envie os dados/documentos pendentes para eu concluir seu atendimento jurídico 😊'));
       } else if(diffH >= 24 && !c.lembrete_24h_enviado && podeLembrar) {
-        if(await _lembreteAutomatico(c, 'Oi! Só lembrando do seu atendimento jurídico. Assim que puder, me responda por aqui que eu sigo com sua triagem.'))
-          c.lembrete_24h_enviado = true;
+        await _marcarEAvisar(c, 'lembrete_24h_enviado', ()=>_lembreteAutomatico(c, 'Oi! Só lembrando do seu atendimento jurídico. Assim que puder, me responda por aqui que eu sigo com sua triagem.'));
       }
       await _salvarPerfilCliente(c);
     }
@@ -8059,6 +8105,18 @@ async function _esperarSlotAnthropic(tokensEstimados) {
 /**
  * Detecta se um erro da Anthropic é rate limit (recuperável com espera).
  */
+// Pedaço de PDF: refazer só quando a chamada certamente não foi processada pela IA — limite de
+// uso (429), fila local cheia, queda rápida de conexão ou servidor sobrecarregado/fora (5xx,
+// 529). Tempo esgotado (a IA pode ter processado e cobrado) e resposta inválida não repetem.
+function _erroChunkPodeRepetir(erro) {
+  if(_ehErroRateLimit(erro)) return true;
+  if(erro?.code === 'LEX_AI_BUSY') return true;
+  const msg = String(erro?.message || erro || '').toLowerCase();
+  if(erro?.code === 'ETIMEDOUT' || /tempo de resposta excedido|timeout|timed out|tempo esgotado/.test(msg)) return false;
+  if(['ECONNRESET','ECONNREFUSED','ENOTFOUND','EAI_AGAIN','EPIPE','ENETUNREACH','EHOSTUNREACH'].includes(erro?.code)) return true;
+  return /econnreset|econnrefused|enotfound|eai_again|socket hang up|overloaded|sobrecarreg|\b(500|502|503|504|529)\b|internal server error|bad gateway|service unavailable|api_error/.test(msg);
+}
+
 function _ehErroRateLimit(erro) {
   const msg = String(erro?.message || erro || '').toLowerCase();
   return msg.includes('rate limit') ||
@@ -8361,16 +8419,18 @@ async function _analisarDocEmChunks(buffer, isPdf, nome, cbProgresso, opcoes) {
         const b = _bufferDoChunk(c);
         // Registra uso de tokens ANTES de mandar (otimista — se falhar, fica só como "reserva")
         _registrarUsoTokens(CHUNK_TOKENS_ESTIMADOS);
-        const r = await Promise.race([
-          analisarDoc(b, true, nomeChunk),
-          new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout '+CHUNK_TIMEOUT_MS+'ms')), CHUNK_TIMEOUT_MS))
-        ]);
+        // Sem corrida com relógio próprio: ele não cancelava a chamada (a IA seguia cobrando) e
+        // o pedaço era refeito por cima. A requisição HTTP já tem limite de 180 s (_httpsPostRequest).
+        const r = await analisarDoc(b, true, nomeChunk);
         analisesParciais.push(r);
         sucesso = true;
       } catch(e) {
         ultimoErro = e;
         console.warn('[chunk '+c.chunkIdx+'/'+chunks.length+'] tentativa '+tentativas+' erro:', (e.message||'').substring(0,200));
 
+        // Tempo esgotado ou resposta recebida (pode ter sido cobrada): não refaz. Só limite de uso,
+        // fila local cheia ou erro rápido de rede/servidor voltam a tentar.
+        if(!_erroChunkPodeRepetir(e)) break;
         if(tentativas < CHUNK_RETRY_MAX) {
           // BACKOFF EXPONENCIAL: 30s, 60s, 120s...
           // Se for rate limit, força espera longa pra janela esvaziar
@@ -12883,23 +12943,19 @@ if(url==='/api/memoria' && req.method==='GET') {
         const dt = new Date(r.ultimo_contato || r.atualizado_em || r.criado_em || Date.now()).getTime();
         return (Date.now() - dt) > 30*24*3600000;
       });
+      // Só apaga quem ganhou a cópia no arquivo morto; só conta exclusão confirmada pelo banco.
+      // Antes apagava mesmo com o arquivo morto recusado e contava tudo como removido.
       let removidos = 0;
+      const falhas = [];
       for(const c of alvo) {
-        await sbUpsert('arquivo_morto_indice', {
-          id_indice: 'cli_'+String(c.chat_id),
-          chat_id: String(c.chat_id),
-          nome: c.nome || c.nome_usuario_canal || '',
-          caso_tipo: c.caso_tipo || '',
-          status_original: c.status || '',
-          ultimo_contato: c.ultimo_contato || c.atualizado_em || c.criado_em || null,
-          resumo: (c.caso_descricao || '').substring(0,500),
-          arquivado_em: new Date().toISOString()
-        }, 'id_indice');
-        await sbDelete('clientes_pendentes', { chat_id: String(c.chat_id) });
+        if(!await _arquivarClienteMorto(c)) { falhas.push({ chat_id:String(c.chat_id), motivo:'arquivo morto não gravou; cliente mantido' }); continue; }
+        const del = await sbDelete('clientes_pendentes', { chat_id: String(c.chat_id) }).catch(()=>null);
+        if(!del || del.ok !== true) { falhas.push({ chat_id:String(c.chat_id), motivo:'exclusão não confirmada pelo banco' }); continue; }
         removidos++;
       }
       res.writeHead(200, corsHeaders(req));
-      res.end(JSON.stringify({ ok:true, tipo, removidos }));
+      res.end(JSON.stringify({ ok:falhas.length===0, tipo, removidos, falhas,
+        ...(falhas.length ? { erro: falhas.length+' cliente(s) não foram removidos; confira a lista de falhas.' } : {}) }));
     } catch(e) { res.writeHead(_statusErroLex(e),corsHeaders(req)); res.end(JSON.stringify({error:e.message})); }
     return;
   }
@@ -13726,16 +13782,9 @@ async function _processarMarcadoresChat(texto, perfil='assessor') {
 
 if(!global._filaNotificacoes) global._filaNotificacoes = [];
 
+// Janelas (Brasília): 07:50-08:10, 11:50-12:10, 16:50-17:10 — regra única em lib/notification-digest.js.
 function _dentroHorarioNotificacao() {
-  const agora = horaBrasilia();
-  const h = agora.getHours();
-  const m = agora.getMinutes();
-  const totalMin = h * 60 + m;
-  // Janelas: 07:50-08:10, 11:50-12:10, 16:50-17:10
-  if(totalMin >= 470 && totalMin <= 490) return true;  // 07:50-08:10
-  if(totalMin >= 710 && totalMin <= 730) return true;  // 11:50-12:10
-  if(totalMin >= 1010 && totalMin <= 1030) return true; // 16:50-17:10
-  return false;
+  return dentroJanelaNotificacao(new Date());
 }
 
 function envTelegramAgendado(msg, opts, chatId) {
@@ -13804,12 +13853,13 @@ async function _salvarMensagemChat(plataforma, direcao, chatId, mensagem, proces
 
 // Wrapper para envTelegram com persistência
 const _envTelegramOriginal = envTelegram;
-envTelegram = async function(texto, tId, chatId) {
-  const enviado = await _envTelegramOriginal(texto, tId, chatId);
+envTelegram = async function(texto, tId, chatId, opts) {
+  const resultado = await _envTelegramOriginal(texto, tId, chatId, opts);
+  const enviado = resultado === true || resultado?.ok === true;
   try {
     await _salvarMensagemChat('telegram', enviado ? 'enviada' : 'falha_envio', chatId || CHAT_ID, texto, null, {thread_id:tId,confirmado:enviado});
   } catch(e) { console.warn('[Telegram] falha ao registrar resultado do envio'); }
-  return enviado;
+  return resultado;
 };
 
 // Flush da fila. Resultado incerto fica separado para conferência, sem reenvio
@@ -13903,8 +13953,13 @@ server.listen(process.env.PORT||3000, async () => {
 const HORARIOS_NORMAIS = [8];
 const HORA_LIMITE = 18;
 
-async function enviarAlertas() {
-  const result=await notificationDigest.flush(CHAT_ID,processos);
+// O resumo do dia ("bom dia") só sai na janela da manhã (07:50-08:10 de Brasília). Antes a
+// partida do servidor mandava o resumo a qualquer hora (deploy às 00h30 = "bom dia" de
+// madrugada) e o dia ficava marcado como usado, então às 8h não saía nada.
+async function enviarAlertas({novos=true}={}) {
+  const agora=new Date();
+  if(!dentroJanelaManha(agora)) return {enviado:false,fora_da_janela:true};
+  const result=await notificationDigest.flush(CHAT_ID,processos,{now:agora,novos});
   if(result.incerto) throw new Error('Envio não confirmado. Confira o canal antes de reenviar.');
   return result;
 }
@@ -13921,13 +13976,20 @@ function agendarProximoAlerta() {
   console.log('Próximo alerta às '+proxHora+'h ('+Math.round(ms/60000)+'min)');
 }
 
-async function _executarCicloAlertas() {
-  try { await enviarAlertas(); }
+async function _executarCicloAlertas(opts) {
+  try { await enviarAlertas(opts); }
   catch(e) { console.warn('[Alertas] envio nao confirmado; proximo ciclo sera mantido'); }
   finally { agendarProximoAlerta(); }
 }
 
-setTimeout(_executarCicloAlertas, 2*60*1000);
+// Partida (deploy/reinício): manda o resumo só se for a janela da manhã e o do dia ainda não
+// saiu; fora disso, só agenda o horário normal.
+async function _cicloAlertasPartida() {
+  if(dentroJanelaManha(new Date())) return _executarCicloAlertas({novos:false});
+  agendarProximoAlerta();
+}
+
+setTimeout(_cicloAlertasPartida, 2*60*1000);
 setInterval(_executarFollowupClientesPendentes, 60*60*1000);
 // Tarefas interrompidas (reinício do servidor) ou esquecidas na fila voltam a rodar sozinhas,
 // sem depender de alguém abrir a tela de Trabalho (auditoria 01/12/2026).
