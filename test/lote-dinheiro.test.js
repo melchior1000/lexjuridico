@@ -291,3 +291,41 @@ test('10. Confirmar prazo recusa data antes da disponibilização ou mais de 1 a
   assert.equal(certo.aceito, true, certo.erro);
   assert.equal(certo.prazoReal, '2026-10-13');
 });
+
+// ── 11. Conversa com o LEX espera até 4 minutos ──────────────────────────────
+test('11. Conversa com o LEX: /api/vivo/conversar com 240 s e aviso "O LEX ainda está trabalhando…"', async () => {
+  const fonte = ler('office-ui-v2.js');
+  const linha = fonte.split('\n').find(l => l.startsWith('window.lexSendChat='));
+  assert.ok(linha, 'lexSendChat');
+  const els = {}, chamadas = [], timers = [];
+  const el = id => (els[id] ||= {id, value: '', html: [], textContent: '', removed: false, scrollTop: 0, scrollHeight: 0,
+    insertAdjacentHTML(_, h) { this.html.push(h); if (h.includes('id="lex-pending"')) { const p = el('#lex-pending'); p.removed = false; p.textContent = 'LEX está analisando…'; } },
+    remove() { this.removed = true; }});
+  el('#lex-chat-input').value = 'Analise o caso';
+  let liberar;
+  const ctx = vm.createContext({
+    window: {lexSelectChatProcess() {}}, $: id => el(id), procs: () => [], loadChatHistory: () => [], saveChatHistory() {},
+    esc: s => String(s), lexPropostaHtml: () => '',
+    lexApi: (url, opcoes) => { chamadas.push({url, opcoes}); return new Promise(r => { liberar = r; }); },
+    setTimeout: (fn, ms) => { timers.push({fn, ms}); return timers.length; }, clearTimeout: id => { if (timers[id - 1]) timers[id - 1].limpo = true; },
+    setInterval: (fn, ms) => { timers.push({fn, ms}); return timers.length; }, clearInterval: id => { if (timers[id - 1]) timers[id - 1].limpo = true; }
+  });
+  vm.runInContext(linha, ctx);
+  const enviando = ctx.window.lexSendChat({preventDefault() {}});
+  await new Promise(r => setImmediate(r));
+  assert.equal(chamadas[0].url, '/api/vivo/conversar');
+  assert.ok(chamadas[0].opcoes.timeoutMs >= 240000, 'timeoutMs ' + chamadas[0].opcoes.timeoutMs);
+  const aviso = timers.find(t => t.ms > 0 && t.ms < 240000);
+  assert.ok(aviso, 'agenda o aviso de espera');
+  aviso.fn();
+  assert.match(el('#lex-pending').textContent, /O LEX ainda está trabalhando…/);
+  liberar({texto: 'Pronto.'});
+  await enviando;
+  assert.ok(timers.every(t => t.limpo), 'limpa o aviso ao terminar');
+  assert.ok(el('#lex-conversation').html.some(h => h.includes('Pronto.')));
+});
+test('11b. Gestor da tela antiga também espera até 4 minutos pela conversa', () => {
+  const idx = ler('index.html');
+  assert.match(entre(idx, 'async function chamarServidor(', '\n}'), /timeoutMs = 60000[\s\S]*\}, timeoutMs\);/);
+  assert.match(entre(idx, "await chamarServidor('/api/vivo/conversar'", "getElementById('gestor-pensando')"), /\}, 240000\)/);
+});

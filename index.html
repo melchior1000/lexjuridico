@@ -1798,7 +1798,7 @@ function atualizarUltimaSync(hora) {
 }
 
 // Chama a IA pelo servidor (sem expor a chave no navegador)
-async function chamarServidor(endpoint, payload) {
+async function chamarServidor(endpoint, payload, timeoutMs = 60000) {
   console.log('[LEX] chamarServidor:', endpoint, payload);
   const tk = getAuthToken ? getAuthToken() : null;
   if(!tk) console.warn('[LEX] SEM TOKEN ao chamar', endpoint);
@@ -1808,7 +1808,7 @@ async function chamarServidor(endpoint, payload) {
     method: 'POST',
     headers,
     body: JSON.stringify(payload)
-  }, 60000);
+  }, timeoutMs);
   console.log('[LEX] resposta', endpoint, 'status:', res.status);
   if(!res.ok) {
     const err = await res.json().catch(()=>({error:'Erro '+res.status}));
@@ -9489,7 +9489,7 @@ async function enviarGestorWeb() {
       processo_id: _gestorProcAtual.id,
       mensagem: txt,
       historico: _gestorHist.slice(-8)
-    });
+    }, 240000); // a conversa usa ferramentas e pode levar minutos
     document.getElementById('gestor-pensando')?.remove();
     if(d.error) throw new Error(d.error);
 
