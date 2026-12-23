@@ -396,3 +396,33 @@ test('13. Peça "Enviar por e-mail": andamento só quando o servidor confirma; t
   assert.match(reg, /Peça enviada por e-mail/);
   assert.doesNotMatch(reg, /Peca enviada por email/);
 });
+
+// ── 14. Celular: o "Mais" leva a todas as telas ──────────────────────────────
+function bootNav(window) {
+  const doc = {readyState: 'complete', getElementById: () => null, querySelectorAll: () => [], addEventListener() {}, head: {appendChild() {}}, createElement: () => ({})};
+  window.addEventListener ||= () => {};
+  vm.runInNewContext(ler('lex-nav.js'), {window, document: doc, location: {hash: ''}, history: {replaceState() {}}, setTimeout: () => 0, console}, {filename: 'lex-nav.js'});
+  return window;
+}
+function maisNoCelular(ehAdmin) {
+  const host = {innerHTML: ''};
+  const window = bootNav({podeConfig: () => ehAdmin});
+  vm.runInNewContext(ler('lex2-coordinator-ui.js'), {
+    window, setTimeout: fn => fn(), getProcs: () => [], sessionStorage: {getItem: () => null},
+    document: {readyState: 'complete', body: {classList: {add() {}}}, getElementById: id => id === 'content' ? host : null}
+  }, {filename: 'lex2-coordinator-ui.js'});
+  window.lexMais();
+  return host.innerHTML;
+}
+test('14. "Mais" (☰ no celular) lista todas as telas do roteador e esconde as de administrador de quem não é', () => {
+  const comum = maisNoCelular(false);
+  for (const [id, titulo] of [['agenda', 'Contatos'], ['juris', 'Jurisprudência'], ['calendario', 'Calendário'], ['peticao', 'Peças'], ['mensagens', 'Histórico de mensagens']]) {
+    assert.match(comum, new RegExp("onclick=\"ir\\('" + id + "'\\)\"[^>]*>[\\s\\S]*?" + titulo), titulo);
+  }
+  assert.doesNotMatch(comum, /Senhas e acesso/);
+  assert.doesNotMatch(comum, /ir\('senhas'\)/);
+  const admin = maisNoCelular(true);
+  assert.match(admin, /onclick="ir\('senhas'\)"[^>]*>[\s\S]*?Senhas e acesso/);
+  assert.match(admin, /onclick="ir\('escritorio'\)"/);
+  assert.match(admin, /Equipe e acessos/, 'mantém os atalhos que já existiam');
+});
