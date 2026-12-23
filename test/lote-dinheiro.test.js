@@ -261,3 +261,33 @@ test('9. getPrazos: prazo em AAAA-MM-DD e prazo confirmado (prazos_abertos / pra
   assert.equal(ctx.calc('sem data'), null);
   assert.match(ctx.fmt(urgentes), /1d: A \(/);
 });
+
+// ── 10. Confirmar prazo com data impossível ──────────────────────────────────
+async function confirmar(due) {
+  const {confirmDjenDeadline} = require('../lib/deadline-authorization');
+  const KEY = '0123456789abcdef0123456789abcdef';
+  const r = {djen_id: 'dj1', numero_oab: '123456', uf_oab: 'MG', cnj: '50000000020268130001', tribunal: 'TJMG', tipo: 'Intimação',
+    data_disponibilizacao: '2026-09-20', texto: 'Intimação', payload: {id: 'dj1', texto: 'Intimação'}, status: 'casada', processo_id: 'p1',
+    requisitado_em: '2026-09-20T08:00:00.000Z', observado_em: '2026-09-20T08:00:01.000Z', endpoint: 'https://gateway.example/comunicacao', request_id: 'r',
+    raw_receipt: '{"count":1}', receipt_item_key: 'dj1', receipt_page: 1, prazo_cunhado: false, motivo_cancelamento: null};
+  let procs = [{id: 'p1', numero: '5000000-00.2026.8.13.0001', status: 'ATIVO'}];
+  const ps = {async read() { return {processes: structuredClone(procs)}; }, async mutate(fn) { const n = structuredClone(procs); const v = await fn(n); procs = n; return {value: v, processes: n, version: 2}; }};
+  const sbReq = async (m, t, data) => m === 'GET' ? {ok: true, status: 200, body: [structuredClone(r)]} : (Object.assign(r, data), {ok: true, status: 200, body: [structuredClone(r)]});
+  try {
+    await confirmDjenDeadline({processStore: ps, sbReq, djenId: 'dj1', dueAt: due, humanId: 'admin', integrityKey: KEY, now: new Date('2026-09-20T18:00:00Z')});
+    return {aceito: true, prazoReal: procs[0].prazoReal};
+  } catch (e) { return {aceito: false, erro: e.message, status: e.status, prazoReal: procs[0].prazoReal}; }
+}
+test('10. Confirmar prazo recusa data antes da disponibilização ou mais de 1 ano depois', async () => {
+  const antes = await confirmar('2025-09-25');
+  assert.equal(antes.aceito, false);
+  assert.match(antes.erro, /anterior à disponibilização/);
+  assert.match(antes.erro, /NÃO foi confirmado/);
+  assert.equal(antes.prazoReal, undefined);
+  const longe = await confirmar('2062-09-25');
+  assert.equal(longe.aceito, false);
+  assert.match(longe.erro, /mais de 1 ano/);
+  const certo = await confirmar('2026-10-13');
+  assert.equal(certo.aceito, true, certo.erro);
+  assert.equal(certo.prazoReal, '2026-10-13');
+});
