@@ -42,7 +42,7 @@ async function cobrar(valorTexto) {
     centavosBR: centavos
   };
   const ctx = vm.createContext({console, ...vars});
-  vm.runInContext(doBot('_lerValorReais'), ctx);
+  vm.runInContext(talvezDoBot('_lerValorReais'), ctx);
   await vm.runInContext('(async()=>{' + corpo + '\n})()', ctx);
   return {msgs, cobrados};
 }
@@ -71,7 +71,7 @@ async function calc(arg) {
       corrigir: (v, idx) => { chamadas.push(['corrige', v, idx]); return {original: v, indice: idx, correcao: 0, corrigido: v}; }
     }
   });
-  vm.runInContext(doBot('_lerValorReais'), ctx);
+  vm.runInContext(talvezDoBot('_lerValorReais'), ctx);
   await vm.runInContext('(async()=>{' + corpo + '\n})()', ctx);
   return {msgs, chamadas};
 }
