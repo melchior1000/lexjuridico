@@ -182,6 +182,20 @@ window.lexSearchProcessContext=function(query){
 };
 window.lexChooseProcessContext=function(id){rememberProcess(id);window.lexSelectChatProcess?.(id);render(id)};
 window.lexClearProcessContext=function(){window.lexSelectChatProcess?.('');render('')};
+// Celular: o menu lateral fica escondido até 620 px (office-ui-v2.css), então o "Mais" leva a
+// todas as telas do roteador único (lex-nav.js), com as de administrador só para quem é.
+function allRoutes(){
+  const nav=window.lexNav;
+  if(!nav||!Array.isArray(nav.rotas))return'';
+  let admin=true;
+  try{admin=typeof nav.admin==='function'?!!nav.admin():true}catch{admin=false}
+  const grupos=[['dia','Dia a dia'],['producao','Produção jurídica'],['mais','Mais telas'],['config','Configuração do escritório']];
+  return grupos.map(([g,titulo])=>{
+    const itens=nav.rotas.filter(r=>r&&r.grupo===g&&(!r.admin||admin));
+    if(!itens.length)return'';
+    return '<h2 class="lex-channel-title">'+esc(titulo)+'</h2><div class="lex-menu">'+itens.map(r=>'<button onclick="ir(\''+esc(r.id)+'\')">'+esc(r.icone||'›')+'<span>'+esc(r.titulo)+'</span><b>›</b></button>').join('')+'</div>';
+  }).join('');
+}
 function settings(){
   const host=document.getElementById('content');if(!host)return;
   host.innerHTML='<main class="lex-screen lex2-settings"><header class="lex-top"><div><strong>Ajustes do escritório</strong><small>INFRAESTRUTURA</small>'+(typeof lexAvisoHtml==='function'?lexAvisoHtml():'')+'</div><div class="lex-top-actions"><button onclick="lexChat()" aria-label="Voltar ao LEX">‹</button></div></header>'
@@ -192,7 +206,7 @@ function settings(){
     +'<button onclick="lexOab()"><b>Diário, PJe e eproc</b><small>Fontes oficiais e conexões judiciais.</small></button>'
     +'<button onclick="lexChannel(\'all\')"><b>WhatsApp e Telegram</b><small>Conversas e atendimento do escritório.</small></button>'
     +'<button onclick="goLex(\'escritorio\')"><b>Configurações</b><small>Dados e preferências do escritório.</small></button>'
-    +'</section>'+dock()+'</main>';
+    +'</section>'+allRoutes()+dock()+'</main>';
 }
 function patch(){
   window.lexChat=render;

@@ -42,7 +42,9 @@
     {id: 'mensagens',       titulo: 'Histórico de mensagens', grupo: 'mais',     icone: '💬', tela: () => call('renderCentralMensagens')},
     {id: 'estatisticas',    titulo: 'Estatísticas',           grupo: 'mais',     icone: '◎', tela: () => call('renderEstatisticas')},
     // Configuração (somente administrador)
-    {id: 'escritorio',      titulo: 'Meu escritório',         grupo: 'config',   icone: '⌂', admin: true, tela: () => call('lexEscritorio') || call('renderEscritorio')},
+    // "Meu escritório" / "Configurações": o formulário que grava no servidor (office-ui-base.js);
+    // o quadro de agentes (lexEscritorio) segue no atalho "Setores" da conversa e fica de reserva.
+    {id: 'escritorio',      titulo: 'Meu escritório',         grupo: 'config',   icone: '⌂', admin: true, tela: () => call('renderEscritorio') || call('lexEscritorio')},
     {id: 'whatsapp',        titulo: 'WhatsApp',               grupo: 'config',   icone: '📱', admin: true, tela: () => call('renderWhatsappCanal')},
     {id: 'telegram',        titulo: 'Telegram',               grupo: 'config',   icone: '✈', admin: true, tela: () => call('renderTelegram')},
     {id: 'pje',             titulo: 'PJe e fontes',           grupo: 'config',   icone: '🔗', admin: true, tela: () => call('renderFontesProcessos')},
@@ -166,5 +168,5 @@
   document.addEventListener('click', () => setTimeout(filtrarPorPerfil, 0), true);
 
   // Exposto para testes e para outras telas.
-  w.lexNav = {rotas: ROTAS.map(r => ({...r, tela: undefined})), apelidos: {...APELIDOS}, resolver: id => (resolver(id) || {}).id || null, ir, instalar};
+  w.lexNav = {rotas: ROTAS.map(r => ({...r, tela: undefined})), apelidos: {...APELIDOS}, resolver: id => (resolver(id) || {}).id || null, ir, instalar, admin};
 })();

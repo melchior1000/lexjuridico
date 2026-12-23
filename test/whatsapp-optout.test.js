@@ -102,7 +102,8 @@ test('servidor: lembretes e avisos automáticos ao cliente passam pela checagem'
     assert.ok(corpo.includes(lembrete+' && podeLembrar'),lembrete);
   for(const envio of ['await envWhatsApp(msgCliente, clienteNum, { podeEnviar: () => whatsappAutomaticAllowed(clienteNum) });','await envWhatsApp(msgCliente2, clienteNum, { podeEnviar: () => whatsappAutomaticAllowed(clienteNum) });']){
     const i=src.indexOf(envio);
-    assert.match(src.slice(i-200,i),/if\(await whatsappAutomaticAllowed\(clienteNum\)\) \{\s*$/,envio+' (a cobrança da equipe continua)');
+    // O envio de 5 min guarda o resultado (const enviado = …) para a frase à equipe (lote dinheiro, item 5).
+    assert.match(src.slice(i-200,i),/if\(await whatsappAutomaticAllowed\(clienteNum\)\) \{\s*(const \w+ = )?$/,envio+' (a cobrança da equipe continua)');
   }
 });
 

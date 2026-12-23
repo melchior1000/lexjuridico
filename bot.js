@@ -104,6 +104,10 @@ const {runDailyOfficeJobs} = require('./lib/office-daily-jobs');
 // Andamentos: o mais novo pela data real (nunca a posição no array); Datajud: a mesma leitura da rotina diária.
 const Andamentos = require('./lib/andamentos');
 const Datajud = require('./lib/datajud');
+// Prazos confirmados pelo titular (um por intimação): os avisos de "prazos urgentes" leem daqui.
+const PrazosAbertos = require('./lib/prazos-abertos');
+// Valor em reais digitado pelo titular: a mesma leitura sem ambiguidade dos honorários.
+const {centavos: centavosBR} = require('./lib/honorarios');
 const {createDeadlineScheduler} = require('./lib/deadline-scheduler');
 const { createSupabaseRequest, requireSuccess, rowsFromResult } = require('./lib/supabase');
 const { createLeituraEstrita } = require('./lib/config-estrita');
@@ -842,6 +846,13 @@ const notificationDigest = new NotificationDigest(recordStore,(texto,tId,chatId)
 // Com a IA pausada pelo teto do mês, nenhuma parte do LEX conta com ela (tarefas esperam,
 // recepção usa as frases fixas).
 const aiAvailable=()=>!aiBloqueadaPorTeto()&&!!(IA_PROVIDER==='openai'?OPENAI_API_KEY:IA_PROVIDER==='google'?GOOGLE_API_KEY:AK);
+// Linha "IA:" do /status: o estado real e, fora do ar, o motivo (antes era sempre "IA: OK").
+function _statusIaTexto() {
+  if(process.env.LEX_AI_NO_CREDIT==='1') return 'IA: fora — '+(process.env.LEX_AI_SEM_IA_MOTIVO==='teto'?'teto de gasto de IA do mês atingido':'sem crédito no provedor')+'. Sigo pelo executor de ordens.';
+  if(aiBloqueadaPorTeto()) return 'IA: fora — teto de gasto de IA do mês atingido. Sigo pelo executor de ordens.';
+  if(!aiAvailable()) return 'IA: fora — chave do provedor ('+IA_PROVIDER+') não configurada no servidor. Sigo pelo executor de ordens.';
+  return 'IA: OK ('+IA_PROVIDER+')';
+}
 // Guarda do crédito da IA: recusa por falta de crédito liga sozinho o modo sem IA
 // (LEX_AI_NO_CREDIT), avisa o titular uma vez e, a cada 30 min, testa se o crédito voltou.
 const {createCreditGuard,mensagemSemIA}=require('./lib/ai-credit');
@@ -1104,6 +1115,19 @@ async function sbDelete(tabela, filtros) {
   const qs = {};
   if(filtros) Object.entries(filtros).forEach(([k,v])=>qs[k]='eq.'+v);
   return sbReq('DELETE', tabela, null, qs, null);
+}
+
+// /esquecer (LGPD): apaga o cliente pendente e diz quantos registros saíram. sbReq não lança
+// (devolve ok:false), então o resultado é conferido; antes respondia "removidos" com o banco
+// recusando ou sem cliente nenhum com esse número.
+async function _esquecerClientePendente(cid) {
+  const id = String(cid || '').trim();
+  if(!id) return { ok: false, removidos: 0, texto: 'Use: /esquecer <número ou chat do cliente>' };
+  const r = await sbReq('DELETE', 'clientes_pendentes', null, { chat_id: 'eq.' + id }, { Prefer: 'return=representation' });
+  if(!r?.ok) return { ok: false, removidos: 0, texto: '⚠️ Não consegui apagar os dados do cliente ' + id + ': o banco recusou' + (r?.status ? ' (código ' + r.status + ')' : '') + '. Nada foi apagado; tente de novo.' };
+  const n = Array.isArray(r.body) ? r.body.length : 0;
+  if(!n) return { ok: true, removidos: 0, texto: 'Não achei cliente com esse número (' + id + '). Nada foi apagado.' };
+  return { ok: true, removidos: n, texto: '🗑 ' + n + (n === 1 ? ' registro' : ' registros') + ' do cliente ' + id + ' removido' + (n === 1 ? '' : 's') + ' (LGPD).' };
 }
 
 function _configTabela() {
@@ -1866,9 +1890,12 @@ function getSistema(chatId, mem, memoriaCasoTexto) {
 // ════════════════════════════════════════════════════════════════════════════
 // UTIL — prazos
 // ════════════════════════════════════════════════════════════════════════════
+// Aceita dd/mm/aaaa (cadastro antigo) e AAAA-MM-DD (o LEX vivo e a confirmação de prazo gravam assim).
 function calcDias(prazoStr) {
   if(!prazoStr) return null;
-  const m=prazoStr.match(/(\d{2})\/(\d{2})\/(\d{4})/);
+  const txt=String(prazoStr);
+  const iso=txt.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  const m=iso?[null,iso[3],iso[2],iso[1]]:txt.match(/(\d{2})\/(\d{2})\/(\d{4})/);
   if(!m) return null;
   const prazo=new Date(+m[3], +m[2]-1, +m[1]);
   const hoje=horaBrasilia(); hoje.setHours(0,0,0,0); prazo.setHours(0,0,0,0);
@@ -1921,19 +1948,29 @@ function _calcularPrescricao(area, dataFato) {
 function formatPrazos(lista) {
   if(!lista.length) return 'Nenhum prazo crítico.';
   return lista.map(p=>{
-    const d=calcDias(p.prazo);
-    if(d===null) return '• '+p.nome+' — '+p.prazo;
+    const data=p.prazoEfetivo||p.prazo;
+    const d=calcDias(data);
+    const mostra=PrazosAbertos.brData(data);
+    if(d===null) return '• '+p.nome+' — '+mostra;
     if(d<0) return '🔴 VENCIDO há '+Math.abs(d)+'d: '+p.nome;
     if(d===0) return '🚨 HOJE: '+p.nome;
-    if(d<=3) return '⚠️ '+d+'d: '+p.nome+' ('+p.prazo+')';
-    return '📅 '+d+'d: '+p.nome+' ('+p.prazo+')';
+    if(d<=3) return '⚠️ '+d+'d: '+p.nome+' ('+mostra+')';
+    return '📅 '+d+'d: '+p.nome+' ('+mostra+')';
   }).join('\n');
+}
+
+// Data que vale para os avisos: o prazo confirmado mais próximo (prazos_abertos; processo antigo:
+// prazoReal sem baixa); sem confirmação, a data anotada no processo (prazo).
+function _prazoEfetivo(p) {
+  const confirmado=PrazosAbertos.prazosAbertos(p)[0]?.due_at;
+  if(confirmado) return confirmado;
+  if(!Array.isArray(p?.prazos_abertos) && p?.prazoReal && !PrazosAbertos.resolvido(p)) return String(p.prazoReal);
+  return p?.prazo ? String(p.prazo) : '';
 }
 
 function getPrazos(maxDias) {
   return processos
-    .filter(p=>p.prazo)
-    .map(p=>({...p, dias:calcDias(p.prazo)}))
+    .map(p=>{ const prazoEfetivo=_prazoEfetivo(p); return {...p, prazoEfetivo, dias:prazoEfetivo?calcDias(prazoEfetivo):null}; })
     .filter(p=>p.dias!==null && p.dias <= (maxDias||30))
     .sort((a,b)=>a.dias-b.dias);
 }
@@ -1950,7 +1987,7 @@ function getProcPrep() {
 async function analisarDoc(buffer, isPdf, nome) {
   // PROMPT REFORCADO - extrai CABECALHO de processos judiciais E administrativos
   // Consumido por _pAnal/_pIntakeAgenteAnalisou no frontend para preencher o form.
-  const prompt=`Voce e o EXTRATOR JURIDICO ELITE do escritorio escritório configurado no LEX. Leia com ATENCAO TOTAL AO CABECALHO (todas as paginas, foco na 1a pagina) e extraia DADOS ESTRUTURADOS.
+  const prompt=`Voce e o EXTRATOR JURIDICO ELITE do ${_idLex().escritorioFrase}. Leia com ATENCAO TOTAL AO CABECALHO (todas as paginas, foco na 1a pagina) e extraia DADOS ESTRUTURADOS.
 
 ╔══════════════════════════════════════════════════════════════════════════╗
 ║  REGRA ABSOLUTA ANTI-ALUCINACAO (LEIA 3 VEZES):                         ║
@@ -2122,7 +2159,7 @@ function _validarEvidenciasContraTexto(obj, textoPdf, nomeArq){
 }
 
 async function analisarDocTexto(textoExtraido, nome, meta){
-  const prompt=`Voce e o EXTRATOR JURIDICO ELITE do escritorio escritório configurado no LEX. Sua missao: ler o texto abaixo (extraido via pdf.js do arquivo "${nome||'documento'}") e EXTRAIR SOMENTE dados que ESTAO LITERALMENTE ESCRITOS NO TEXTO.
+  const prompt=`Voce e o EXTRATOR JURIDICO ELITE do ${_idLex().escritorioFrase}. Sua missao: ler o texto abaixo (extraido via pdf.js do arquivo "${nome||'documento'}") e EXTRAIR SOMENTE dados que ESTAO LITERALMENTE ESCRITOS NO TEXTO.
 
 ╔══════════════════════════════════════════════════════════════════════════╗
 ║  REGRA ABSOLUTA ANTI-ALUCINACAO (LEIA 3 VEZES ANTES DE COMECAR):        ║
@@ -4981,14 +5018,24 @@ async function _escalarParaAdvogado(processo, cliente, motivo, conversa) {
       
       // Avisa o cliente com tom humano
       const msgCliente = 'Oi' + (clienteNome !== 'cliente' ? ', ' + clienteNome.split(' ')[0] : '') + '! Estou tentando falar com ' + _titularCliente() + ' sobre o seu caso, mas deve estar em atendimento agora. Assim que eu conseguir falar com o advogado ou com a secretária, te dou um retorno, tá? Não vou te deixar sem resposta!';
+      // O aviso à equipe diz o que de fato aconteceu com o cliente (antes dizia "Já avisei" sempre).
+      let avisoCliente = 'falhou';
       try {
         // Contato pediu para não receber mensagens automáticas: só o titular fala com ele
         // (a cobrança da equipe, abaixo, continua).
         if(await whatsappAutomaticAllowed(clienteNum)) {
-          await envWhatsApp(msgCliente, clienteNum, { podeEnviar: () => whatsappAutomaticAllowed(clienteNum) });
-          _registrarMsgCentral('whatsapp', 'saida', clienteNum, 'Lex (auto)', msgCliente);
-        }
+          const enviado = await envWhatsApp(msgCliente, clienteNum, { podeEnviar: () => whatsappAutomaticAllowed(clienteNum) });
+          if(enviado) {
+            avisoCliente = 'enviado';
+            _registrarMsgCentral('whatsapp', 'saida', clienteNum, 'Lex (auto)', msgCliente);
+          }
+        } else avisoCliente = 'nao_quer';
       } catch(e) { console.warn('[Lex] Erro follow-up cliente:', e.message); }
+      const fraseCliente = avisoCliente === 'enviado'
+        ? '❗ O cliente está esperando retorno. Já avisei que estamos tentando falar com vocês.\n'
+        : avisoCliente === 'nao_quer'
+          ? '❗ O cliente está esperando retorno. Não mandei aviso: o cliente pediu para não receber mensagens automáticas.\n'
+          : '❗ O cliente está esperando retorno e NÃO consegui avisar o cliente pelo WhatsApp (o envio não foi confirmado).\n';
       
       // Cobra a equipe no Telegram (titular + Secretária)
       const cobranca = '⚠️ *RETORNO PENDENTE*\n\n'
@@ -4997,7 +5044,7 @@ async function _escalarParaAdvogado(processo, cliente, motivo, conversa) {
         + (processo ? '📁 Processo: ' + (processo.nome||processo.numero||'—') + '\n' : '')
         + '⏰ Escalonado há 5 minutos\n'
         + '💬 Motivo: ' + String(motivo||'escalonamento') + '\n\n'
-        + '❗ O cliente está esperando retorno. Já avisei que estamos tentando falar com vocês.\n'
+        + fraseCliente
         + 'Respondam pelo painel (Central de Mensagens) ou diretamente no WhatsApp.';
       try { await _notificarEquipe(cobranca); } catch(e) { console.warn('[Lex] Erro cobrança equipe:', e.message); }
     }, 5 * 60 * 1000); // 5 minutos
@@ -5233,7 +5280,7 @@ async function _conversarWhatsAppCliente(numero, mensagem, sessao) {
   }) : '{}';
   const historicoTxt = _resumoUltimasMensagensSessao(sessao, 10);
   const system = [
-    'Voce e o atendente do escritorio escritório configurado no LEX no WhatsApp.',
+    'Voce e o atendente do '+_idLex().escritorioFrase+' no WhatsApp.',
     'REGRA PRINCIPAL: Converse como um ser humano REAL — igual uma conversa no WhatsApp com um amigo profissional.',
     'Use linguagem natural, coloquial mas educada. Pode usar "vc", "tbm", "pq", contrações normais do dia a dia.',
     'Demonstre empatia REAL — "Entendo sua preocupação, é normal ficar ansioso com isso", "Imagino como deve ser difícil".',
@@ -6149,16 +6196,39 @@ const _PIX_CONFIG = {
   celular: process.env.PIX_TELEFONE || ''
 };
 
-// Gera código PIX EMV estático (padrão Banco Central do Brasil)
+// Valor em reais digitado pelo titular ("1.500,00", "1500", "150.00", "R$ 1.500").
+// Antes "1.500,00" virava 1,50 (parseFloat com a vírgula trocada). O que não der para ler
+// sem adivinhar ("1,500.00", "mil reais", negativo) volta null e o comando pergunta de novo.
+function _lerValorReais(v) {
+  const c = centavosBR(v);
+  return c == null ? null : c / 100;
+}
+
+// Campo de texto do PIX (padrão EMV do Banco Central): sem acento, só caracteres comuns e
+// no tamanho máximo do campo (nome do recebedor 25, cidade 15).
+function _pixTexto(v, max, maiusculas = true) {
+  let t = String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\x20-\x7E]/g, '').replace(/\s+/g, ' ').trim();
+  if(maiusculas) t = t.toUpperCase();
+  return t.substring(0, max).trim();
+}
+// Nome do recebedor: PIX_BENEFICIARIO; sem ele, o nome do escritório (perfil salvo no LEX); sem
+// ele, o do titular. Vazio = não dá para gerar PIX (o banco do cliente recusa "59 00").
+function _pixNomeRecebedor() {
+  const id = (typeof _idLex === 'function' ? _idLex() : null) || {};
+  return _pixTexto(_PIX_CONFIG.beneficiario || id.escritorio || id.titular || '', 25);
+}
+
+// Gera código PIX EMV estático (padrão Banco Central do Brasil). Devolve null quando falta
+// chave ou nome do recebedor, ou quando algum campo não cabe no padrão.
 function _gerarPixPayloadBackend(valor, descricao) {
-  const chave = _PIX_CONFIG.chave || '';
+  const chave = String(_PIX_CONFIG.chave || '').trim();
   if(!chave) return null;
-  const nome = (_PIX_CONFIG.beneficiario||'').toUpperCase().substring(0,25).normalize('NFD').replace(/[\u0300-\u036f]/g,'');
-  const cidade = (_PIX_CONFIG.cidade||'BRASILIA').toUpperCase().substring(0,15).normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+  const nome = _pixNomeRecebedor();
+  if(!nome) return null;
+  const cidade = _pixTexto(_PIX_CONFIG.cidade, 15) || 'BRASILIA';
   const valorStr = valor ? parseFloat(valor).toFixed(2) : '';
-  const desc = (descricao||'').substring(0,25).normalize('NFD').replace(/[\u0300-\u036f]/g,'');
-  
-  function tlv(id,val){const l=val.length.toString().padStart(2,'0');return id+l+val;}
+
+  function tlv(id,val){ if(val.length>99) throw new Error('campo '+id+' grande demais'); const l=val.length.toString().padStart(2,'0'); return id+l+val; }
   function crc16(str){
     let crc=0xFFFF;
     for(let i=0;i<str.length;i++){
@@ -6168,26 +6238,29 @@ function _gerarPixPayloadBackend(valor, descricao) {
     }
     return crc.toString(16).toUpperCase().padStart(4,'0');
   }
-  
-  let gui = tlv('00','br.gov.bcb.pix');
-  let chaveTlv = tlv('01',chave);
-  let descTlv = desc ? tlv('02',desc) : '';
-  let merchantAccount = tlv('26', gui+chaveTlv+descTlv);
-  
-  let payload = '';
-  payload += tlv('00','01');
-  payload += merchantAccount;
-  payload += tlv('52','0000');
-  payload += tlv('53','986');
-  if(valorStr && parseFloat(valorStr)>0) payload += tlv('54',valorStr);
-  payload += tlv('58','BR');
-  payload += tlv('59',nome);
-  payload += tlv('60',cidade);
-  payload += tlv('62', tlv('05','***'));
-  payload += '6304';
-  
-  const crc = crc16(payload);
-  return payload + crc;
+
+  try {
+    const gui = tlv('00','br.gov.bcb.pix');
+    const chaveTlv = tlv('01',chave);
+    // A conta do recebedor (campo 26) tem no máximo 99 caracteres: a descrição usa o que sobra.
+    const espaco = 99 - gui.length - chaveTlv.length - 4;
+    const desc = espaco > 0 ? _pixTexto(descricao, Math.min(25, espaco), false) : '';
+    const descTlv = desc ? tlv('02',desc) : '';
+    const merchantAccount = tlv('26', gui+chaveTlv+descTlv);
+
+    let payload = '';
+    payload += tlv('00','01');
+    payload += merchantAccount;
+    payload += tlv('52','0000');
+    payload += tlv('53','986');
+    if(valorStr && parseFloat(valorStr)>0) payload += tlv('54',valorStr);
+    payload += tlv('58','BR');
+    payload += tlv('59',nome);
+    payload += tlv('60',cidade);
+    payload += tlv('62', tlv('05','***'));
+    payload += '6304';
+    return payload + crc16(payload);
+  } catch(e) { return null; }
 }
 
 // Lex cobra o cliente com toda educação via WhatsApp
@@ -6197,8 +6270,13 @@ async function _lexCobrarClienteWhatsApp(clienteNome, clienteWhatsapp, valor, re
     return { ok: false, erro: 'Chave PIX não configurada' };
   }
   
+  if(!_pixNomeRecebedor()) {
+    const erro = 'Falta o nome do recebedor do PIX: preencha o nome do escritório em Configurações (ou PIX_BENEFICIARIO no servidor). Nada foi enviado.';
+    await envTelegram('⚠️ ' + erro, null, CHAT_ID).catch(()=>{});
+    return { ok: false, erro };
+  }
   const codigo = _gerarPixPayloadBackend(valor, referencia);
-  if(!codigo) return { ok: false, erro: 'Erro ao gerar código PIX' };
+  if(!codigo) return { ok: false, erro: 'Não consegui gerar o código PIX (confira a chave PIX: ela não cabe no padrão do Banco Central). Nada foi enviado.' };
   
   const primeiroNome = (clienteNome||'').split(' ')[0] || '';
   
@@ -6210,11 +6288,18 @@ async function _lexCobrarClienteWhatsApp(clienteNome, clienteWhatsapp, valor, re
     + codigo + '\n\n'
     + 'É só copiar o código acima e colar no app do seu banco! Se preferir, pode usar o PIX por chave aleatória ou entrar em contato pelo ' + _PIX_CONFIG.celular + '.\n\n'
     + 'Qualquer dúvida, estou por aqui! 🤝\n'
-    + '— Lex, Escritório escritório configurado no LEX';
+    + '— Lex' + (_idLex().escritorio ? ', ' + _idLex().escritorio : '');
   
   try {
     const jid = clienteWhatsapp.includes('@') ? clienteWhatsapp : (clienteWhatsapp.replace(/\D/g,'') + '@s.whatsapp.net');
-    await envWhatsApp(msg, jid);
+    // envWhatsApp não lança: devolve false quando o WhatsApp não confirmou. Sem a confirmação,
+    // nada de "Cobrança enviada", nada gravado como enviada e nada na saída da Central.
+    const enviado = await envWhatsApp(msg, jid);
+    if(!enviado) {
+      const erro = 'O WhatsApp não confirmou o envio da cobrança (conexão fechada, número inválido ou canal desligado). Nada foi enviado ao cliente.';
+      await envTelegram('⚠️ Cobrança NÃO enviada pra ' + clienteNome + ': ' + erro, null, CHAT_ID).catch(()=>{});
+      return { ok: false, erro };
+    }
     _registrarMsgCentral('whatsapp', 'saida', jid, 'Lex (cobrança PIX)', msg);
     
     // Notifica titular
@@ -6627,9 +6712,9 @@ async function processarMensagem(ctx, dados) {
     if(low.startsWith('/esquecer ')) {
       const cid = txt.slice(10).trim();
       try {
-        await sbDelete('clientes_pendentes', { chat_id: cid });
-        await env('🗑 Dados do cliente '+cid+' removidos (LGPD).', ctx);
-      } catch(e) { await env('Erro: '+e.message, ctx); }
+        const r = await _esquecerClientePendente(cid);
+        await env(r.texto, ctx);
+      } catch(e) { await env('⚠️ Não consegui apagar: '+e.message+'. Nada foi apagado.', ctx); }
       return;
     }
 
@@ -6658,7 +6743,7 @@ async function processarMensagem(ctx, dados) {
     try { await salvarConfigChave('pix_chave', novaChave); }
     catch(e) { await env('⚠️ Não gravei a chave PIX: ' + String(e?.message||e) + '. Nada mudou; tente de novo.', ctx); return; }
     _PIX_CONFIG.chave = novaChave;
-    await env('✅ Chave PIX configurada!\n\n🔑 Chave: `' + novaChave + '`\n👤 Beneficiário: ' + _PIX_CONFIG.beneficiario + '\n📱 Celular: ' + _PIX_CONFIG.celular + '\n\nAgora pode usar /cobrar para enviar cobranças pelo WhatsApp.', ctx);
+    await env('✅ Chave PIX configurada!\n\n🔑 Chave: `' + novaChave + '`\n👤 Recebedor: ' + (_pixNomeRecebedor() || '(sem nome — preencha o nome do escritório em Configurações)') + '\n📱 Celular: ' + _PIX_CONFIG.celular + '\n\nAgora pode usar /cobrar para enviar cobranças pelo WhatsApp.', ctx);
     return;
   }
 
@@ -6666,12 +6751,16 @@ async function processarMensagem(ctx, dados) {
   if(/^\/cobrar\s+/i.test(txt) && isAdmin(chatId)) {
     const partes = txt.replace(/^\/cobrar\s+/i, '').split('|').map(s => s.trim());
     if(partes.length < 3) {
-      await env('📋 *Como usar o /cobrar:*\n\n`/cobrar Nome do Cliente | 61999991234 | 150.00 | Mensalidade Abril/2026`\n\nSepare com `|` (barra):\n1. Nome do cliente\n2. WhatsApp (com DDD)\n3. Valor em R$\n4. Referência (opcional)', ctx);
+      await env('📋 *Como usar o /cobrar:*\n\n`/cobrar Nome do Cliente | 61999991234 | 1.500,00 | Mensalidade Abril/2026`\n\nSepare com `|` (barra):\n1. Nome do cliente\n2. WhatsApp (com DDD)\n3. Valor em R$\n4. Referência (opcional)', ctx);
       return;
     }
     const [nome, whats, valorStr, ref] = partes;
-    const valor = parseFloat((valorStr||'').replace(',','.'));
-    if(!nome || !whats || isNaN(valor) || valor <= 0) {
+    const valor = _lerValorReais(valorStr);
+    if(valorStr && valor === null) {
+      await env('⚠️ Não entendi o valor "' + valorStr + '". Escreva assim: 1.500,00 ou 1500. Nada foi cobrado.', ctx);
+      return;
+    }
+    if(!nome || !whats || valor === null || valor <= 0) {
       await env('⚠️ Dados inválidos. Use: /cobrar Nome | WhatsApp | Valor | Referência', ctx);
       return;
     }
@@ -6689,7 +6778,7 @@ async function processarMensagem(ctx, dados) {
 
   if(low==='/prazos') { await env(formatPrazos(getPrazos(15)), ctx); return; }
   if(low==='/status') {
-    await env('Lex Bot ativo\nIA: OK\nProcessos: '+processos.length+'\nMemória sessões: '+Object.keys(MEMORIA).length+'\n'+horaBrasilia().toLocaleString('pt-BR'), ctx);
+    await env('Lex Bot ativo\n'+_statusIaTexto()+'\nProcessos: '+processos.length+'\nMemória sessões: '+Object.keys(MEMORIA).length+'\n'+horaBrasilia().toLocaleString('pt-BR'), ctx);
     return;
   }
   if(low==='/fila') {
@@ -7266,8 +7355,17 @@ REGRAS:
       return;
     }
     try {
-      const parse = (s, k) => { const m = s.match(new RegExp(k+'=([\\-0-9.,]+)')); return m ? parseFloat(m[1].replace(',','.')) : null; };
-      const c = parse(arg,'C'), i = parse(arg,'i'), n = parse(arg,'n'), v = parse(arg,'V'), idx = parse(arg,'idx');
+      const bruto = (s, k) => { const m = s.match(new RegExp(k+'=([\\-0-9.,]+)')); return m ? m[1] : null; };
+      const parse = (s, k) => { const b = bruto(s, k); return b === null ? null : parseFloat(b.replace(',','.')); };
+      // Capital (C) e valor (V) são dinheiro: "50.000" é cinquenta mil, não 50 (antes virava 50).
+      const dinheiro = k => {
+        const b = bruto(arg, k);
+        if(b === null) return null;
+        const valor = _lerValorReais(b);
+        if(valor === null) throw new Error('não entendi o valor '+k+'='+b+'. Escreva assim: '+k+'=50.000 ou '+k+'=50000,00');
+        return valor;
+      };
+      const c = dinheiro('C'), i = parse(arg,'i'), n = parse(arg,'n'), v = dinheiro('V'), idx = parse(arg,'idx');
       let r;
       if(/^simples/i.test(arg) && c!==null && i!==null && n!==null) {
         r = _calc.jurosSimples(c, i, n);
@@ -10804,7 +10902,7 @@ function _formatarRelatorioAtendimento(rel, processo) {
   });
   L.push('');
   L.push('═══════════════════════════════════════════════════════');
-  L.push('Gerado por Lex — Escritório Virtual escritório configurado no LEX');
+  L.push('Gerado por Lex — Escritório Virtual' + (_idLex().escritorio ? ' ' + _idLex().escritorio : ''));
   L.push((ESCRITORIO.registro||'[OAB não configurada]')+' — ' + new Date().toLocaleString('pt-BR'));
   L.push('═══════════════════════════════════════════════════════');
   return L.join('\n');
