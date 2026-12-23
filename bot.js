@@ -88,7 +88,7 @@ const {persistProcessChange} = require('./lib/process-persistence');
 const Workflow = require('./lib/workflow');
 const {ProcessStore} = require('./lib/process-store');
 const {RecordStore} = require('./lib/record-store');
-const {NotificationDigest} = require('./lib/notification-digest');
+const {NotificationDigest, dentroJanelaManha, dentroJanelaNotificacao} = require('./lib/notification-digest');
 const {TaskEngine,resolveCase} = require('./lib/task-engine');
 const {officeRoutes,executeNaturalOfficeCommand} = require('./lib/office-routes');
 const {pickChoice,dailyBriefText,executeOfficeQuery} = require('./lib/office-queries');
@@ -837,7 +837,9 @@ const telegramReception = createTelegramReception({records:recordStore,owner:CHA
     if(op) await envWhatsApp(text,op).catch(()=>false);
     return tg;
   }});
-const notificationDigest = new NotificationDigest(recordStore,(...args)=>envTelegram(...args));
+// {detalhe:true}: o resumo distingue recusa certa do Telegram (tenta de novo na próxima janela)
+// de resultado incerto (rede/tempo: no máximo uma nova tentativa, para não duplicar).
+const notificationDigest = new NotificationDigest(recordStore,(texto,tId,chatId)=>envTelegram(texto,tId,chatId,{detalhe:true}));
 // Com a IA pausada pelo teto do mês, nenhuma parte do LEX conta com ela (tarefas esperam,
 // recepção usa as frases fixas).
 const aiAvailable=()=>!aiBloqueadaPorTeto()&&!!(IA_PROVIDER==='openai'?OPENAI_API_KEY:IA_PROVIDER==='google'?GOOGLE_API_KEY:AK);
@@ -1493,8 +1495,11 @@ function _encerrarPreviasPorOutroAssunto(texto,canal){
   } catch(e) { return Promise.resolve(0); }
 }
 
-async function envTelegram(texto, tId, chatId) {
-  if(!TK || !(chatId || CHAT_ID)) return false;
+// opts.detalhe: devolve {ok, incerto} em vez de true/false. incerto = rede caiu ou passou do
+// tempo depois de enviar (pode ter chegado); recusa com resposta do Telegram (HTTP) é certa.
+async function envTelegram(texto, tId, chatId, opts) {
+  const fim=(ok,incerto=false)=>opts?.detalhe===true?{ok,incerto:!ok&&incerto}:ok;
+  if(!TK || !(chatId || CHAT_ID)) return fim(false);
   const pay={chat_id:chatId||CHAT_ID, text:String(texto).substring(0,4000)};
   if(tId) pay.message_thread_id=tId;
   try {
@@ -1504,8 +1509,8 @@ async function envTelegram(texto, tId, chatId) {
     if(!ok) console.warn('[Telegram] envio recusado: '+String(r?.description||r?.error_code||'sem confirmação').slice(0,160));
     // Falha ao fechar a prévia nunca muda o resultado do envio (que já aconteceu).
     if(ok && String(chatId||CHAT_ID)===String(CHAT_ID)) { try { await _encerrarPreviasPorOutroAssunto(texto,'telegram'); } catch(_) { /* envio confirmado */ } }
-    return ok;
-  } catch(e) { console.warn('[Telegram] envio nao confirmado: '+String(e?.message||'erro').split(TK||'\u0000').join('***').slice(0,160)); return false; }
+    return fim(ok);
+  } catch(e) { console.warn('[Telegram] envio nao confirmado: '+String(e?.message||'erro').split(TK||'\u0000').join('***').slice(0,160)); return fim(false,!Number.isInteger(e?.status)); }
 }
 
 async function envTelegramArq(buf, nome, tId, chatId) {
@@ -13625,16 +13630,9 @@ async function _processarMarcadoresChat(texto, perfil='assessor') {
 
 if(!global._filaNotificacoes) global._filaNotificacoes = [];
 
+// Janelas (Brasília): 07:50-08:10, 11:50-12:10, 16:50-17:10 — regra única em lib/notification-digest.js.
 function _dentroHorarioNotificacao() {
-  const agora = horaBrasilia();
-  const h = agora.getHours();
-  const m = agora.getMinutes();
-  const totalMin = h * 60 + m;
-  // Janelas: 07:50-08:10, 11:50-12:10, 16:50-17:10
-  if(totalMin >= 470 && totalMin <= 490) return true;  // 07:50-08:10
-  if(totalMin >= 710 && totalMin <= 730) return true;  // 11:50-12:10
-  if(totalMin >= 1010 && totalMin <= 1030) return true; // 16:50-17:10
-  return false;
+  return dentroJanelaNotificacao(new Date());
 }
 
 function envTelegramAgendado(msg, opts, chatId) {
@@ -13703,12 +13701,13 @@ async function _salvarMensagemChat(plataforma, direcao, chatId, mensagem, proces
 
 // Wrapper para envTelegram com persistência
 const _envTelegramOriginal = envTelegram;
-envTelegram = async function(texto, tId, chatId) {
-  const enviado = await _envTelegramOriginal(texto, tId, chatId);
+envTelegram = async function(texto, tId, chatId, opts) {
+  const resultado = await _envTelegramOriginal(texto, tId, chatId, opts);
+  const enviado = resultado === true || resultado?.ok === true;
   try {
     await _salvarMensagemChat('telegram', enviado ? 'enviada' : 'falha_envio', chatId || CHAT_ID, texto, null, {thread_id:tId,confirmado:enviado});
   } catch(e) { console.warn('[Telegram] falha ao registrar resultado do envio'); }
-  return enviado;
+  return resultado;
 };
 
 // Flush da fila. Resultado incerto fica separado para conferência, sem reenvio
@@ -13802,8 +13801,13 @@ server.listen(process.env.PORT||3000, async () => {
 const HORARIOS_NORMAIS = [8];
 const HORA_LIMITE = 18;
 
-async function enviarAlertas() {
-  const result=await notificationDigest.flush(CHAT_ID,processos);
+// O resumo do dia ("bom dia") só sai na janela da manhã (07:50-08:10 de Brasília). Antes a
+// partida do servidor mandava o resumo a qualquer hora (deploy às 00h30 = "bom dia" de
+// madrugada) e o dia ficava marcado como usado, então às 8h não saía nada.
+async function enviarAlertas({novos=true}={}) {
+  const agora=new Date();
+  if(!dentroJanelaManha(agora)) return {enviado:false,fora_da_janela:true};
+  const result=await notificationDigest.flush(CHAT_ID,processos,{now:agora,novos});
   if(result.incerto) throw new Error('Envio não confirmado. Confira o canal antes de reenviar.');
   return result;
 }
@@ -13820,13 +13824,20 @@ function agendarProximoAlerta() {
   console.log('Próximo alerta às '+proxHora+'h ('+Math.round(ms/60000)+'min)');
 }
 
-async function _executarCicloAlertas() {
-  try { await enviarAlertas(); }
+async function _executarCicloAlertas(opts) {
+  try { await enviarAlertas(opts); }
   catch(e) { console.warn('[Alertas] envio nao confirmado; proximo ciclo sera mantido'); }
   finally { agendarProximoAlerta(); }
 }
 
-setTimeout(_executarCicloAlertas, 2*60*1000);
+// Partida (deploy/reinício): manda o resumo só se for a janela da manhã e o do dia ainda não
+// saiu; fora disso, só agenda o horário normal.
+async function _cicloAlertasPartida() {
+  if(dentroJanelaManha(new Date())) return _executarCicloAlertas({novos:false});
+  agendarProximoAlerta();
+}
+
+setTimeout(_cicloAlertasPartida, 2*60*1000);
 setInterval(_executarFollowupClientesPendentes, 60*60*1000);
 // Tarefas interrompidas (reinício do servidor) ou esquecidas na fila voltam a rodar sozinhas,
 // sem depender de alguém abrir a tela de Trabalho (auditoria 01/12/2026).
