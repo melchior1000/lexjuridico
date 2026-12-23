@@ -426,3 +426,45 @@ test('14. "Mais" (☰ no celular) lista todas as telas do roteador e esconde as 
   assert.match(admin, /onclick="ir\('escritorio'\)"/);
   assert.match(admin, /Equipe e acessos/, 'mantém os atalhos que já existiam');
 });
+
+// ── 15. "Configurações" abre o formulário do escritório, que grava no servidor ─
+test('15a. Rota "escritorio" (Configurações / Meu escritório) abre o formulário (renderEscritorio), não o quadro de agentes', () => {
+  const abertos = [];
+  const window = bootNav({podeConfig: () => true, renderEscritorio: () => abertos.push('formulario'), lexEscritorio: () => abertos.push('agentes')});
+  window.lexNav.ir('escritorio');
+  assert.deepEqual(abertos, ['formulario']);
+  // Sem o formulário carregado, o quadro continua como reserva (nunca tela em branco).
+  const reserva = [];
+  bootNav({podeConfig: () => true, lexEscritorio: () => reserva.push('agentes')}).lexNav.ir('escritorio');
+  assert.deepEqual(reserva, ['agentes']);
+  const ajustes = entre(ler('lex2-coordinator-ui.js'), 'function settings(){', 'function patch(){');
+  assert.match(ajustes, /<button onclick="goLex\(\\'escritorio\\'\)"><b>Configurações<\/b>/, 'Configurações vai para a rota escritorio');
+});
+test('15b. Salvar do formulário antigo grava no servidor e só diz "salvas" com o OK dele', async () => {
+  const ini = IDX.includes('async function salvarEscritorio(') ? 'async function salvarEscritorio(' : 'function salvarEscritorio(';
+  const fn = entre(IDX, ini, '\n// ── SISTEMA PIX');
+  async function salvar(api) {
+    const campos = {'esc-nome': 'Silva Advocacia', 'esc-resp': 'Maria Silva', 'esc-reg': 'OAB/MG 1', 'esc-end': 'Unaí/MG', 'esc-tel': 'contato@silva.adv.br', 'esc-seg': 'juridico'};
+    const chamadas = [], toasts = [], gravado = [];
+    const ctx = vm.createContext({
+      document: {getElementById: id => id in campos ? {value: campos[id]} : null},
+      lexApi: async (url, op) => { chamadas.push({url, op}); return api(); }, setEscritorio: d => gravado.push(d),
+      toast: (t, tipo) => toasts.push([t, tipo]), renderGestaoSenhas() {}, console
+    });
+    vm.runInContext(fn + '\nthis.f=salvarEscritorio;', ctx);
+    await ctx.f();
+    return {chamadas, toasts, gravado};
+  }
+  const ok = await salvar(async () => ({ok: true, escritorio: {nome: 'Silva Advocacia', responsavel: 'Maria Silva', registro: 'OAB/MG 1', email: 'contato@silva.adv.br'}}));
+  assert.equal(ok.chamadas[0].url, '/api/escritorio');
+  assert.equal(ok.chamadas[0].op.method, 'POST');
+  const corpo = JSON.parse(ok.chamadas[0].op.body);
+  assert.equal(corpo.nome, 'Silva Advocacia');
+  assert.equal(corpo.email, 'contato@silva.adv.br');
+  assert.equal(ok.gravado.at(-1).nome, 'Silva Advocacia');
+  assert.match(ok.toasts.at(-1)[0], /salv/i);
+  const falhou = await salvar(async () => { throw new Error('Somente administrador configura o escritório'); });
+  assert.equal(falhou.gravado.length, 0, 'não grava local como se tivesse salvo');
+  assert.equal(falhou.toasts.at(-1)[1], 'erro');
+  assert.match(falhou.toasts.at(-1)[0], /Somente administrador/);
+});

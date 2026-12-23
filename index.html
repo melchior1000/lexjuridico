@@ -3255,7 +3255,7 @@ function renderGestaoSenhas(){
         <div class="fg"><label class="fl">Responsável (assina documentos)</label><input class="fi" id="esc-resp" placeholder="Nome completo" value="${esc.responsavel||''}"></div>
         <div class="fg"><label class="fl">Registro profissional (OAB, CRC, etc.)</label><input class="fi" id="esc-reg" placeholder="Ex: OAB/UF nº 00000" value="${esc.registro||''}"></div>
         <div class="fg"><label class="fl">Endereço / Cidade</label><input class="fi" id="esc-end" placeholder="Ex: Belo Horizonte/MG" value="${esc.endereco||''}"></div>
-        <div class="fg"><label class="fl">Telefone / Email</label><input class="fi" id="esc-tel" placeholder="Ex: (38) 99999-9999" value="${esc.telefone||''}"></div>
+        <div class="fg"><label class="fl">Telefone / Email</label><input class="fi" id="esc-tel" placeholder="Ex: (38) 99999-9999 / contato@escritorio.com" value="${[esc.telefone,esc.email].filter(Boolean).join(' / ')}"></div>
         <div class="fg"><label class="fl">Segmento</label>
           <select class="fi" id="esc-seg">
             <option value="juridico" ${esc.segmento==='juridico'?'selected':''}>Advocacia / Jurídico</option>
@@ -3477,22 +3477,27 @@ function renderGestaoSenhas(){
   carregarLoginsDiaAdmin();
   setTimeout(()=>{ atualizarWhatsStatusUI().catch((e)=>{ console.warn('[whatsapp] status UI falhou:', e?.message || e); }); }, 200);
 }
-function salvarEscritorio(){
-  const d={
-    nome:document.getElementById('esc-nome').value.trim(),
-    responsavel:document.getElementById('esc-resp').value.trim(),
-    registro:document.getElementById('esc-reg').value.trim(),
-    endereco:document.getElementById('esc-end').value.trim(),
-    telefone:document.getElementById('esc-tel').value.trim(),
-    segmento:document.getElementById('esc-seg').value,
-    configurado:true
-  };
-  setEscritorio(d);
-  // Atualiza topbar
-  const oabEl=document.getElementById('topbar-oab');
-  if(oabEl) oabEl.textContent=(d.registro||'')+(d.endereco?' · '+d.endereco:'');
-  toast('✓ Configurações salvas!','ok');
-  renderGestaoSenhas();
+// Grava no servidor (/api/escritorio, o mesmo do formulário novo): antes ficava só neste navegador
+// e o LEX (assinatura, minutas, PIX) não via. Só diz "salvas" com o OK do servidor.
+async function salvarEscritorio(){
+  const v = id => (document.getElementById(id)?.value || '').trim();
+  const contato = v('esc-tel');
+  const email = (contato.match(/[^\s,;/]+@[^\s,;/]+/) || [''])[0];
+  const telefone = contato.replace(email, '').replace(/^[\s,;/]+|[\s,;/]+$/g, '').trim();
+  const d = {nome:v('esc-nome'), responsavel:v('esc-resp'), registro:v('esc-reg'), endereco:v('esc-end'), telefone, email};
+  const segmento = document.getElementById('esc-seg')?.value || 'juridico';
+  try {
+    const r = await lexApi('/api/escritorio', {method:'POST', body:JSON.stringify(d)});
+    const salvo = {...(r?.escritorio || d), segmento, configurado:true};
+    setEscritorio(salvo);
+    // Atualiza topbar
+    const oabEl=document.getElementById('topbar-oab');
+    if(oabEl) oabEl.textContent=(salvo.registro||'')+(salvo.endereco?' · '+salvo.endereco:'');
+    toast('✓ Configurações salvas no servidor.','ok');
+    renderGestaoSenhas();
+  } catch(e) {
+    toast('Não salvei: '+(e?.message||'falha no servidor')+'. Nada mudou.','erro');
+  }
 }
 
 // ── SISTEMA PIX — Geração de cobranças ──
