@@ -83,3 +83,35 @@ test('2. /calc lê C=50.000 e V=5.000,50 como valores em reais e recusa o que n�
   assert.deepEqual(r.chamadas, []);
   assert.match(r.msgs.join('\n'), /não entendi o valor C=50,000\.00/i);
 });
+
+// ── 3. Cobrança PIX só diz "enviada" se o WhatsApp confirmou ─────────────────
+function cobrancaPix({enviou = true, beneficiario = 'FULANO DE TAL', escritorio = 'Silva Advocacia', titular = ''} = {}) {
+  const registro = {telegram: [], banco: [], central: [], whatsapp: []};
+  const ctx = vm.createContext({
+    console: {log() {}, warn() {}, error() {}},
+    _PIX_CONFIG: {chave: '123e4567-e89b-12d3-a456-426614174000', beneficiario, cidade: 'BRASILIA', celular: '61999990000'},
+    _idLex: () => ({escritorio, titular}),
+    envWhatsApp: async msg => { registro.whatsapp.push(msg); return enviou; }, // envWhatsApp devolve false, não lança
+    envTelegram: async t => { registro.telegram.push(t); return true; },
+    _registrarMsgCentral: (...a) => registro.central.push(a),
+    sbReq: async (m, t, row) => { registro.banco.push(row); return {ok: true}; },
+    _agoraIso: () => '2026-12-23T12:00:00Z', CHAT_ID: '1'
+  });
+  vm.runInContext(['_pixNomeRecebedor', '_pixTexto'].map(talvezDoBot).join('\n') + '\n' + doBot('_gerarPixPayloadBackend') + '\n' + doBot('_lexCobrarClienteWhatsApp') + '\nthis.cobrar=_lexCobrarClienteWhatsApp;this.pix=_gerarPixPayloadBackend;', ctx);
+  return {ctx, registro};
+}
+test('3. Cobrança PIX: WhatsApp recusou -> erro claro, nada gravado como enviada, nada na saída', async () => {
+  const {ctx, registro} = cobrancaPix({enviou: false});
+  const r = await ctx.cobrar('Maria Silva', '5561988887777@s.whatsapp.net', 1500, 'Honorários');
+  assert.equal(r.ok, false);
+  assert.match(r.erro, /WhatsApp/);
+  assert.equal(registro.banco.length, 0, 'não grava cobrança como enviada');
+  assert.equal(registro.central.length, 0, 'não registra saída que não houve');
+  assert.doesNotMatch(registro.telegram.join('\n'), /Cobrança enviada/);
+  const ok = cobrancaPix({enviou: true});
+  const r2 = await ok.ctx.cobrar('Maria Silva', '5561988887777@s.whatsapp.net', 1500, 'Honorários');
+  assert.equal(r2.ok, true);
+  assert.equal(ok.registro.banco[0].status, 'enviada');
+  assert.equal(ok.registro.central.length, 1);
+  assert.match(ok.registro.telegram.join('\n'), /Cobrança enviada/);
+});

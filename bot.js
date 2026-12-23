@@ -6178,7 +6178,14 @@ async function _lexCobrarClienteWhatsApp(clienteNome, clienteWhatsapp, valor, re
   
   try {
     const jid = clienteWhatsapp.includes('@') ? clienteWhatsapp : (clienteWhatsapp.replace(/\D/g,'') + '@s.whatsapp.net');
-    await envWhatsApp(msg, jid);
+    // envWhatsApp não lança: devolve false quando o WhatsApp não confirmou. Sem a confirmação,
+    // nada de "Cobrança enviada", nada gravado como enviada e nada na saída da Central.
+    const enviado = await envWhatsApp(msg, jid);
+    if(!enviado) {
+      const erro = 'O WhatsApp não confirmou o envio da cobrança (conexão fechada, número inválido ou canal desligado). Nada foi enviado ao cliente.';
+      await envTelegram('⚠️ Cobrança NÃO enviada pra ' + clienteNome + ': ' + erro, null, CHAT_ID).catch(()=>{});
+      return { ok: false, erro };
+    }
     _registrarMsgCentral('whatsapp', 'saida', jid, 'Lex (cobrança PIX)', msg);
     
     // Notifica titular
