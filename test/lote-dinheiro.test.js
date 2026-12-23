@@ -176,3 +176,29 @@ test('5. Retorno de 5 min: só diz "Já avisei" quando o envio ao cliente saiu',
   assert.match(ok.aviso, /Já avisei/);
   assert.equal(ok.central.length, 1);
 });
+
+// ── 6. /esquecer (LGPD) ──────────────────────────────────────────────────────
+async function esquecer(resposta, cid = '5561999') {
+  const msgs = [], pedidos = [];
+  const sbReq = async (...a) => { pedidos.push(a); return resposta; };
+  const corpo = entre(BOT, "if(low.startsWith('/esquecer ')) {", '// ── AGENTE COBRADOR');
+  const ctx = vm.createContext({console, low: '/esquecer ' + cid, txt: '/esquecer ' + cid, ctx: {}, env: async m => { msgs.push(m); }, sbReq});
+  vm.runInContext(talvezDoBot('_esquecerClientePendente') + '\n' + talvezDoBot('sbDelete'), ctx);
+  await vm.runInContext('(async()=>{' + corpo + '\n})()', ctx);
+  return {msgs, pedidos};
+}
+test('6. /esquecer confere o banco e diz quantos registros saíram', async () => {
+  const recusou = await esquecer({ok: false, status: 500, body: null});
+  assert.doesNotMatch(recusou.msgs[0], /removid/i);
+  assert.match(recusou.msgs[0], /Não consegui apagar/);
+  const nada = await esquecer({ok: true, status: 200, body: []});
+  assert.match(nada.msgs[0], /não achei cliente com esse número/i);
+  assert.doesNotMatch(nada.msgs[0], /removid/i);
+  const dois = await esquecer({ok: true, status: 200, body: [{chat_id: '5561999'}, {chat_id: '5561999'}]});
+  assert.match(dois.msgs[0], /2 registros/);
+  const [metodo, tabela, , filtro, cabecalhos] = dois.pedidos[0];
+  assert.equal(metodo, 'DELETE');
+  assert.equal(tabela, 'clientes_pendentes');
+  assert.deepEqual({...filtro}, {chat_id: 'eq.5561999'});
+  assert.match(cabecalhos?.Prefer || '', /return=representation/);
+});

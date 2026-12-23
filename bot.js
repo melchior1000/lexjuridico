@@ -1107,6 +1107,19 @@ async function sbDelete(tabela, filtros) {
   return sbReq('DELETE', tabela, null, qs, null);
 }
 
+// /esquecer (LGPD): apaga o cliente pendente e diz quantos registros saíram. sbReq não lança
+// (devolve ok:false), então o resultado é conferido; antes respondia "removidos" com o banco
+// recusando ou sem cliente nenhum com esse número.
+async function _esquecerClientePendente(cid) {
+  const id = String(cid || '').trim();
+  if(!id) return { ok: false, removidos: 0, texto: 'Use: /esquecer <número ou chat do cliente>' };
+  const r = await sbReq('DELETE', 'clientes_pendentes', null, { chat_id: 'eq.' + id }, { Prefer: 'return=representation' });
+  if(!r?.ok) return { ok: false, removidos: 0, texto: '⚠️ Não consegui apagar os dados do cliente ' + id + ': o banco recusou' + (r?.status ? ' (código ' + r.status + ')' : '') + '. Nada foi apagado; tente de novo.' };
+  const n = Array.isArray(r.body) ? r.body.length : 0;
+  if(!n) return { ok: true, removidos: 0, texto: 'Não achei cliente com esse número (' + id + '). Nada foi apagado.' };
+  return { ok: true, removidos: n, texto: '🗑 ' + n + (n === 1 ? ' registro' : ' registros') + ' do cliente ' + id + ' removido' + (n === 1 ? '' : 's') + ' (LGPD).' };
+}
+
 function _configTabela() {
   return process.env.CONFIG_TABLE || 'configuracoes';
 }
@@ -6631,9 +6644,9 @@ async function processarMensagem(ctx, dados) {
     if(low.startsWith('/esquecer ')) {
       const cid = txt.slice(10).trim();
       try {
-        await sbDelete('clientes_pendentes', { chat_id: cid });
-        await env('🗑 Dados do cliente '+cid+' removidos (LGPD).', ctx);
-      } catch(e) { await env('Erro: '+e.message, ctx); }
+        const r = await _esquecerClientePendente(cid);
+        await env(r.texto, ctx);
+      } catch(e) { await env('⚠️ Não consegui apagar: '+e.message+'. Nada foi apagado.', ctx); }
       return;
     }
 
