@@ -329,3 +329,38 @@ test('11b. Gestor da tela antiga também espera até 4 minutos pela conversa', (
   assert.match(entre(idx, 'async function chamarServidor(', '\n}'), /timeoutMs = 60000[\s\S]*\}, timeoutMs\);/);
   assert.match(entre(idx, "await chamarServidor('/api/vivo/conversar'", "getElementById('gestor-pensando')"), /\}, 240000\)/);
 });
+
+// ── 12. Contatos: número limpo e nome com apóstrofo ──────────────────────────
+const IDX = ler('index.html');
+const escHtmlIdx = IDX.split('\n').find(l => l.startsWith('function _escHtml('));
+function desescapar(s) { return s.replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&'); }
+test('12. Contatos: WhatsApp manda só os dígitos; nome com apóstrofo não quebra o botão nem vira HTML', async () => {
+  const lista = entre(IDX, 'function _renderListaAgenda(', '\nfunction filtrarAgenda(');
+  const envio = entre(IDX, 'async function enviarMsgAgenda(', '\n// ═══════════════ CENTRAL DE MENSAGENS');
+  const botaoFn = IDX.includes('function enviarMsgAgendaBotao(') ? entre(IDX, 'function enviarMsgAgendaBotao(', '\nasync function enviarMsgAgenda(') : '';
+  const box = {innerHTML: ''}, enviados = [], perguntas = [];
+  const ctx = vm.createContext({
+    document: {getElementById: id => id === 'agenda-lista' ? box : null},
+    prompt: p => { perguntas.push(p); return 'Bom dia'; }, getAuthToken: () => 't', SERVIDOR: '',
+    fetchComTimeout: async (url, op) => { enviados.push(JSON.parse(op.body)); return {ok: true, json: async () => ({ok: true})}; },
+    toast() {}, console
+  });
+  vm.runInContext(escHtmlIdx + '\n' + lista + '\n' + botaoFn + '\n' + envio + '\nthis.lista=_renderListaAgenda;this.envio=enviarMsgAgenda;this.botao=typeof enviarMsgAgendaBotao==="function"?enviarMsgAgendaBotao:null;', ctx);
+  ctx.lista([{id: 7, nome: "Maria D'Ávila <b>x</b>", telefone: '(61) 99999-0000', telegram_id: '123'}], []);
+  assert.doesNotMatch(box.innerHTML, /<b>x<\/b>/, 'nome entra escapado');
+  assert.doesNotMatch(box.innerHTML, /onclick="enviarMsgAgenda\('/, 'onclick não monta texto do contato');
+  const botoes = [...box.innerHTML.matchAll(/<button([^>]*)>/g)].map(m => m[1]).filter(a => /data-canal=/.test(a));
+  assert.equal(botoes.length, 2);
+  assert.ok(ctx.botao, 'função do clique lê os data-*');
+  for (const attrs of botoes) {
+    const dados = Object.fromEntries([...attrs.matchAll(/data-(\w+)="([^"]*)"/g)].map(m => [m[1], desescapar(m[2])]));
+    assert.equal(dados.nome, "Maria D'Ávila <b>x</b>");
+    assert.match(attrs, /onclick="enviarMsgAgendaBotao\(this\)"/);
+    await ctx.botao({dataset: dados});
+  }
+  assert.equal(enviados[0].canal, 'whatsapp');
+  assert.equal(enviados[0].destino, '5561999990000@s.whatsapp.net');
+  assert.equal(enviados[1].canal, 'telegram');
+  assert.equal(enviados[1].destino, '123');
+  assert.match(perguntas[0], /Maria D'Ávila/);
+});
