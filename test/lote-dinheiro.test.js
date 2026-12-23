@@ -115,3 +115,32 @@ test('3. Cobrança PIX: WhatsApp recusou -> erro claro, nada gravado como enviad
   assert.equal(ok.registro.central.length, 1);
   assert.match(ok.registro.telegram.join('\n'), /Cobrança enviada/);
 });
+
+// ── 4. PIX com nome do recebedor ─────────────────────────────────────────────
+function campoEmv(payload, id) {
+  // Lê os campos de primeiro nível do código EMV (id + tamanho + valor).
+  let i = 0;
+  while (i < payload.length) {
+    const tag = payload.slice(i, i + 2), tam = Number(payload.slice(i + 2, i + 4));
+    if (tag === id) return payload.slice(i + 4, i + 4 + tam);
+    i += 4 + tam;
+  }
+  return null;
+}
+test('4. PIX: sem PIX_BENEFICIARIO usa o nome do escritório; sem nome nenhum não gera; campos no tamanho do padrão', async () => {
+  const comEscritorio = cobrancaPix({beneficiario: '', escritorio: 'Silva & Associados Advocacia Empresarial'});
+  const code = comEscritorio.ctx.pix(1500, 'Honorarios');
+  assert.ok(code, 'gera com o nome do escritório');
+  assert.equal(campoEmv(code, '59'), 'SILVA & ASSOCIADOS ADVOCA');
+  assert.ok(campoEmv(code, '59').length <= 25);
+  assert.ok(campoEmv(code, '60').length <= 15);
+  assert.equal(campoEmv(code, '54'), '1500.00');
+  const acento = cobrancaPix({beneficiario: 'José Ávila'}).ctx.pix(10, '');
+  assert.equal(campoEmv(acento, '59'), 'JOSE AVILA');
+  const vazio = cobrancaPix({beneficiario: '', escritorio: '', titular: ''});
+  assert.equal(vazio.ctx.pix(1500, 'Honorarios'), null, 'não gera PIX com nome do recebedor vazio (59 00)');
+  const r = await vazio.ctx.cobrar('Maria Silva', '5561988887777@s.whatsapp.net', 1500, 'Honorários');
+  assert.equal(r.ok, false);
+  assert.match(r.erro, /nome do recebedor/i);
+  assert.equal(vazio.registro.whatsapp.length, 0);
+});

@@ -6113,16 +6113,31 @@ function _lerValorReais(v) {
   return c == null ? null : c / 100;
 }
 
-// Gera código PIX EMV estático (padrão Banco Central do Brasil)
+// Campo de texto do PIX (padrão EMV do Banco Central): sem acento, só caracteres comuns e
+// no tamanho máximo do campo (nome do recebedor 25, cidade 15).
+function _pixTexto(v, max, maiusculas = true) {
+  let t = String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\x20-\x7E]/g, '').replace(/\s+/g, ' ').trim();
+  if(maiusculas) t = t.toUpperCase();
+  return t.substring(0, max).trim();
+}
+// Nome do recebedor: PIX_BENEFICIARIO; sem ele, o nome do escritório configurado no LEX; sem
+// ele, o do titular. Vazio = não dá para gerar PIX (o banco do cliente recusa "59 00").
+function _pixNomeRecebedor() {
+  const id = (typeof _idLex === 'function' ? _idLex() : null) || {};
+  return _pixTexto(_PIX_CONFIG.beneficiario || id.escritorio || id.titular || '', 25);
+}
+
+// Gera código PIX EMV estático (padrão Banco Central do Brasil). Devolve null quando falta
+// chave ou nome do recebedor, ou quando algum campo não cabe no padrão.
 function _gerarPixPayloadBackend(valor, descricao) {
-  const chave = _PIX_CONFIG.chave || '';
+  const chave = String(_PIX_CONFIG.chave || '').trim();
   if(!chave) return null;
-  const nome = (_PIX_CONFIG.beneficiario||'').toUpperCase().substring(0,25).normalize('NFD').replace(/[\u0300-\u036f]/g,'');
-  const cidade = (_PIX_CONFIG.cidade||'BRASILIA').toUpperCase().substring(0,15).normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+  const nome = _pixNomeRecebedor();
+  if(!nome) return null;
+  const cidade = _pixTexto(_PIX_CONFIG.cidade, 15) || 'BRASILIA';
   const valorStr = valor ? parseFloat(valor).toFixed(2) : '';
-  const desc = (descricao||'').substring(0,25).normalize('NFD').replace(/[\u0300-\u036f]/g,'');
-  
-  function tlv(id,val){const l=val.length.toString().padStart(2,'0');return id+l+val;}
+
+  function tlv(id,val){ if(val.length>99) throw new Error('campo '+id+' grande demais'); const l=val.length.toString().padStart(2,'0'); return id+l+val; }
   function crc16(str){
     let crc=0xFFFF;
     for(let i=0;i<str.length;i++){
@@ -6132,26 +6147,29 @@ function _gerarPixPayloadBackend(valor, descricao) {
     }
     return crc.toString(16).toUpperCase().padStart(4,'0');
   }
-  
-  let gui = tlv('00','br.gov.bcb.pix');
-  let chaveTlv = tlv('01',chave);
-  let descTlv = desc ? tlv('02',desc) : '';
-  let merchantAccount = tlv('26', gui+chaveTlv+descTlv);
-  
-  let payload = '';
-  payload += tlv('00','01');
-  payload += merchantAccount;
-  payload += tlv('52','0000');
-  payload += tlv('53','986');
-  if(valorStr && parseFloat(valorStr)>0) payload += tlv('54',valorStr);
-  payload += tlv('58','BR');
-  payload += tlv('59',nome);
-  payload += tlv('60',cidade);
-  payload += tlv('62', tlv('05','***'));
-  payload += '6304';
-  
-  const crc = crc16(payload);
-  return payload + crc;
+
+  try {
+    const gui = tlv('00','br.gov.bcb.pix');
+    const chaveTlv = tlv('01',chave);
+    // A conta do recebedor (campo 26) tem no máximo 99 caracteres: a descrição usa o que sobra.
+    const espaco = 99 - gui.length - chaveTlv.length - 4;
+    const desc = espaco > 0 ? _pixTexto(descricao, Math.min(25, espaco), false) : '';
+    const descTlv = desc ? tlv('02',desc) : '';
+    const merchantAccount = tlv('26', gui+chaveTlv+descTlv);
+
+    let payload = '';
+    payload += tlv('00','01');
+    payload += merchantAccount;
+    payload += tlv('52','0000');
+    payload += tlv('53','986');
+    if(valorStr && parseFloat(valorStr)>0) payload += tlv('54',valorStr);
+    payload += tlv('58','BR');
+    payload += tlv('59',nome);
+    payload += tlv('60',cidade);
+    payload += tlv('62', tlv('05','***'));
+    payload += '6304';
+    return payload + crc16(payload);
+  } catch(e) { return null; }
 }
 
 // Lex cobra o cliente com toda educação via WhatsApp
@@ -6161,8 +6179,13 @@ async function _lexCobrarClienteWhatsApp(clienteNome, clienteWhatsapp, valor, re
     return { ok: false, erro: 'Chave PIX não configurada' };
   }
   
+  if(!_pixNomeRecebedor()) {
+    const erro = 'Falta o nome do recebedor do PIX: preencha o nome do escritório em Configurações (ou PIX_BENEFICIARIO no servidor). Nada foi enviado.';
+    await envTelegram('⚠️ ' + erro, null, CHAT_ID).catch(()=>{});
+    return { ok: false, erro };
+  }
   const codigo = _gerarPixPayloadBackend(valor, referencia);
-  if(!codigo) return { ok: false, erro: 'Erro ao gerar código PIX' };
+  if(!codigo) return { ok: false, erro: 'Não consegui gerar o código PIX (confira a chave PIX: ela não cabe no padrão do Banco Central). Nada foi enviado.' };
   
   const primeiroNome = (clienteNome||'').split(' ')[0] || '';
   
@@ -6629,7 +6652,7 @@ async function processarMensagem(ctx, dados) {
     try { await salvarConfigChave('pix_chave', novaChave); }
     catch(e) { await env('⚠️ Não gravei a chave PIX: ' + String(e?.message||e) + '. Nada mudou; tente de novo.', ctx); return; }
     _PIX_CONFIG.chave = novaChave;
-    await env('✅ Chave PIX configurada!\n\n🔑 Chave: `' + novaChave + '`\n👤 Beneficiário: ' + _PIX_CONFIG.beneficiario + '\n📱 Celular: ' + _PIX_CONFIG.celular + '\n\nAgora pode usar /cobrar para enviar cobranças pelo WhatsApp.', ctx);
+    await env('✅ Chave PIX configurada!\n\n🔑 Chave: `' + novaChave + '`\n👤 Recebedor: ' + (_pixNomeRecebedor() || '(sem nome — preencha o nome do escritório em Configurações)') + '\n📱 Celular: ' + _PIX_CONFIG.celular + '\n\nAgora pode usar /cobrar para enviar cobranças pelo WhatsApp.', ctx);
     return;
   }
 
