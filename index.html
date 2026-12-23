@@ -12109,23 +12109,23 @@ function _epRegistrarAndamento(procId, acao, titulo, tipo){
     if(!ps[idx].pecasProduzidas) ps[idx].pecasProduzidas = [];
     ps[idx].pecasProduzidas.unshift({
       id: Date.now(),
-      tipo: tipo||'Peca Juridica',
-      titulo: titulo||tipo||'Peca',
+      tipo: tipo||'Peça jurídica',
+      titulo: titulo||tipo||'Peça',
       data: new Date().toLocaleDateString('pt-BR'),
       acao: acao,
       exportado_em: new Date().toISOString()
     });
     if(!ps[idx].andamentos) ps[idx].andamentos = [];
     const descAcao = {
-      baixado_docx:'Peca baixada em DOCX',
-      baixado_pdf:'Peca baixada em PDF',
-      enviado_email:'Peca enviada por email',
-      enviado_whatsapp:'Peca enviada por WhatsApp',
-      aberto_word:'Peca aberta no Word'
-    }[acao] || ('Peca exportada ('+acao+')');
+      baixado_docx:'Peça baixada em DOCX',
+      baixado_pdf:'Peça baixada em PDF',
+      enviado_email:'Peça enviada por e-mail',
+      enviado_whatsapp:'Peça enviada por WhatsApp',
+      aberto_word:'Peça aberta no Word'
+    }[acao] || ('Peça exportada ('+acao+')');
     ps[idx].andamentos.unshift({
       data: hojeLocal(),
-      txt: descAcao+': '+(titulo||tipo||'Peca')
+      txt: descAcao+': '+(titulo||tipo||'Peça')
     });
     saveProcs(ps);
     try { if(typeof sincronizarComBot==='function') sincronizarComBot(); } catch(e){}
@@ -12255,7 +12255,7 @@ async function _epAbrirNoWord(){
 
 async function _epEnviarEmail(){
   const to = (document.getElementById('ep-email-to')?.value||'').trim();
-  if(!to || !/.+@.+\..+/.test(to)){ _epSetStatus('Informe um email valido.','var(--red)'); return; }
+  if(!to || !/.+@.+\..+/.test(to)){ _epSetStatus('Informe um e-mail válido.','var(--red)'); return; }
   const btn = document.getElementById('ep-btn-email');
   if(btn){ btn.disabled=true; btn.textContent='⏳ Enviando...'; }
   try {
@@ -12272,19 +12272,21 @@ async function _epEnviarEmail(){
       })
     });
     const j = await resp.json().catch(()=>({}));
-    if(!resp.ok || j.error){
+    // Andamento "Peça enviada por e-mail" só com a confirmação do servidor. Sem SMTP, o LEX só
+    // abre o programa de e-mail do aparelho: não dá para saber se a mensagem saiu.
+    if(!resp.ok || j.error || j.ok===false){
       if(resp.status===501 || /nodemailer/i.test(j.error||'') || /smtp/i.test(j.error||'') || /configur/i.test(j.error||'')){
         const body = encodeURIComponent((_ep_cache.conteudo||'').slice(0,4000));
-        const subj = encodeURIComponent(_ep_cache.titulo||'Peca Juridica');
+        const subj = encodeURIComponent(_ep_cache.titulo||'Peça jurídica');
         window.location.href = 'mailto:'+encodeURIComponent(to)+'?subject='+subj+'&body='+body;
-        _epSetStatus('SMTP nao configurado. Abrindo cliente de email local...','var(--orange)');
+        _epSetStatus('O servidor não tem e-mail configurado. Abri o seu programa de e-mail: confira e envie por lá (o LEX não registra este envio).','var(--orange)');
       } else {
-        throw new Error(j.error||('HTTP '+resp.status));
+        throw new Error(j.error||('O servidor respondeu com erro '+resp.status));
       }
     } else {
-      _epSetStatus('✓ Email enviado para '+to,'var(--accent)');
+      _epSetStatus('✓ E-mail enviado para '+to,'var(--accent)');
+      _epRegistrarAndamento(_ep_cache.procId,'enviado_email',_ep_cache.titulo,_ep_cache.tipo);
     }
-    _epRegistrarAndamento(_ep_cache.procId,'enviado_email',_ep_cache.titulo,_ep_cache.tipo);
   } catch(e){ _epSetStatus('Erro: '+e.message,'var(--red)'); }
   finally { if(btn){ btn.disabled=false; btn.textContent='📧 Enviar'; } }
 }

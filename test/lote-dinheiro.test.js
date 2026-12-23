@@ -364,3 +364,35 @@ test('12. Contatos: WhatsApp manda só os dígitos; nome com apóstrofo não que
   assert.equal(enviados[1].destino, '123');
   assert.match(perguntas[0], /Maria D'Ávila/);
 });
+
+// ── 13. Peça por e-mail: andamento só com envio confirmado ───────────────────
+async function enviarEmailPeca(resposta) {
+  const fn = entre(IDX, 'async function _epEnviarEmail(', '\nasync function _epEnviarWhatsapp(');
+  const andamentos = [], status = [], loc = {href: ''};
+  const ctx = vm.createContext({
+    document: {getElementById: id => id === 'ep-email-to' ? {value: 'cliente@exemplo.com'} : {disabled: false, textContent: ''}},
+    getAuthToken: () => 't', SERVIDOR: '', window: {location: loc}, encodeURIComponent,
+    fetch: async () => ({ok: resposta.status < 300, status: resposta.status, json: async () => resposta.body}),
+    _ep_cache: {titulo: 'Contestação', conteudo: 'texto', tipo: 'peticao', procId: 'p1'},
+    _epSetStatus: (t, c) => status.push(t), _epRegistrarAndamento: (...a) => andamentos.push(a), console
+  });
+  vm.runInContext(fn + '\nthis.f=_epEnviarEmail;', ctx);
+  await ctx.f();
+  return {andamentos, status, loc};
+}
+test('13. Peça "Enviar por e-mail": andamento só quando o servidor confirma; texto em português', async () => {
+  const smtp = await enviarEmailPeca({status: 501, body: {error: 'SMTP nao configurado no servidor'}});
+  assert.equal(smtp.andamentos.length, 0, 'sem SMTP não houve envio pelo LEX');
+  assert.match(smtp.loc.href, /^mailto:/);
+  assert.match(smtp.status.join('\n'), /e-mail/);
+  const erro = await enviarEmailPeca({status: 400, body: {error: 'tipo deve ser peticao|pericia'}});
+  assert.equal(erro.andamentos.length, 0);
+  const recusado = await enviarEmailPeca({status: 200, body: {ok: false, error: 'falhou'}});
+  assert.equal(recusado.andamentos.length, 0);
+  const ok = await enviarEmailPeca({status: 200, body: {ok: true}});
+  assert.equal(ok.andamentos.length, 1);
+  assert.equal(ok.andamentos[0][1], 'enviado_email');
+  const reg = entre(IDX, 'function _epRegistrarAndamento(', '\n}');
+  assert.match(reg, /Peça enviada por e-mail/);
+  assert.doesNotMatch(reg, /Peca enviada por email/);
+});
