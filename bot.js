@@ -390,7 +390,6 @@ const PDF_STREAM_THRESHOLD_MB = parseInt(process.env.PDF_STREAM_THRESHOLD_MB || 
 const PDF_TMP_DIR = process.env.PDF_TMP_DIR || path.join(os.tmpdir(), 'lex-pdfs');
 const FILA_MAX_CONCURRENT = 1;
 const CHUNK_RETRY_MAX = parseInt(process.env.CHUNK_RETRY_MAX || '4', 10);
-const CHUNK_TIMEOUT_MS = parseInt(process.env.CHUNK_TIMEOUT_MS || '180000', 10); // 180s para chunks grandes
 
 // Jobs de analise assincrona (PDFs grandes — cliente faz polling)
 const _jobsAnalise = {};
@@ -8106,6 +8105,18 @@ async function _esperarSlotAnthropic(tokensEstimados) {
 /**
  * Detecta se um erro da Anthropic é rate limit (recuperável com espera).
  */
+// Pedaço de PDF: refazer só quando a chamada certamente não foi processada pela IA — limite de
+// uso (429), fila local cheia, queda rápida de conexão ou servidor sobrecarregado/fora (5xx,
+// 529). Tempo esgotado (a IA pode ter processado e cobrado) e resposta inválida não repetem.
+function _erroChunkPodeRepetir(erro) {
+  if(_ehErroRateLimit(erro)) return true;
+  if(erro?.code === 'LEX_AI_BUSY') return true;
+  const msg = String(erro?.message || erro || '').toLowerCase();
+  if(erro?.code === 'ETIMEDOUT' || /tempo de resposta excedido|timeout|timed out|tempo esgotado/.test(msg)) return false;
+  if(['ECONNRESET','ECONNREFUSED','ENOTFOUND','EAI_AGAIN','EPIPE','ENETUNREACH','EHOSTUNREACH'].includes(erro?.code)) return true;
+  return /econnreset|econnrefused|enotfound|eai_again|socket hang up|overloaded|sobrecarreg|\b(500|502|503|504|529)\b|internal server error|bad gateway|service unavailable|api_error/.test(msg);
+}
+
 function _ehErroRateLimit(erro) {
   const msg = String(erro?.message || erro || '').toLowerCase();
   return msg.includes('rate limit') ||
@@ -8408,16 +8419,18 @@ async function _analisarDocEmChunks(buffer, isPdf, nome, cbProgresso, opcoes) {
         const b = _bufferDoChunk(c);
         // Registra uso de tokens ANTES de mandar (otimista — se falhar, fica só como "reserva")
         _registrarUsoTokens(CHUNK_TOKENS_ESTIMADOS);
-        const r = await Promise.race([
-          analisarDoc(b, true, nomeChunk),
-          new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout '+CHUNK_TIMEOUT_MS+'ms')), CHUNK_TIMEOUT_MS))
-        ]);
+        // Sem corrida com relógio próprio: ele não cancelava a chamada (a IA seguia cobrando) e
+        // o pedaço era refeito por cima. A requisição HTTP já tem limite de 180 s (_httpsPostRequest).
+        const r = await analisarDoc(b, true, nomeChunk);
         analisesParciais.push(r);
         sucesso = true;
       } catch(e) {
         ultimoErro = e;
         console.warn('[chunk '+c.chunkIdx+'/'+chunks.length+'] tentativa '+tentativas+' erro:', (e.message||'').substring(0,200));
 
+        // Tempo esgotado ou resposta recebida (pode ter sido cobrada): não refaz. Só limite de uso,
+        // fila local cheia ou erro rápido de rede/servidor voltam a tentar.
+        if(!_erroChunkPodeRepetir(e)) break;
         if(tentativas < CHUNK_RETRY_MAX) {
           // BACKOFF EXPONENCIAL: 30s, 60s, 120s...
           // Se for rate limit, força espera longa pra janela esvaziar
