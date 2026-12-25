@@ -128,16 +128,18 @@ test('publicado de 7 a 20 de janeiro: a publicação vale e o prazo começa no 1
   assert.equal(p.data_publicacao,'2027-01-11');
   assert.equal(p.termo_inicial,'2027-01-21');
   assert.equal(p.due_at_proposto,'2027-02-10');
-  assert.match(p.warnings.join(' '),/1\.604\.573/);
+  assert.match(p.warnings.join(' '),/acórdão 1955121/);
 });
 test('disponibilizado no recesso (22/12): publicação em 07/01, primeiro dia do prazo em 21/01',()=>{
   const p=proposeDjenDeadline({regime:'clt',data_disponibilizacao:'2026-12-22',dias:8,calendario_verificado:true});
   assert.equal(p.data_publicacao,'2027-01-07');assert.equal(p.termo_inicial,'2027-01-21');assert.equal(p.due_at_proposto,'2027-02-01');
   assert.equal(p.recesso_aplicado,true);
 });
-test('caso real do STJ (AgInt no AREsp 2.558.849/BA): intimado em 16/01/2023, 15 úteis vencem em 10/02, não em 13/02',()=>{
+test('intimado em 16/01/2023, 15 úteis vencem em 10/02/2023, não em 13/02; intimado em 07/01/2025, vencem em 10/02/2025',()=>{
   const p=proposeDjenDeadline({regime:'cpc',data_disponibilizacao:'2023-01-13',dias:15,calendario_verificado:true});
   assert.equal(p.data_publicacao,'2023-01-16');assert.equal(p.termo_inicial,'2023-01-23');assert.equal(p.due_at_proposto,'2023-02-10');
+  const q=proposeDjenDeadline({regime:'cpc',data_disponibilizacao:'2024-12-20',dias:15,calendario_verificado:true});
+  assert.equal(q.data_publicacao,'2025-01-07');assert.equal(q.termo_inicial,'2025-01-21');assert.equal(q.due_at_proposto,'2025-02-10');
 });
 test('limites da suspensão: disponibilizado em 19/01 começa em 21/01; em 20/01 começa em 22/01',()=>{
   const t=d=>proposeDjenDeadline({regime:'cpc',data_disponibilizacao:d,dias:5,calendario_verificado:true});
