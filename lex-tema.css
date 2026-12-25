@@ -59,7 +59,7 @@ html.lex-trabalhando .lex-sinal{animation:lexSinal 1.1s linear infinite}
 @keyframes lexSinal{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){html.lex-trabalhando .lex-sinal{animation:none}}
 
-body.lex-commercial #content :is(.lex-top,.lex-page-head,.lex-abas,.lex-tabs){max-width:none!important;width:calc(100% + 40px)}
+@media(max-width:768px){body.lex-commercial #content :is(.lex-top,.lex-page-head,.lex-abas,.lex-tabs){max-width:none!important;width:calc(100% + 40px)}}
 
 /* ---------- Título da tela ---------- */
 body.lex-commercial #content .lex-page-head{margin:0 -20px 18px;padding:8px 20px 18px;background:var(--topo);color:var(--topo-texto);align-items:flex-end;gap:12px}
@@ -111,8 +111,8 @@ body.lex-commercial #sidebar .sidebar-bottom{border-top:1px solid var(--lado-lin
 .lex-vazio{padding:16px 0;color:var(--muted);font-size:14.5px;line-height:1.5}
 .lex-resta{flex:none;font-size:13px;color:var(--muted);white-space:nowrap}.lex-resta.perto{color:var(--atencao);font-weight:600}
 .lex-vencido,body.lex-commercial .chips em.late{flex:none;display:inline-block;padding:3px 8px;border-radius:4px;background:var(--perigo-cheio)!important;color:#fff!important;font-size:12.5px;font-weight:600;font-style:normal;white-space:nowrap}
-.lex-pz{display:grid;grid-template-columns:54px minmax(0,1fr) auto;gap:2px 12px;align-items:baseline;width:100%;padding:13px 0;border:0;border-bottom:1px solid var(--line);background:none;text-align:left;color:var(--text)}
-.lex-pz .dia{font-size:15px;font-weight:600;font-variant-numeric:tabular-nums}.lex-pz .ato{font-size:15px;font-weight:600;overflow-wrap:anywhere}.lex-pz .caso{grid-column:2/4;font-size:13.5px;color:var(--muted);overflow-wrap:anywhere}
+.lex-pz,.lex-timeline>.lex-pz{display:grid;grid-template-columns:54px minmax(0,1fr) auto;gap:2px 12px;align-items:baseline;min-height:0;border-radius:0;width:100%;padding:13px 0;border:0;border-bottom:1px solid var(--line);background:none;text-align:left;color:var(--text)}
+.lex-pz .dia{font-size:15px;font-weight:600;font-variant-numeric:tabular-nums}.lex-pz .ato{font-size:15px;font-weight:600;overflow-wrap:anywhere}.lex-pz .ato{grid-column:2;grid-row:1}.lex-pz :is(.lex-resta,.lex-vencido){grid-column:3;grid-row:1}.lex-pz .caso{grid-column:2/4;grid-row:2;font-size:13.5px;color:var(--muted);overflow-wrap:anywhere}
 .lex-btn{min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:6px;background:none;color:var(--text);font-size:14.5px;font-weight:500}
 .lex-btn.principal{border-color:var(--acao);background:var(--acao);color:var(--sobre-acao);font-weight:600}
 .lex-abas{display:flex;gap:22px;margin:0 -20px 14px;padding:0 20px;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
@@ -229,7 +229,7 @@ body.lex-commercial .lex-recommend button,body.lex-commercial .lex-suggestion bu
 body.lex-commercial .lex-dossier-head{border:0;border-radius:0;background:none;padding:18px 0 6px}body.lex-commercial .lex-dossier-head h1{font-size:24px;color:var(--text)}
 body.lex-commercial .lex-dossier-primary button,body.lex-commercial .lex-dossier-ask button{border-radius:6px;font-weight:500;font-size:14.5px}
 body.lex-commercial .lex-dossier-primary .lex-dossier-main{background:var(--acao);border-color:var(--acao);color:var(--sobre-acao);font-weight:600}
-body.lex-commercial .lex-dossier-filters button{border-radius:6px;font-weight:500}body.lex-commercial .lex-dossier-filters button.active{background:none;border-color:var(--realce)}
+body.lex-commercial .lex-dossier-filters button{border-radius:6px;font-weight:500;min-height:44px}body.lex-commercial .lex-dossier-filters button.active{background:none;border-color:var(--realce)}
 body.lex-commercial .lex-timeline-item{border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;padding:13px 0}
 
 /* ---------- Mais, equipe, conexões e telas antigas ---------- */
@@ -263,9 +263,9 @@ body.lex-commercial #toast.erro{border-left-color:var(--perigo-cheio)}
 /* Janelas antigas (cálculo de dívida e outras): letra e campo legíveis, uma coluna no celular. */
 body.lex-commercial .modal-box{font-family:var(--letra);border-radius:10px;border:1px solid var(--line)}
 body.lex-commercial .modal-box .modal-title{font-family:var(--letra-titulo);font-weight:400;font-size:23px;color:var(--text);letter-spacing:0;text-transform:none}
-body.lex-commercial .modal-box .fl{font-size:13.5px!important;font-weight:500;letter-spacing:0;text-transform:none;color:var(--muted)}
+body.lex-commercial .modal-box summary{min-height:44px;display:flex;align-items:center}body.lex-commercial :is(.modal-box,#content.lex-legacy-framed) .fl{font-size:13.5px!important;font-weight:500;letter-spacing:0;text-transform:none;color:var(--muted)}
 body.lex-commercial .modal-box :is(input:not([type=checkbox]):not([type=radio]):not([type=file]),select){min-height:44px}body.lex-commercial .modal-box :is(input,select,textarea){font-family:var(--letra);border-radius:6px;min-width:0;max-width:100%}
-body.lex-commercial .modal-box :is(.btn-save,.btn-primary,.btn-novo,.btn-outline,.btn-cancel){min-height:44px;padding:0 15px!important;border-radius:6px;font-family:var(--letra);font-size:14px!important;font-weight:600;text-transform:none;letter-spacing:0;box-shadow:none}
+body.lex-commercial :is(.modal-box,#content.lex-legacy-framed) :is(.btn-save,.btn-primary,.btn-novo,.btn-outline,.btn-cancel){min-height:44px;padding:0 15px!important;border-radius:6px;font-family:var(--letra);font-size:14px!important;font-weight:600;text-transform:none;letter-spacing:0;box-shadow:none}
 body.lex-commercial .modal-box :is(.btn-save,.btn-primary,.btn-novo){background:var(--acao)!important;color:var(--sobre-acao)!important;border:1px solid var(--acao)}
 body.lex-commercial .modal-box :is(.btn-outline,.btn-cancel){background:none!important;color:var(--text)!important;border:1px solid var(--line)}
 body.lex-commercial #planilha-divida-modal div{min-width:0}body.lex-commercial #planilha-divida-modal span[style]{font-size:13px!important}
@@ -301,9 +301,10 @@ body.lex-commercial .lex-channel-back{width:44px!important;height:44px!important
   .lex-trabalhos{grid-template-columns:repeat(3,minmax(0,1fr))}.lex-trabalhos button{border-top:0;border-left:1px solid var(--line);align-items:start;padding:15px 16px}.lex-trabalhos button:first-child{border-left:0}
   .lex-conta-form{grid-template-columns:repeat(4,minmax(0,1fr))}
   .lex-duas{display:grid;grid-template-columns:1fr 1fr;gap:0 40px}
-  .lex-pz{grid-template-columns:76px minmax(150px,1fr) minmax(0,1.6fr) auto}.lex-pz .caso{grid-column:3;grid-row:1}.lex-pz .lex-resta,.lex-pz .lex-vencido{grid-column:4;grid-row:1}
+  .lex-pz,.lex-timeline>.lex-pz{grid-template-columns:76px minmax(150px,1fr) minmax(0,1.6fr) auto}.lex-pz .caso{grid-column:3;grid-row:1}.lex-pz :is(.lex-resta,.lex-vencido){grid-column:4;grid-row:1}
   .lex-pub-prazo-linha{display:flex;align-items:flex-end;justify-content:space-between;gap:16px}
   .lex-canais{max-width:460px}
   body.lex-commercial .lex-channel-console{height:calc(100dvh - 210px)!important}
   body.lex-commercial #toast{bottom:28px}
 }
+body.lex-commercial .lex-proc-line small .nocnj{white-space:normal}body.lex-commercial .lex-proc-line .txt small{white-space:normal;overflow:visible}
