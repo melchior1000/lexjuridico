@@ -179,20 +179,6 @@ async function conferirCanais(){
   const nomes=fora.map(x=>x[0]).join(' e ');
   box.innerHTML='<div class="lex-msg bot lex2-says warn"><p>'+esc(nomes)+(fora.length>1?' estão desligados':' está desligado')+': por '+(fora.length>1?'eles':'ele')+' eu não consigo avisar você nem falar com cliente.</p><div class="lex2-says-actions">'+fora.map(x=>'<button type="button" onclick="ir(\''+x[1]+'\')">Ver '+esc(x[0])+'</button>').join('')+'</div></div>';
 }
-async function refreshOperationalStatus(){
-  const box=document.getElementById('lex2-operational-status');if(!box)return;
-  try{
-    const d=await lexApi('/api/trabalho');
-    const total=Number(d?.contagens?.total??procs().length);
-    const pending=(d?.tarefas||[]).filter(t=>['aguardando_revisao','aguardando_dados','aguardando_documento_nitido','aguardando_configuracao','falhou'].includes(t?.status)).length;
-    const ai=d?.ia_estado||((d?.ia_configurada===true)?'disponivel':'sem_chave');
-    const aiText=ai==='teto_atingido'?'IA jurídica pausada: o escritório atingiu o teto de gasto de IA deste mês. Banco e rotinas operacionais continuam funcionando.'
-      :ai==='sem_credito'?'IA jurídica sem crédito: análise, redação, perfil do magistrado e jurisprudência estão pausados; banco e rotinas operacionais continuam funcionando.'
-      :ai==='disponivel'?'IA jurídica disponível para os especialistas que precisam dela.'
-      :'IA jurídica sem chave ativa: banco e rotinas operacionais continuam funcionando.';
-    box.innerHTML='<b>LEX operacional</b><span>'+esc(total)+' processo'+(total===1?'':'s')+' no banco · '+esc(pending)+' pendência'+(pending===1?'':'s')+' de tarefa. '+esc(aiText)+'</span>';
-  }catch(e){box.innerHTML='<b>LEX</b><span>Não consegui ler o estado do escritório agora. O banco não foi alterado.</span>'}
-}
 window.lex2Prefill=function(text){const i=document.getElementById('lex-chat-input');if(!i)return;i.value=text;i.focus()};
 window.lexSearchProcessContext=function(query){
   const box=document.getElementById('lex-process-results');if(!box)return;

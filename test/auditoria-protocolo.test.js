@@ -156,6 +156,8 @@ test('Word e PDF de verdade: lê o texto, junta palavra partida e acusa trecho e
   assert.equal((await Documentos.lerTexto({nome:'quebrado.docx',buffer:Buffer.from('nada')})).ok,false);
   const pdf=await PDFDocument.create(),fonte=await pdf.embedFont(StandardFonts.Helvetica),pg=pdf.addPage();
   for(let i=0;i<8;i++)pg.drawText('Linha '+i+' da replica ficticia, processo '+NUMERO,{x:40,y:760-i*18,size:11,font:fonte});
+  const nova=await Documentos.lerTexto({nome:'compacta.pdf',buffer:Buffer.from(await pdf.save())});
+  assert.equal(nova.ok,true,'PDF no formato compacto, como o do Word atual: '+nova.motivo);
   const p=await Documentos.lerTexto({nome:'peca.pdf',buffer:Buffer.from(await pdf.save({useObjectStreams:false}))});
-  assert.equal(p.ok,true,p.motivo||'');assert.equal(p.paginas,1);assert.match(p.texto,/replica ficticia/);
+  assert.equal(p.ok,true,(p.motivo||'')+' | '+JSON.stringify(await require('../lib/document-reader').extractPdfText(Buffer.from(await pdf.save({useObjectStreams:false})))).slice(0,300));assert.equal(p.paginas,1);assert.match(p.texto,/replica ficticia/);
 });
