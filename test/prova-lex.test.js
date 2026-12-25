@@ -59,3 +59,12 @@ test('troca de modelo: só passa sem piorar nenhum caso, e diz como voltar',()=>
   assert.equal(Troca.decidir(hoje,pior).aprovado,false,'mesma nota total, mas errou um que acertava');
   assert.equal(Troca.decidir(hoje,{...melhor,completa:false}).aprovado,false);
 });
+test('prova com IA: sem crédito para na primeira recusa, sem nota falsa; arquivo de rodada exige teto e data',async()=>{
+  let n=0;const r=await IA.rodar({chave:'x',teto:5,minima:true,modelos,fetchImpl:api(()=>{n++;return{error:{type:'invalid_request_error',message:'Your credit balance is too low to access the Anthropic API.'}}})});
+  assert.match(r.parou,/sem crédito/);assert.equal(r.itens.length,0);assert.equal(r.custo_usd,0);assert.ok(n<=2);
+  const fs2=require('node:fs'),arq=path.join(require('node:os').tmpdir(),'rodada-'+process.pid+'.json');
+  fs2.writeFileSync(arq,JSON.stringify({teto_usd:5,autorizada_em:'2026-12-25'}));
+  assert.deepEqual(IA.daRodada(arq),['--teto','5','--autorizado','--minima']);
+  fs2.writeFileSync(arq,JSON.stringify({teto_usd:500,autorizada_em:'2026-12-25'}));assert.throws(()=>IA.daRodada(arq),/teto/);
+  fs2.unlinkSync(arq);
+});

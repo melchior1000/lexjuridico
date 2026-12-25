@@ -97,3 +97,7 @@ Entra sozinha na auditoria antes do protocolo e nas minutas do LEX. `LEX_CONFERI
 | Qualidade medida | A do modelo em geral, não a da advocacia brasileira | Prova própria; parte com IA ainda não rodada |
 
 A coluna da IA geral vale para o uso comum em 25/12/2026 e não é teste lado a lado. Redação bonita não protege o LEX. O que protege: dado do escritório, fonte oficial, conferência que se pode refazer e prova que cresce com cada erro real.
+
+### Rodar a parte com IA pelo GitHub
+
+Com a chave no cofre do repositório (`ANTHROPIC_API_KEY`) e o sim do titular, grave `evals/prova/rodada-ia.json` com `teto_usd`, `minima` e `autorizada_em` no ramo da prova. Isso começa **uma** rodada (`.github/workflows/prova-ia.yml`), que para no teto. Conta sem crédito para na primeira recusa, sem custo e sem nota.

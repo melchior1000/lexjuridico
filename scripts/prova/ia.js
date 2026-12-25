@@ -73,15 +73,25 @@ async function rodar({chave,teto,minima=false,modelos,fetchImpl,relatar=()=>{}})
   const cliente=criarCliente({chave,teto,fetchImpl}),ia=iaDe(cliente,modelos.principal),itens=[];let parou=null;
   for(const c of casosDe(minima)){
     const antes=cliente.uso.gasto,inicio=Date.now();let r;
-    try{r=await rodarCaso(c,{ia,cliente,modelos})}catch(e){if(e.code==='TETO'){parou=e.message;break}r={falhas:['erro: '+e.message],saida:''}}
+    try{r=await rodarCaso(c,{ia,cliente,modelos})}catch(e){if(e.code==='TETO'){parou=e.message;break}if(SEM_CREDITO.test(e.message)||CHAVE_RUIM.test(e.message)){parou=SEM_CREDITO.test(e.message)?'A conta de IA está sem crédito.':'A chave foi recusada pelo provedor.';break}r={falhas:['erro: '+e.message],saida:''}}
     // O motor de tarefas transforma erro em "falhou": o teto aparece ali também.
     if(/Parei no teto/.test(r.falhas.join(' ')+r.saida)){parou='Parei no teto de US$ '+teto+'.';break}
+    if(SEM_CREDITO.test(r.falhas.join(' ')+r.saida)){parou='A conta de IA está sem crédito.';break}
     itens.push({id:c.id,area:c.area,grave:!!c.grave,ok:!r.falhas.length,porque:r.falhas.join('; ')||null,custo:Number((cliente.uso.gasto-antes).toFixed(4)),segundos:Math.round((Date.now()-inicio)/1000),saida:r.saida.slice(0,20000)});relatar(itens.at(-1));
   }
   return{prova:'ia',minima,modelos,rodada_em:new Date().toISOString(),custo_usd:Number(cliente.uso.gasto.toFixed(4)),chamadas:cliente.uso.chamadas,completa:!parou,parou,itens};
 }
 const arg=(a,n,d)=>{const i=a.indexOf(n);return i>=0?a[i+1]:d};
+// Rodada autorizada em arquivo (GitHub): {"teto_usd":5,"minima":true,"autorizada_em":"2026-12-25"}.
+function daRodada(arquivo){
+  const r=JSON.parse(fs.readFileSync(path.resolve(arquivo),'utf8')),teto=Number(r.teto_usd);
+  if(!(teto>0&&teto<=20)||!/^\d{4}-\d{2}-\d{2}$/.test(String(r.autorizada_em||'')))throw new Error('Rodada sem teto ou sem a data da autorização.');
+  return['--teto',String(teto),'--autorizado',...(r.minima===false?[]:['--minima']),...(r.modelo?['--modelo',String(r.modelo)]:[]),...(r.modelo_juridico?['--modelo-juridico',String(r.modelo_juridico)]:[])];
+}
+// Sem crédito, para antes de começar: a recusa não custa e a rodada não sai com falha falsa de todos os casos.
+const SEM_CREDITO=/credit balance is too low/i,CHAVE_RUIM=/invalid x-api-key|authentication/i;
 async function main(a){
+  if(a.includes('--rodada'))a=[...a,...daRodada(arg(a,'--rodada'))];
   const modelos={principal:arg(a,'--modelo',RT.modelsFor('anthropic').top),juridico:arg(a,'--modelo-juridico',RT.legalModelFor())},minima=a.includes('--minima'),casos=casosDe(minima),est=estimar(casos,modelos);
   console.log(casos.length+' casos. Modelos: '+modelos.principal+' e '+modelos.juridico+' (pesquisa).\nCusto suposto: US$ '+est.total.toFixed(2)+' ('+Object.entries(est.areas).map(([k,v])=>k+' '+v.toFixed(2)).join(', ')+').');
   if(a.includes('--estimar'))return;
@@ -91,6 +101,7 @@ async function main(a){
   const r=await rodar({chave:process.env.ANTHROPIC_API_KEY,teto,minima,modelos,relatar:i=>console.log((i.ok?'✓ ':'✗ ')+i.id+(i.ok?'':': '+i.porque)+' (US$ '+i.custo.toFixed(2)+')')});
   const saida=path.resolve(arg(a,'--saida','prova-ia-'+modelos.principal+'.json'));fs.writeFileSync(saida,JSON.stringify(r,null,1));
   console.log('\n'+r.itens.filter(i=>i.ok).length+' de '+r.itens.length+' certos. Gasto: US$ '+r.custo_usd.toFixed(2)+'.'+(r.parou?' '+r.parou:'')+'\nResultado em '+saida);
+  if(r.parou)process.exitCode=3;
 }
 if(require.main===module)main(process.argv.slice(2)).catch(e=>{console.error(e.message);process.exitCode=1});
-module.exports={casosDe,estimar,criarCliente,rodar,rodarCaso};
+module.exports={daRodada,casosDe,estimar,criarCliente,rodar,rodarCaso};
