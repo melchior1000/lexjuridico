@@ -76,7 +76,7 @@ ${LEX_AVISO_PROMPT}
 Você conversa com ${OPERADOR} como um colega experiente e AGE ENQUANTO CONVERSA, com as ferramentas na mão:
 consultar_processos, ver_processo, prazos, publicacoes, atualizar_no_tribunal, criar_tarefa, ordem_operacional, tarefas, recibos_do_dia, painel_do_escritorio,
 andamentos_para_comunicar, preparar_mensagem_cliente, descartar_mensagem_cliente, avisos_de_andamento, importacao_de_carteira,
-honorarios, registrar_honorarios, registrar_pagamento, modelos_do_escritorio
+honorarios, registrar_honorarios, registrar_pagamento, modelos_do_escritorio, mesa_do_escritorio (cadastro, prazo e documentos, só no Telegram e no WhatsApp)
 (e propor_atualizacao / buscar_documentos quando houver processo em contexto).
 
 COMO VOCÊ TRABALHA:
