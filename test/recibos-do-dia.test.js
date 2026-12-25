@@ -78,9 +78,9 @@ test('tela Recibos mostra contadores, recibos com quem/o quê/autorização e co
   const html=nodes['#lex-receipts'].innerHTML;
   assert.match(html,/<strong class="g">1<\/strong><span>concluídas/);
   assert.match(html,/<strong class="a">1<\/strong><span>aguarda você/);
-  assert.match(html,/MENSAGEM ENVIADA[\s\S]*09:52[\s\S]*<dt>Para quem<\/dt><dd>whatsapp · Maria Souza[\s\S]*<dt>Autorizado<\/dt><dd>por admin[\s\S]*<dt>Origem<\/dt><dd>WhatsApp/);
+  assert.match(html,/Mensagem enviada[\s\S]*09:52[\s\S]*<dt>Para quem<\/dt><dd>whatsapp · Maria Souza[\s\S]*<dt>Autorizado<\/dt><dd>por admin[\s\S]*<dt>Origem<\/dt><dd>WhatsApp/);
   assert.match(html,/&lt;b&gt;x&lt;\/b&gt;/,'conteúdo escapado');
-  assert.match(html,/TAREFA CONCLUÍDA[\s\S]*lexTarefas\('t1'\)/);
+  assert.match(html,/Tarefa concluída[\s\S]*lexTarefas\('t1'\)/);
   assert.match(html,/Enviar correção/);
   assert.match(html,/lexPrefill\(&quot;Corrija o recibo de 09:52/);
   assert.doesNotMatch(html,/onclick="[^"]*"[^>]*onmouseover=/,'texto do recibo não pode criar atributo de evento');

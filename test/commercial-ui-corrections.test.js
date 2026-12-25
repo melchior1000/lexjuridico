@@ -42,9 +42,7 @@ test('filtros de prazo separam legado de prazo confirmado',()=>{
   assert.match(js,/vencidos:all\.filter\(x=>x\.confirmed&&x\.d<0\)/);
   assert.match(js,/hoje:all\.filter\(x=>x\.confirmed&&x\.d===0\)/);
   assert.match(js,/dias7:all\.filter\(x=>x\.confirmed&&x\.d>0&&x\.d<=7\)/);
-  assert.match(js,/Revisar <b>/);
-  assert.match(js,/Vencidos <b>/);
-  assert.match(js,/Todos <b>/);
+  for(const [id,nome,conta] of [['revisar','A conferir','revisar'],['vencidos','Vencidos','vencidos'],['todos','Todos','todos']])assert.ok(js.includes("aba('"+id+"','"+nome+"',b."+conta+".length)"),nome);
   assert.match(js,/Nenhum prazo confirmado vence hoje/);
   assert.match(js,/Nenhum prazo confirmado vence nos próximos 7 dias/);
   assert.match(js,/Anotado no LEX, ainda não conferido no tribunal/);
@@ -66,15 +64,16 @@ test('navegação comercial possui voltar contextual em vez de forçar início',
   assert.match(js,/let navCurrent=null,navTrail=\[\],navRestoring=false/);
   assert.match(js,/window\.lexBack=function/);
   assert.match(js,/const target=navTrail\.pop\(\)\|\|'home'/);
-  assert.match(js,/class="lex-shell-back" onclick="lexBack\(\)"/);
+  assert.match(js,/lexTopo\(\{voltar:|voltar:[^}]*'lexBack\(\)'/);
 });
 
-test('carteira grande usa paginação explícita e não corta silenciosamente em 30',()=>{
+test('carteira grande é lista contínua, com o total à vista, e não corta em silêncio',()=>{
   assert.match(js,/const PROC_PAGE_SIZE=40,DEADLINE_PAGE_SIZE=40/);
   assert.match(js,/function pageSlice\(list,page,size\)/);
-  assert.match(js,/function pagerHtml\(meta,kind\)/);
+  assert.match(js,/function pagerHtml\(meta,kind/);
   assert.match(js,/lexSetProcPage/);
-  assert.match(js,/Página /);
+  assert.match(js,/Mostrar mais /);
+  assert.doesNotMatch(js,/'<b>Página '/,'sem trocar de página (pedido do titular)');
   assert.doesNotMatch(js,/function procRows\(list\)\{return list\.slice\(0,30\)/);
 });
 
@@ -87,9 +86,9 @@ test('processos possuem busca global e acesso aos encerrados (tela enxuta, sem a
   assert.match(js,/responsavel/);
 });
 
-test('prazos também paginam e avisam quando servidor auditável falha',()=>{
+test('prazos também são lista contínua e avisam quando servidor auditável falha',()=>{
   assert.match(js,/lexSetPrazoPage/);
   assert.match(js,/DEADLINE_PAGE_SIZE/);
-  assert.match(js,/Não consegui confirmar os prazos auditáveis no servidor/);
+  assert.match(js,/Não consegui ler os prazos confirmados: /);
   assert.doesNotMatch(js,/function deadlineRows\(list,emptyMessage=deadlineEmptyMessage\(\)\)\{return list\.slice\(0,30\)/);
 });

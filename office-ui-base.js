@@ -5,7 +5,11 @@ function lexAvisoHtml(){return '<em class="lex-aviso" title="O LEX é um assiste
 window.lexAvisoHtml=lexAvisoHtml;
 let lexWorkTimer=null;
 const lexTaskStatus={na_fila:'Na fila',executando:'Em execução',aguardando_dados:'Precisa de informação',aguardando_documento_nitido:'Documento legível necessário',aguardando_configuracao:'Configuração pendente',aguardando_revisao:'Revisar entrega',concluida:'Concluída',falhou:'Falhou'};
+// O sinal ao lado da marca gira enquanto há pedido em andamento no servidor.
+let lexPedidosAbertos=0;
+globalThis.lexSinal=function(n){lexPedidosAbertos=Math.max(0,lexPedidosAbertos+n);document.documentElement?.classList?.toggle?.('lex-trabalhando',lexPedidosAbertos>0)};
 async function lexApi(path,options={}) {
+  globalThis.lexSinal?.(1);
   const timeoutMs=Number(options.timeoutMs)||30000;
   const requestOptions={...options};delete requestOptions.timeoutMs;
   try{
@@ -22,21 +26,39 @@ async function lexApi(path,options={}) {
       throw new Error('O servidor demorou para confirmar a operação. Não repita o envio até conferir se a mensagem chegou.');
     }
     throw error;
-  }
+  }finally{globalThis.lexSinal?.(-1)}
 }
 function lexRefreshCurrent() {
   atualizarUrgentes();
   if(typeof pag!=='undefined' && pag==='trabalho') renderTrabalho();
   else if(typeof ir==='function' && typeof pag!=='undefined') ir(pag,null);
 }
+// Por onde o LEX consegue avisar AGORA. Nenhuma tela promete "aviso no WhatsApp" sem conferir:
+// null = ainda não conferido (ou sem permissão para ver); true/false = resposta do servidor.
+let lexCanaisEstado={whatsapp:null,telegram:null,em:0};
+async function lexConferirCanais(){
+  if(Date.now()-lexCanaisEstado.em<300000)return lexCanaisEstado;
+  try{
+    const d=await lexApi('/api/integracoes/status',{timeoutMs:45000});
+    const ligado=x=>x&&typeof x.conectado==='boolean'?x.conectado:null;
+    lexCanaisEstado={whatsapp:ligado(d?.whatsapp),telegram:ligado(d?.telegram),em:Date.now()};
+  }catch{lexCanaisEstado={whatsapp:null,telegram:null,em:0}}
+  return lexCanaisEstado;
+}
+// "Aviso aqui e no Telegram quando …": só cita canal confirmado como ligado.
+function lexAvisoOnde(c=lexCanaisEstado){
+  const on=[['Telegram',c.telegram],['WhatsApp',c.whatsapp]].filter(x=>x[1]===true).map(x=>x[0]);
+  return 'Aviso aqui'+(on.length===2?', no '+on[0]+' e no '+on[1]:on.length?' e no '+on[0]:'');
+}
+window.lexConferirCanais=lexConferirCanais;window.lexAvisoOnde=lexAvisoOnde;
 function lexTaskCard(t) {
   const done=['concluida','aguardando_revisao'].includes(t.status);
   return `<article class="work-task"><div class="work-task-head"><strong>${lexEscape(t.processo_nome||t.instrucao||t.tipo)}</strong><span class="work-state ${done?'ready':''}">${lexEscape(lexTaskStatus[t.status]||t.status)}</span></div>
-    <p>${lexEscape(t.agente)} · ${lexEscape(t.tipo)} · ${lexEscape(t.id.slice(0,8))}</p>
+    <p>${lexEscape(t.agente)} · ${lexEscape(({analise:'análise',decisao_adversa:'análise de decisão',auditoria_peca:'auditoria da peça contrária',auditoria_protocolo:'auditoria antes do protocolo',peticao:'petição',contestacao:'contestação',pericia:'perícia',revisao:'revisão'})[t.tipo]||t.tipo)}</p>
     ${t.pendencia?`<p>${lexEscape(t.pendencia)}</p>`:''}<div class="work-actions">
     ${t.tem_documento||t.resultado?`<button class="btn-outline" onclick="lexDownloadTask('${t.id}')">Baixar Word</button>`:''}
     ${t.status==='aguardando_revisao'?`<button class="btn-outline" onclick="lexReviewTask('${t.id}')">Conferi a minuta</button>`:''}
-    ${['falhou','aguardando_dados','aguardando_documento_nitido','aguardando_configuracao'].includes(t.status)?`<button class="btn-outline" onclick="lexRetryTask('${t.id}')">Tentar após corrigir</button>`:''}
+    ${['falhou','aguardando_dados','aguardando_documento_nitido','aguardando_configuracao'].includes(t.status)?`<button class="btn-outline" onclick="lexRetryTask('${t.id}')">Tentar de novo</button>`:''}
     </div></article>`;
 }
 // Linha do tempo da tarefa a partir dos carimbos REAIS gravados pelo Task Engine
@@ -47,18 +69,18 @@ function lexTaskTimeline(t){
   const when=v=>{const d=v?new Date(v):null;return d&&!Number.isNaN(d.getTime())?d:null};
   const hm=d=>d?d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}):'';
   const push=(d,titulo,detalhe,estado)=>ev.push({d,hora:hm(d),titulo,detalhe:detalhe||'',estado:estado||'feito'});
-  push(when(t.criada_em),'Recebi a ordem',(t.tipo||'')+(t.instrucao?' · '+String(t.instrucao).slice(0,120):''));
-  if(t.processo_nome||t.processo_id)push(when(t.iniciada_em||t.criada_em),'Identifiquei o processo',t.processo_nome||('id '+String(t.processo_id).slice(0,12)));
-  if(t.iniciada_em)push(when(t.iniciada_em),'Comecei a executar',(t.agente||'')+(Number(t.tentativas)>1?' · tentativa '+t.tentativas:''));
-  if(t.triagem)push(when(t.iniciada_em),'Conferi cabimento e fontes',t.triagem.cabivel===true?'Cabível com as fontes do processo':'Triagem registrada');
-  if(t.recuperada_em)push(when(t.recuperada_em),'Recuperei a tarefa após interrupção','Voltou para a fila sem duplicar');
+  push(when(t.criada_em),'Pedido recebido',(t.tipo||'')+(t.instrucao?' · '+String(t.instrucao).slice(0,120):''));
+  if(t.processo_nome||t.processo_id)push(when(t.iniciada_em||t.criada_em),'Processo identificado',t.processo_nome||('id '+String(t.processo_id).slice(0,12)));
+  if(t.iniciada_em)push(when(t.iniciada_em),'Trabalho iniciado',(t.agente||'')+(Number(t.tentativas)>1?' · tentativa '+t.tentativas:''));
+  if(t.triagem)push(when(t.iniciada_em),'Material conferido',t.triagem.cabivel===true?'Dá para fazer com o que há no processo':'Conferência registrada');
+  if(t.recuperada_em)push(when(t.recuperada_em),'Retomada depois de uma interrupção','Voltou para a fila, sem repetir');
   if(t.correcao_solicitada)push(when(t.atualizada_em),'Devolvida para correção',t.correcao_solicitada);
-  if(t.status==='aguardando_revisao')push(when(t.atualizada_em||t.iniciada_em),'Minuta pronta — aguarda sua revisão',t.tem_documento||t.resultado?'Documento disponível para baixar':'','espera');
-  if(t.status==='concluida')push(when(t.revisado_em||t.atualizada_em),'Aprovada por você',t.revisado_por?'por '+t.revisado_por:'');
+  if(t.status==='aguardando_revisao')push(when(t.atualizada_em||t.iniciada_em),'Minuta pronta para a sua revisão',t.tem_documento||t.resultado?'Documento disponível para baixar':'','espera');
+  if(t.status==='concluida')push(when(t.revisado_em||t.atualizada_em),'Conferida por você',t.revisado_por?'por '+t.revisado_por:'');
   if(['aguardando_dados','aguardando_documento_nitido','aguardando_configuracao'].includes(t.status))push(when(t.atualizada_em||t.iniciada_em),lexTaskStatus[t.status]||t.status,t.pendencia||'','espera');
   if(t.status==='falhou')push(when(t.atualizada_em),'Falhou',t.pendencia||'','erro');
   if(t.status==='executando')push(null,'Executando agora',t.agente||'','agora');
-  if(t.status==='na_fila')push(null,'Na fila','Começo assim que houver vaga','agora');
+  if(t.status==='na_fila')push(null,'Na fila','Começa assim que houver vaga','agora');
   return ev;
 }
 function lexTaskTimelineHtml(t){
@@ -68,21 +90,21 @@ function lexTaskTimelineHtml(t){
 }
 // "Precisa de você": QUEM + O QUÊ + POR QUÊ + AÇÃO, só quando o Task Engine realmente espera o humano.
 function lexTaskNeedsYouHtml(t){
-  const need={aguardando_revisao:['Revisar a minuta','O LEX não protocola nem envia nada sem a sua conferência.'],aguardando_dados:['Completar a informação',t.pendencia||'Falta um dado para continuar.'],aguardando_documento_nitido:['Enviar documento legível',t.pendencia||'O documento anexado não está legível.'],aguardando_configuracao:['Configurar o servidor',t.pendencia||'A IA do servidor não está configurada.'],falhou:['Decidir se tento de novo',t.pendencia||'A execução falhou.']}[t.status];
+  const need={aguardando_revisao:['Revisar a minuta','O LEX não protocola nem envia nada sem a sua conferência.'],aguardando_dados:['Completar a informação',t.pendencia||'Falta um dado para continuar.'],aguardando_documento_nitido:['Enviar documento legível',t.pendencia||'O documento anexado não está legível.'],aguardando_configuracao:['Configurar o servidor',t.pendencia||'A IA do servidor não está configurada.'],falhou:['Decidir se tenta de novo',t.pendencia||'O trabalho parou por um erro.']}[t.status];
   if(!need)return '';
-  const actions=(t.status==='aguardando_revisao'?`<button onclick="lexReviewTask('${t.id}')">Conferi a minuta</button>${t.tem_documento||t.resultado?`<button class="btn-outline" onclick="lexDownloadTask('${t.id}')">Baixar Word</button>`:''}<button class="btn-outline" onclick="lexReturnTaskDetail('${t.id}')">Devolver para correção</button>`:`<button onclick="lexRetryTask('${t.id}')">Tentar após corrigir</button>`);
-  return `<section class="lex-task-need"><div class="lex-task-need-head"><span>PRECISA DE VOCÊ</span><small>para continuar</small></div><dl><dt>Quem</dt><dd>${lexEscape(t.processo_nome||t.processo_id||'Escritório')}</dd><dt>O quê</dt><dd>${lexEscape(need[0])}</dd><dt>Por quê</dt><dd>${lexEscape(need[1])}</dd></dl><div class="work-actions">${actions}</div></section>`;
+  const actions=(t.status==='aguardando_revisao'?`<button onclick="lexReviewTask('${t.id}')">Conferi a minuta</button>${t.tem_documento||t.resultado?`<button class="btn-outline" onclick="lexDownloadTask('${t.id}')">Baixar Word</button>`:''}<button class="btn-outline" onclick="lexReturnTaskDetail('${t.id}')">Devolver para correção</button>`:`<button onclick="lexRetryTask('${t.id}')">Tentar de novo</button>`);
+  return `<section class="lex-task-need"><div class="lex-task-need-head"><span>Falta você</span><small>para continuar</small></div><dl><dt>Quem</dt><dd>${lexEscape(t.processo_nome||t.processo_id||'Escritório')}</dd><dt>O quê</dt><dd>${lexEscape(need[0])}</dd><dt>Por quê</dt><dd>${lexEscape(need[1])}</dd></dl><div class="work-actions">${actions}</div></section>`;
 }
 function lexAfterTaskAction(id){const detail=typeof document!=='undefined'?document.getElementById?.('lex-task-detail'):null;return detail?.isConnected&&typeof window.lexTarefas==='function'?window.lexTarefas(id):renderTrabalho();}
-async function lexReturnTaskDetail(id){const motivo=prompt('O que precisa ser corrigido na minuta? (vai para o LEX Redator)');if(!motivo||!motivo.trim())return;try{await lexApi('/api/tarefas/devolver',{method:'POST',body:JSON.stringify({id,motivo:motivo.trim()})});return lexAfterTaskAction(id);}catch(e){toast(e.message,'erro');}}
+async function lexReturnTaskDetail(id){const motivo=prompt('O que precisa ser corrigido na minuta?');if(!motivo||!motivo.trim())return;try{await lexApi('/api/tarefas/devolver',{method:'POST',body:JSON.stringify({id,motivo:motivo.trim()})});return lexAfterTaskAction(id);}catch(e){toast(e.message,'erro');}}
 function lexTaskDetailHtml(t){
   const stage=t.status==='concluida'?4:t.status==='aguardando_revisao'?3:t.status==='executando'?2:1;
   return `<article class="work-task lex-task-detail"><div class="work-task-head"><strong>${lexEscape(t.processo_nome||t.instrucao||t.tipo)}</strong><span class="work-state ${['concluida','aguardando_revisao'].includes(t.status)?'ready':''}">${lexEscape(lexTaskStatus[t.status]||t.status)}</span></div>
     <p>${lexEscape(t.agente||'')} · ${lexEscape(t.tipo||'')} · #${lexEscape(String(t.id||'').slice(0,8))}</p>
-    <div class="lex-task-grid"><div><small>ETAPA</small><strong>${stage} de 4</strong></div><div><small>TENTATIVAS</small><strong>${Number(t.tentativas||0)}</strong></div><div><small>CRIADA</small><strong>${lexEscape(t.criada_em?new Date(t.criada_em).toLocaleDateString('pt-BR'):'—')}</strong></div></div>
+    <div class="lex-task-grid"><div><small>Etapa</small><strong>${stage} de 4</strong></div><div><small>Tentativas</small><strong>${Number(t.tentativas||0)}</strong></div><div><small>Criada</small><strong>${lexEscape(t.criada_em?new Date(t.criada_em).toLocaleDateString('pt-BR'):'sem data')}</strong></div></div>
     <h2 class="lex-task-h2">O que o LEX fez</h2>${lexTaskTimelineHtml(t)}${lexTaskNeedsYouHtml(t)}
     ${t.status==='concluida'&&(t.tem_documento||t.resultado)?`<div class="work-actions"><button class="btn-outline" onclick="lexDownloadTask('${t.id}')">Baixar Word</button></div>`:''}
-    <p class="lex-task-note">O LEX nunca protocola sozinho. Aviso aqui e no WhatsApp quando a minuta ficar pronta.</p></article>`;
+    <p class="lex-task-note">O LEX nunca protocola sozinho. ${lexAvisoOnde()} quando a minuta ficar pronta.</p></article>`;
 }
 function lexApplyServerCounts(data){
   const counts=data?.contagens||{};
@@ -97,29 +119,29 @@ async function renderTrabalho() {
   if(!host) return;
   const counts=LexWorkflow.summary(getProcs(),typeof getPrep==='function'?getPrep():[]);
   host.innerHTML=`<section class="work-home" id="work-home">
-    <div class="work-title"><div><div class="work-eyebrow">${lexEscape(getNomeEscritorio())}</div><h1>Seu escritório, em ação.</h1><p>O que precisa de você e o que o LEX está preparando.</p></div><button class="btn-outline" onclick="renderTrabalho()">Atualizar</button></div>
+    <div class="work-title"><div><div class="work-eyebrow">${lexEscape(getNomeEscritorio())}</div><h1>Trabalho do escritório</h1><p>O que precisa de você e o que o LEX está preparando.</p></div><button class="btn-outline" onclick="renderTrabalho()">Atualizar</button></div>
     <div class="work-metrics">${[['autuacao','Preparação','autuacao'],['judicial','Judicial','processos'],['administrativo','Administrativo','processos_admin'],['urgentes','Urgentes','prazos']].map(([key,label,page])=>`<button class="work-metric" onclick="ir('${page}',null)"><span>${label}</span><strong id="work-count-${key}">${counts[key]}</strong></button>`).join('')}</div>
     <div class="work-columns"><section class="work-command"><h2>Peça ao LEX</h2>
-      <label for="work-case">Processo</label><select id="work-case"><option value="">Identificar pela ordem</option>${getProcs().map(p=>`<option value="${lexEscape(String(p.id))}">${lexEscape(p.nome)} · ${lexEscape(p.numero||'sem número')}</option>`).join('')}</select>
+      <label for="work-case">Processo</label><select id="work-case"><option value="">Identificar pelo pedido</option>${getProcs().map(p=>`<option value="${lexEscape(String(p.id))}">${lexEscape(p.nome)} · ${lexEscape(p.numero||'sem número')}</option>`).join('')}</select>
       <label for="work-kind">Entrega</label><select id="work-kind">${[['analise','Análise do processo'],['peticao','Petição'],['contestacao','Contestação'],['recurso','Recurso'],['pericia','Parecer pericial'],['quesitos','Quesitos'],['revisao','Revisão de peça']].map(([id,label])=>`<option value="${id}">${label}</option>`).join('')}</select>
-      <label for="work-order">Sua ordem</label><textarea id="work-order" rows="4" placeholder="Ex.: prepare a contestação deste processo com base na inicial e na última decisão."></textarea>
+      <label for="work-order">Seu pedido</label><textarea id="work-order" rows="4" placeholder="Ex.: prepare a contestação deste processo com base na inicial e na última decisão."></textarea>
       <button class="btn-primary" id="work-submit" onclick="lexSubmitTask()">Executar tarefa</button>
-      <p class="work-help">O LEX confere o processo e o material antes de redigir. A entrega fica salva aqui para sua revisão.</p>
+      <p class="work-help">O LEX confere o processo e o material antes de escrever. O resultado fica aqui para a sua revisão.</p>
       <div id="work-feedback" role="status"></div>
       <div class="work-links"><button class="btn-outline" onclick="abrirModalPrep(null)">Novo cliente / caso</button><button class="btn-outline" onclick="document.getElementById('pdf-upload-input').click()">Adicionar autos</button></div>
-    </section><section class="work-deliveries"><div class="work-section-head"><h2>Trabalho e entregas</h2><span id="work-connection">Consultando servidor…</span></div><div id="work-tasks"></div></section></div>
-    <div class="work-footer"><span>Um resumo diário. Respostas às ordens quando ficarem prontas.</span><button class="btn-outline" onclick="ir('escritorio',null)">Configurar escritório</button><button class="btn-outline" onclick="ir('agentes',null)">Ver agentes e integrações</button></div>
+    </section><section class="work-deliveries"><div class="work-section-head"><h2>Tarefas</h2><span id="work-connection">Lendo as tarefas…</span></div><div id="work-tasks"></div></section></div>
+    <div class="work-footer"><span>Um resumo por dia. Cada resposta chega quando fica pronta.</span><button class="btn-outline" onclick="ir('escritorio',null)">Configurar escritório</button><button class="btn-outline" onclick="ir('agentes',null)">Ver agentes e integrações</button></div>
     <div id="work-conflict"></div></section>`;
   const surface=document.getElementById('work-home');
   try {
     const data=await lexApi('/api/trabalho');if(!surface.isConnected) return;
     lexApplyServerCounts(data);
-    document.getElementById('work-connection').textContent='Servidor confirmado · '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
-    document.getElementById('work-tasks').innerHTML=data.tarefas.length?data.tarefas.map(lexTaskCard).join(''):'<div class="work-empty"><strong>Nenhuma tarefa pendente.</strong><p>Selecione um processo e dê a primeira ordem ao LEX.</p></div>';
-    if(!data.ia_configurada) document.getElementById('work-feedback').textContent='Configure a IA no servidor. As ordens ficam salvas enquanto isso.';
+    document.getElementById('work-connection').textContent='Atualizado às '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+    document.getElementById('work-tasks').innerHTML=data.tarefas.length?data.tarefas.map(lexTaskCard).join(''):'<div class="work-empty"><strong>Nenhuma tarefa pendente.</strong><p>Escolha um processo e faça o primeiro pedido.</p></div>';
+    if(!data.ia_configurada) document.getElementById('work-feedback').textContent='Configure a IA no servidor. Os pedidos ficam guardados enquanto isso.';
     if(data.tarefas.some(t=>['na_fila','executando'].includes(t.status))) lexWorkTimer=setTimeout(lexPollTasks,5000);
   }catch(e){if(surface.isConnected) document.getElementById('work-connection').textContent=e.message;}
-  if(localStorage.getItem('lex_sync_conflict')) document.getElementById('work-conflict').innerHTML='<p class="work-notice">Há alterações deste aparelho aguardando conciliação. A cópia foi preservada.</p><button class="btn-outline" onclick="lexExportConflict()">Baixar cópia para conferir</button>';
+  if(localStorage.getItem('lex_sync_conflict')) document.getElementById('work-conflict').innerHTML='<p class="work-notice">Há mudanças feitas neste aparelho que ainda não foram para o servidor. A cópia está guardada.</p><button class="btn-outline" onclick="lexExportConflict()">Baixar cópia para conferir</button>';
 }
 async function lexPollTasks() {
   if(pag!=='trabalho') return;
@@ -141,7 +163,7 @@ async function lexSubmitTask() {
   if(btn.dataset.signature!==signature) {btn.dataset.signature=signature;btn.dataset.requestId=crypto.randomUUID();}
   try {
     const d=await lexApi('/api/tarefas',{method:'POST',body:JSON.stringify({...payload,request_id:btn.dataset.requestId})});
-    out.textContent='Ordem registrada: '+d.tarefa.id.slice(0,8)+'. Acompanhe a entrega ao lado.';
+    out.textContent='Pedido registrado. Acompanhe em Tarefas.';
     lexWorkTimer=setTimeout(lexPollTasks,1000);
   }catch(e){out.textContent=e.message;}finally{btn.disabled=false;}
 }
@@ -174,9 +196,9 @@ async function lexSavePreparation(caso,documentos) {
   return d;
 }
 function renderFontesProcessos() {
-  document.getElementById('content').innerHTML=`<section class="work-home"><div class="work-title"><div><div class="work-eyebrow">Dados para trabalhar</div><h1>Fontes dos processos</h1><p>Veja de onde veio a informação antes de pedir uma análise.</p></div></div><div class="work-columns">
-    <section class="work-command"><h2>Computador do advogado</h2><p>Faça login no tribunal com o certificado e a autenticação exigida. O conector importa o andamento que você selecionar e conferir.</p><div class="work-links"><button class="btn-primary" onclick="lexDownloadConnector()">Baixar conector</button><button class="btn-outline" onclick="lexConnectorCode()">Gerar código de acesso</button></div><p class="work-help">Chrome / Edge no computador. Na página de extensões, ative o modo de desenvolvedor e carregue a pasta extraída do ZIP. Configure este servidor:</p><p><code>${lexEscape(SERVIDOR)}</code></p><label for="connector-code">Código temporário · válido por 8 horas</label><input type="password" id="connector-code" readonly><button class="btn-outline" onclick="navigator.clipboard.writeText(document.getElementById('connector-code').value).then(()=>toast('Código copiado.','ok')).catch(()=>toast('Selecione e copie o código.','alert'))">Copiar código</button><p id="connector-notice" role="status"></p><p class="work-help">Captura assistida em validação. Não importa todo o acervo nem protocola documentos. O certificado permanece no seu computador.</p></section>
-    <section class="work-command"><h2>Autos enviados pelo escritório</h2><p>Importe o PDF ou Word disponível e informe a data da última atualização. O LEX pode trabalhar com esse material sem o PJe conectado.</p><button class="btn-primary" onclick="document.getElementById('pdf-upload-input').click()">Adicionar PDF dos autos</button><h2 style="margin-top:28px">Consulta pública · Datajud</h2><p>Consulta metadados e movimentações dos processos cadastrados. Não fornece os autos completos nem confirma intimações em tempo real.</p><button class="btn-outline" onclick="lexQueryPublic()">Consultar processos cadastrados</button><p id="datajud-notice" role="status"></p></section></div></section>`;
+  document.getElementById('content').innerHTML=`<section class="work-home"><div class="work-title"><div><h1>PJe e tribunais</h1><p>Veja de onde veio a informação antes de pedir uma análise.</p></div></div><div class="work-columns">
+    <section class="work-command"><h2>Computador do advogado</h2><p>Faça login no tribunal com o certificado e a autenticação exigida. O conector importa o andamento que você selecionar e conferir.</p><div class="work-links"><button class="btn-primary" onclick="lexDownloadConnector()">Baixar conector</button><button class="btn-outline" onclick="lexConnectorCode()">Gerar código de acesso</button></div><p class="work-help">Chrome / Edge no computador. Na página de extensões, ative o modo de desenvolvedor e carregue a pasta extraída do ZIP. Configure este servidor:</p><p><code>${lexEscape(SERVIDOR)}</code></p><label for="connector-code">Código temporário, vale 8 horas</label><input type="password" id="connector-code" readonly><button class="btn-outline" onclick="navigator.clipboard.writeText(document.getElementById('connector-code').value).then(()=>toast('Código copiado.','ok')).catch(()=>toast('Selecione e copie o código.','alert'))">Copiar código</button><p id="connector-notice" role="status"></p><p class="work-help">Captura assistida em validação. Não importa todo o acervo nem protocola documentos. O certificado permanece no seu computador.</p></section>
+    <section class="work-command"><h2>Autos em PDF ou Word</h2><p>Envie os autos que você já tem e informe a data deles. O LEX trabalha com esse material mesmo sem o PJe ligado.</p><button class="btn-primary" onclick="document.getElementById('pdf-upload-input').click()">Adicionar PDF dos autos</button><h2 style="margin-top:28px">Consulta pública do CNJ (Datajud)</h2><p>Traz os andamentos públicos dos processos cadastrados. Não traz os autos nem as intimações do dia.</p><button class="btn-outline" onclick="lexQueryPublic()">Consultar processos cadastrados</button><p id="datajud-notice" role="status"></p></section></div></section>`;
 }
 async function lexConnectorCode(){try{const d=await lexApi('/api/conector/parear',{method:'POST',body:'{}'});document.getElementById('connector-code').value=d.token;document.getElementById('connector-notice').textContent='Código gerado. O código anterior foi invalidado.';}catch(e){document.getElementById('connector-notice').textContent=e.message;}}
 async function lexDownloadConnector(){try{const r=await fetchComTimeout(SERVIDOR+'/api/conector/download',{headers:{Authorization:'Bearer '+getAuthToken()}},30000);if(!r.ok)throw new Error('Conector não disponível nesta versão do servidor.');const u=URL.createObjectURL(await r.blob());const a=document.createElement('a');a.href=u;a.download='LEX_conector_navegador.zip';a.click();setTimeout(()=>URL.revokeObjectURL(u),30000);}catch(e){toast(e.message,'erro');}}
@@ -190,7 +212,7 @@ function lexReceptionTime(value){
 function lexReceptionCard(item,archived=false){
   const origem=String(item.origem||'whatsapp'),id=String(item.id||item.numero||'');
   const safeOrigin=lexEscape(origem),safeId=lexEscape(id);
-  const badge=item.urgente?'URGENTE':lexEscape(String(item.classe||'geral').toUpperCase());
+  const badge=item.urgente?'Urgente':lexEscape(String(item.classe||'geral'));
   const canal=origem==='telegram'?'Telegram':'WhatsApp';
   return `<article class="lex-reception-card ${item.urgente?'is-urgent':''}">
     <div class="lex-reception-head"><strong>${lexEscape(item.nome||'Contato')}</strong><span>${badge}</span></div>
@@ -207,7 +229,7 @@ function lexReceptionColumn(title,items,archived=false){
 }
 async function renderRecepcaoLex(){
   const host=document.getElementById('content');if(!host)return;
-  host.innerHTML='<section class="work-home"><div class="work-title"><div><div class="work-eyebrow">Ouvidos e voz do LEX</div><h1>Recepção</h1><p>Contatos externos aguardando sua análise. Esta tela não abre processos nem libera dados jurídicos.</p></div><button class="btn-outline" onclick="renderRecepcaoLex()">Atualizar</button></div><div id="lex-reception-status" class="work-notice">Consultando a recepção persistente…</div><div id="lex-reception-grid" class="lex-reception-grid"></div></section>';
+  host.innerHTML='<section class="work-home"><div class="work-title"><div><h1>Recepção</h1><p>Quem escreveu para o escritório e espera resposta.</p></div><button class="btn-outline" onclick="renderRecepcaoLex()">Atualizar</button></div><div id="lex-reception-status" class="work-notice">Lendo a recepção…</div><div id="lex-reception-grid" class="lex-reception-grid"></div></section>';
   const grid=document.getElementById('lex-reception-grid'),status=document.getElementById('lex-reception-status');
   try{
     const [urgent,waiting,admin,archived]=await Promise.all([
@@ -218,7 +240,7 @@ async function renderRecepcaoLex(){
     ]);
     if(!grid.isConnected)return;
     grid.innerHTML=lexReceptionColumn('Urgentes',urgent.contatos||[])+lexReceptionColumn('Aguardando você',waiting.contatos||[])+lexReceptionColumn('Administrativos',admin.contatos||[])+lexReceptionColumn('Arquivados',archived.contatos||[],true);
-    status.textContent='WhatsApp + Telegram · mesma Recepção do LEX · atualização '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+'.';
+    status.textContent='WhatsApp e Telegram, atualizado às '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+'.';
   }catch(e){if(status.isConnected)status.textContent=e.message;}
 }
 async function lexArchiveReception(origem,id){

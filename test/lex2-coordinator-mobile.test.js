@@ -8,15 +8,15 @@ const css=fs.readFileSync('office-ui-v2.css','utf8');
 test('LEX coordenador consome contexto do dossie uma unica vez e valida processo',()=>{
   assert.match(ui,/window\.__lexDossierContext=null/);
   assert.match(ui,/procs\(\)\.some\(p=>String\(p\.id\)===requested\)/);
-  assert.match(ui,/Buscar por CNJ, cliente, parte ou nome/);
+  assert.match(ui,/Número, cliente ou parte/);
   assert.match(ui,/searchProcesses\(query,12\)/);
   assert.doesNotMatch(ui,/<select id="lex-chat-process"/);
 });
 
 test('LEX coordenador nao abre conversa vazia nem esconde a ordem principal',()=>{
-  assert.match(ui,/Estou aqui\. Dê a ordem em linguagem normal/);
-  assert.match(ui,/Dê uma ordem ao LEX/);
-  assert.match(ui,/quem, o quê e qual ação está pendente/);
+  assert.match(ui,/Escreva como falaria com alguém da equipe/);
+  assert.match(ui,/placeholder="Peça ao LEX"/);
+  assert.match(ui,/Quando faltar algo seu, eu aviso/);
 });
 
 test('LEX coordenador tem layout responsivo proprio para celular',()=>{

@@ -430,7 +430,7 @@ const TOOL_CONSOLIDAR_JURIS = {
 
 const TOOL_BUSCAR_DOCUMENTOS = {
   name: 'buscar_documentos',
-  description: 'Busca documentos indexados relacionados ao processo para apoiar analise e estrategia.',
+  description: 'Le o texto dos documentos anexados ao processo (peticao, decisao, contrato). Use sempre que perguntarem sobre o documento anexado; o mais novo vem primeiro. Se vier texto_cortado, diga que leu so uma parte.',
   input_schema: {
     type: 'object',
     properties: {
@@ -629,6 +629,10 @@ async function buscarDocumentosIndexados(processoId, nomeProcesso, deps) {
   if(!pid) throw new Error('Selecione um processo antes de buscar documentos.');
   if(!acharProcesso(deps.processos||[],pid)) throw new Error('Processo fora do contexto autorizado.');
   const filter=rows=>(Array.isArray(rows)?rows:[]).filter(d=>String(d.processo_id??d.processoId??'')===pid);
+  // O texto dos anexos da conversa (lib/documentos-processo.js) vem primeiro, e diz quando foi cortado.
+  const anexos=(await require('./lib/documentos-processo').listar(deps.records,pid)).slice(0,6)
+    .map((d,i)=>({processo_id:pid,nome:d.nome,recebido_em:d.recebido_em,paginas:d.paginas,caracteres:d.caracteres,texto:String(d.texto).slice(0,i===0?60000:12000),texto_cortado:String(d.texto).length>(i===0?60000:12000)||!!d.cortado}));
+  if(anexos.length) return anexos;
   if(deps.sbGet) return filter(await deps.sbGet('documentos_indexados',{processo_id:pid}));
   return filter(deps.documentos_indexados);
 }

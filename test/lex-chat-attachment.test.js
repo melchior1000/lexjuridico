@@ -6,16 +6,19 @@ const fs=require('node:fs');
 const ui=fs.readFileSync('office-attachment-ui.js','utf8');
 const loader=fs.readFileSync('office-ui.js','utf8');
 
-test('chat central anexa documento somente com processo selecionado',()=>{
+test('chat central: documento só é gravado num processo escolhido pela pessoa',()=>{
   assert.match(ui,/lex-chat-process/);
-  assert.match(ui,/Selecione o processo antes de anexar/);
+  // Sem processo escolhido, o LEX pergunta de qual é (25/12/2026: antes só recusava o arquivo).
+  assert.match(ui,/De qual processo é/);
+  assert.match(ui,/precisa_processo/);
   assert.match(ui,/\/api\/entrada-processual/);
   assert.match(ui,/processo_id/);
   assert.match(ui,/origem:'lex_chat'/);
 });
 
 test('anexo não promete análise: reporta estado confirmado pelo intake',()=>{
-  for(const status of ['novo_andamento','provavel_duplicado','provavel_antigo','precisa_conferencia']) assert.match(ui,new RegExp(status));
+  assert.match(ui,/mas não li o conteúdo/,'arquivo sem leitura é dito como não lido');
+  for(const status of ['novo_andamento','provavel_duplicado','provavel_antigo']) assert.match(ui,new RegExp(status));
   assert.match(ui,/25\*1024\*1024/);
 });
 
