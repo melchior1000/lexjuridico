@@ -1,0 +1,25 @@
+name: Telas no navegador
+# Percorre os caminhos do dia a dia num Chrome de verdade, com dados inventados (navegador/telas.mjs).
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  telas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Baixar a versão que está no ar, para comparar a entrada
+        run: git fetch --depth=1 origin main && git worktree add /tmp/no-ar FETCH_HEAD
+      - run: node navegador/telas.mjs fotos /tmp/no-ar
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fotos-das-telas
+          path: fotos
+          retention-days: 7

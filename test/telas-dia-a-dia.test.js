@@ -23,7 +23,7 @@ const cheio=async p=>p==='/api/trabalho'?{tarefas:[{id:'r1',status:'aguardando_r
   :p==='/api/escritorio/oab'?{oabs:[],pje:{configurado:false,faltando:['PJE_MNI_CPF']}}:{contatos:[{id:'c1',status:'novo'}]};
 
 test('conversa no centro: só estado, conversa e campo de ordem; o resto fica a um toque',async()=>{
-  const b=conversa({api:cheio});await b.flush();b.ctx.lexHome();
+  const b=conversa({api:cheio});await b.flush();b.ctx.lexChat('');
   const h=b.host.innerHTML;
   assert.doesNotMatch(h,/Setores e especialistas|EXPLICAR AO LEX|<h1>/,'cartão grande e mapas saíram da conversa');
   assert.match(h,/lex2-process-picker" id="lex2-process-picker" hidden/,'busca de processo começa fechada');
@@ -34,7 +34,7 @@ test('conversa no centro: só estado, conversa e campo de ordem; o resto fica a 
   b.ctx.lexToggleProcessPicker();assert.equal(b.byId('lex2-process-picker').hidden,true);
 });
 test('avisos: o que venceu vem primeiro, quatro à vista e o resto recolhido com a contagem',async()=>{
-  const b=conversa({api:cheio});await b.flush();b.ctx.lexHome();await b.flush();
+  const b=conversa({api:cheio});await b.flush();b.ctx.lexChat('');await b.flush();
   const h=b.byId('lex2-briefing').innerHTML,fora=h.indexOf('lex2-mais-avisos');
   assert.ok(fora>0,'há mais de quatro avisos');
   assert.equal((h.slice(0,fora).match(/lex2-says /g)||[]).length,4);
@@ -44,17 +44,17 @@ test('avisos: o que venceu vem primeiro, quatro à vista e o resto recolhido com
 });
 test('com processo aberto, IA parada é dita na conversa; IA funcionando não vira aviso',async()=>{
   const com=async estado=>{const b=conversa({procs:[{id:'p1',nome:'Caso Modelo',status:'ATIVO'}],api:async p=>p==='/api/trabalho'?{ia_estado:estado,tarefas:[]}:{}});await b.flush();b.ctx.lexChat('p1');await b.flush();return b.byId('lex2-ia-aviso').innerHTML};
-  assert.match(await com('sem_credito'),/IA jurídica está parada: o provedor está sem crédito/);
+  assert.match(await com('sem_credito'),/A IA está parada: acabou o crédito no provedor/);
   assert.equal(await com('disponivel'),'');
 });
 test('Mais: todas as telas do roteador, sem repetição; as de administrador só para ele',async()=>{
   const rodar=async admin=>{
     const b=conversa({extra:{podeConfig:()=>admin}});
-    const rotas=[...NAV.matchAll(/\{id: '([^']+)',\s+titulo: '([^']+)'[^\n]*/g)].map(m=>({id:m[1],titulo:m[2],icone:'•',admin:/admin: true/.test(m[0])}));
+    const rotas=[...NAV.matchAll(/\{id: '([^']+)',\s+titulo: '([^']+)'[^\n]*/g)].map(m=>({id:m[1],titulo:m[2],admin:/admin: true/.test(m[0])}));
     assert.ok(rotas.length>=15,'leu a tabela de rotas');await b.flush();b.ctx.lexNav={rotas};b.ctx.lexMais();return{h:b.host.innerHTML,rotas};
   };
   const a=await rodar(true);
-  for(const r of a.rotas){const n=a.h.split("ir('"+r.id+"')").length-1;assert.equal(n,['painel','processos','prazos'].includes(r.id)?0:1,r.id)}
+  for(const r of a.rotas){const n=a.h.split("ir('"+r.id+"')").length-1;assert.equal(n,['painel','lex','publicacoes','conversas','prazos'].includes(r.id)?0:1,r.id)}
   assert.match(a.h,/Setores e especialistas/);assert.match(a.h,/abrirCentroDados\(\)/);
   const s=await rodar(false);
   for(const r of s.rotas.filter(x=>x.admin))assert.ok(!s.h.includes("ir('"+r.id+"')"),r.id+' não aparece para quem não é administrador');
@@ -69,7 +69,7 @@ test('nenhuma tela promete aviso no WhatsApp sem conferir se ele está ligado',a
   assert.equal(ctx.o({whatsapp:true,telegram:true}),'Aviso aqui, no Telegram e no WhatsApp');
   const b=conversa({api:async p=>p==='/api/trabalho'?{tarefas:[],prazos:{cunhar:[],correndo:[]}}:p==='/api/escritorio/oab'?{oabs:[{oab:'1',uf:'MG'}],pje:{configurado:true,tribunais:['TJMG']}}:{contatos:[]},
     extra:{lexConferirCanais:async()=>({whatsapp:false,telegram:null}),lexAvisoOnde:()=>'Aviso aqui'}});
-  await b.flush();b.ctx.lexHome();await b.flush();
+  await b.flush();b.ctx.lexChat('');await b.flush();
   const box=b.byId('lex2-briefing').innerHTML;assert.match(box,/id="lex2-canais"/);
 });
 test('prazo do Diário: folha com o texto da intimação ao lado da data; nada de janela solta do navegador',()=>{
@@ -120,8 +120,14 @@ test('planilha pela conversa: mostra o resumo e só importa no botão',async()=>
   const n=await chamar('/descartar',{id:'abc'});assert.equal(n.c,422);assert.match(n.d.error,/esperando/);
   assert.equal((await chamar('',{nome:'x.csv',base64:'eA=='},'secretaria')).c,403);
 });
-test('entrada: campo de e-mail sem frase cortada e o administrador cai na conversa',()=>{
-  assert.match(HTML,/id="login-email"[^>]*placeholder="seu e-mail"/);
+test('entrada: a tela de login é a mesma de antes (pedido do dono) e o administrador cai no Início',()=>{
+  const i=HTML.indexOf('<div id="login-screen"'),j=HTML.indexOf('<div id="sidebar">');
+  const crypto=require('node:crypto');
+  assert.equal(crypto.createHash('sha256').update(HTML.slice(i,j)).digest('hex'),'3f74142961712d7f4e3481c06517e263baf7748718000f64f73975358a47c330');
+  // O tema novo não encosta na entrada nem na abertura.
+  const tema=ler('lex-tema.css').replace(/\/\*[\s\S]*?\*\//g,'');
+  assert.match(tema,/:not\(#login-screen\):not\(#lex-abertura\)/);
+  assert.doesNotMatch(tema.replace(/:not\(#login-screen\):not\(#lex-abertura\)|:has\(>#login-screen\[style\*="display: none"\]\)/g,''),/#login|#lex-abertura/);
   assert.match(HTML,/try\{ir\('painel',null\);\}/);
 });
 

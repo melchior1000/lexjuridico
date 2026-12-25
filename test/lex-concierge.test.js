@@ -25,13 +25,13 @@ function engine(){
 
 test('concierge preserva banco processual, 9 setores e especialistas essenciais',()=>{
   const src=fs.readFileSync('lex2-coordinator-ui.js','utf8');
-  assert.match(src,/Banco processual/);
+  assert.match(src,/Partes, andamentos, prazos, documentos e histórico de cada caso/);
   for(const setor of ['Recepção','Cadastro','Iniciais','Processos','Prazos','Peças','Perícia','Revisão','Concluídos'])assert.match(src,new RegExp(setor));
   for(const agente of ['Roteador','Cadastrador / Autuação','Cobrador','Assessor','Jurídico judicial','Jurídico administrativo','Pesquisa decisória','Pericial','PJe','Coordenador','Redação','Revisão','Controladoria','Documental'])assert.ok(src.includes(agente),agente+' está ausente');
-  assert.match(src,/14 agentes do LEX/);
+  assert.match(src,/Os 14 especialistas do LEX/);
   assert.match(src,/Análise do processo/);
-  assert.match(src,/Perfil \/ padrão decisório do magistrado/);
-  assert.match(src,/window\.lexHome=render/,'Início abre o LEX coordenador');
+  assert.match(src,/Perfil do julgador/);
+  assert.match(src,/window\.lexChat=render/,'a conversa abre o LEX');
   assert.match(src,/window\.lexMais=settings/,'Mais vira infraestrutura, não carteira antiga');
 });
 

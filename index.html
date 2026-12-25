@@ -760,43 +760,48 @@ table{max-width:100%;}
     <div class="logo-aviso" style="font-size:11px;opacity:.75;line-height:1.35;margin-top:6px">Assistente jurídico · não substitui as funções do advogado</div>
   </div>
   <nav aria-label="Menu principal">
-    <div class="nav-section">Dia a dia</div>
-    <button class="nav-btn active" data-route="painel" onclick="ir('painel',this)"><span class="nav-icon">◈</span> Início</button>
-    <button class="nav-btn" data-route="processos" onclick="ir('processos',this)"><span class="nav-icon">⊞</span> Processos</button>
-    <button class="nav-btn" data-route="prazos" onclick="ir('prazos',this)"><span class="nav-icon">◷</span> Prazos</button>
-    <button class="nav-btn" data-route="recibos" onclick="ir('recibos',this)"><span class="nav-icon">✓</span> O que o LEX fez hoje</button>
-    <div class="nav-section">Produção jurídica</div>
-    <button class="nav-btn" data-route="peticao" onclick="ir('peticao',this)"><span class="nav-icon">✎</span> Peças</button>
-    <button class="nav-btn" data-route="pericia" onclick="ir('pericia',this)"><span class="nav-icon">🔬</span> Perícia</button>
-    <button class="nav-btn" data-route="juris" onclick="ir('juris',this)"><span class="nav-icon">⚖</span> Jurisprudência</button>
-    <button class="nav-btn" data-route="juizes" onclick="ir('juizes',this)"><span class="nav-icon">◉</span> Padrão decisório</button>
+    <button class="nav-btn active" data-route="painel" onclick="ir('painel',this)"><span class="nav-icon" data-ic="inicio"></span> Início</button>
+    <button class="nav-btn" data-route="lex" onclick="ir('lex',this)"><span class="nav-icon" data-ic="lex"></span> LEX</button>
+    <button class="nav-btn" data-route="publicacoes" onclick="ir('publicacoes',this)"><span class="nav-icon" data-ic="publicacoes"></span> Publicações <span class="nav-conta" data-conta="publicacoes"></span></button>
+    <button class="nav-btn" data-route="conversas" onclick="ir('conversas',this)"><span class="nav-icon" data-ic="conversas"></span> Conversas <span class="nav-conta" data-conta="conversas"></span></button>
+    <button class="nav-btn" data-route="prazos" onclick="ir('prazos',this)"><span class="nav-icon" data-ic="prazos"></span> Prazos <span class="nav-conta" data-conta="prazos"></span></button>
+    <button class="nav-btn" data-route="processos" onclick="ir('processos',this)"><span class="nav-icon" data-ic="processos"></span> Processos</button>
+    <div class="nav-section">Produção</div>
+    <button class="nav-btn" data-route="peticao" onclick="ir('peticao',this)"><span class="nav-icon" data-ic="peticao"></span> Peças</button>
+    <button class="nav-btn" data-route="pericia" onclick="ir('pericia',this)"><span class="nav-icon" data-ic="pericia"></span> Perícia</button>
+    <button class="nav-btn" data-route="juris" onclick="ir('juris',this)"><span class="nav-icon" data-ic="juris"></span> Jurisprudência</button>
+    <button class="nav-btn" data-route="juizes" onclick="ir('juizes',this)"><span class="nav-icon" data-ic="juizes"></span> Perfil do julgador</button>
     <details id="lex-nav-mais" class="lex-nav-mais">
-      <summary class="nav-section" style="cursor:pointer;list-style:none">Mais telas ▾</summary>
-      <button class="nav-btn" data-route="trabalho" onclick="ir('trabalho',this)"><span class="nav-icon">☑</span> Tarefas</button>
-      <button class="nav-btn" data-route="recepcao" id="lex-nav-recepcao" onclick="ir('recepcao',this)"><span class="nav-icon">📥</span> Recepção</button>
-      <button class="nav-btn" data-route="autuacao" onclick="ir('autuacao',this)"><span class="nav-icon">🗂</span> Autuação (casos novos)</button>
-      <button class="nav-btn" data-route="processos_admin" onclick="ir('processos_admin',this)"><span class="nav-icon">▣</span> Processos administrativos</button>
-      <button class="nav-btn" data-route="preparacao" onclick="ir('preparacao',this)"><span class="nav-icon">⋯</span> Em preparação</button>
-      <button class="nav-btn" data-route="calendario" onclick="ir('calendario',this)"><span class="nav-icon">📅</span> Calendário</button>
-      <button class="nav-btn" data-route="agenda" onclick="ir('agenda',this)"><span class="nav-icon">📇</span> Contatos</button>
-      <button class="nav-btn" data-route="mensagens" onclick="ir('mensagens',this)"><span class="nav-icon">💬</span> Histórico de mensagens</button>
-      <button class="nav-btn" data-route="estatisticas" onclick="ir('estatisticas',this)"><span class="nav-icon">◎</span> Estatísticas</button>
+      <summary class="nav-section" style="cursor:pointer;list-style:none">Mais telas</summary>
+      <button class="nav-btn" data-route="recibos" onclick="ir('recibos',this)"><span class="nav-icon" data-ic="recibos"></span> O que o LEX fez hoje</button>
+      <button class="nav-btn" data-route="trabalho" onclick="ir('trabalho',this)"><span class="nav-icon" data-ic="trabalho"></span> Tarefas</button>
+      <button class="nav-btn" data-route="recepcao" id="lex-nav-recepcao" onclick="ir('recepcao',this)"><span class="nav-icon" data-ic="recepcao"></span> Recepção</button>
+      <button class="nav-btn" data-route="autuacao" onclick="ir('autuacao',this)"><span class="nav-icon" data-ic="autuacao"></span> Casos novos</button>
+      <button class="nav-btn" data-route="processos_admin" onclick="ir('processos_admin',this)"><span class="nav-icon" data-ic="processos_admin"></span> Processos administrativos</button>
+      <button class="nav-btn" data-route="preparacao" onclick="ir('preparacao',this)"><span class="nav-icon" data-ic="preparacao"></span> Em preparação</button>
+      <button class="nav-btn" data-route="calendario" onclick="ir('calendario',this)"><span class="nav-icon" data-ic="calendario"></span> Agenda</button>
+      <button class="nav-btn" data-route="agenda" onclick="ir('agenda',this)"><span class="nav-icon" data-ic="agenda"></span> Clientes e contatos</button>
+      <button class="nav-btn" data-route="mensagens" onclick="ir('mensagens',this)"><span class="nav-icon" data-ic="mensagens"></span> Histórico de mensagens</button>
+      <button class="nav-btn" data-route="estatisticas" onclick="ir('estatisticas',this)"><span class="nav-icon" data-ic="estatisticas"></span> Estatísticas</button>
     </details>
-    <div class="nav-section" data-admin="1">Configuração</div>
-    <button class="nav-btn" data-route="escritorio" data-admin="1" onclick="ir('escritorio',this)"><span class="nav-icon">⌂</span> Meu escritório</button>
-    <button class="nav-btn" data-route="whatsapp" data-admin="1" id="lex-nav-whatsapp" onclick="ir('whatsapp',this)"><span class="nav-icon">📱</span> WhatsApp</button>
-    <button class="nav-btn" data-route="telegram" data-admin="1" onclick="ir('telegram',this)"><span class="nav-icon">✈</span> Telegram</button>
-    <button class="nav-btn" data-route="pje" data-admin="1" id="btn-pje" onclick="ir('pje',this)"><span class="nav-icon">🔗</span> PJe e fontes <span id="_pjeDot" style="font-size:9px;color:var(--red-soft)">○</span></button>
-    <button class="nav-btn nav-btn-config" data-route="senhas" data-admin="1" onclick="ir('senhas',this)"><span class="nav-icon">🔑</span> Senhas e acesso</button>
-    <button class="nav-btn" data-admin="1" onclick="abrirCentroDados()"><span class="nav-icon">💾</span> Backup e dados</button>
+    <details class="lex-nav-mais" data-admin="1">
+      <summary class="nav-section" style="cursor:pointer;list-style:none">Configuração</summary>
+      <button class="nav-btn" data-route="escritorio" data-admin="1" onclick="ir('escritorio',this)"><span class="nav-icon" data-ic="escritorio"></span> Escritório</button>
+      <button class="nav-btn" data-route="whatsapp" data-admin="1" id="lex-nav-whatsapp" onclick="ir('whatsapp',this)"><span class="nav-icon" data-ic="whatsapp"></span> Ajustes do WhatsApp</button>
+      <button class="nav-btn" data-route="telegram" data-admin="1" onclick="ir('telegram',this)"><span class="nav-icon" data-ic="telegram"></span> Ajustes do Telegram</button>
+      <button class="nav-btn" data-route="pje" data-admin="1" id="btn-pje" onclick="ir('pje',this)"><span class="nav-icon" data-ic="pje"></span> PJe e tribunais <span id="_pjeDot" class="nav-conta"></span></button>
+      <button class="nav-btn nav-btn-config" data-route="senhas" data-admin="1" onclick="ir('senhas',this)"><span class="nav-icon" data-ic="senhas"></span> Senhas e acessos</button>
+      <button class="nav-btn" data-admin="1" onclick="abrirCentroDados()"><span class="nav-icon" data-ic="dados"></span> Cópia de segurança</button>
+    </details>
     <input type="file" id="import-file" accept=".json,.zip" style="display:none" onchange="importarBackup(this)">
   </nav>
   <div class="sidebar-bottom">
-    <div class="urgente-pill"><div class="pulse"></div><span id="urg-count" style="font-size:12px;color:var(--text2)">— urgentes</span></div>
-    <div style="font-size:11px;color:var(--accent);margin-bottom:4px;" id="perfil-label"></div>
+    <button type="button" class="lex-lado-canal" onclick="ir('conversas')"><span>WhatsApp</span><em id="lex-lado-whatsapp">não conferido</em></button>
+    <button type="button" class="lex-lado-canal" onclick="ir('conversas')"><span>Telegram</span><em id="lex-lado-telegram">não conferido</em></button>
+    <div class="urgente-pill" hidden><div class="pulse"></div><span id="urg-count"></span></div>
+    <div id="perfil-label" style="font-size:12.5px;margin-top:10px"></div>
     <div class="oab" id="topbar-oab"></div>
-    <button onclick="abrirCentroDados()" title="Gerenciar dados do escritório" style="margin-top:8px;background:var(--surface2);border:1px solid var(--border2);border-radius:6px;padding:8px 12px;color:var(--text2);font-family:Arial,Helvetica,sans-serif;font-size:12px;cursor:pointer;width:100%;font-weight:600;">💾 Centro de Dados</button>
-    <button onclick="sair()" style="margin-top:6px;background:var(--red-soft);border:1px solid var(--red);border-radius:6px;padding:8px 12px;color:var(--red);font-family:Arial,Helvetica,sans-serif;font-size:12px;cursor:pointer;width:100%;font-weight:700;">↩ Sair do Sistema</button>
+    <div class="lex-lado-pe"><button type="button" onclick="typeof lexToggleTheme==='function'?lexToggleTheme():alternarTema()">Modo claro ou escuro</button><button type="button" onclick="sair()">Sair</button></div>
   </div>
 </div>
 <div id="overlay" onclick="fecharSidebar()"></div>
@@ -866,7 +871,7 @@ table{max-width:100%;}
 <div id="chat-panel">
   <div class="chat-head">
     <div>
-      <div class="chat-head-name">Assessor Jurídico IA</div>
+      <div class="chat-head-name">LEX</div>
       <div class="chat-head-ctx" id="chat-ctx">Contexto: Geral</div>
     </div>
     <button class="chat-close" onclick="fecharChat()">✕</button>
@@ -1151,7 +1156,7 @@ table{max-width:100%;}
           <option>Requerimento Administrativo</option>
           </optgroup>
           <optgroup label="── Lex Decide ──">
-          <option>🤖 O Lex sugere a melhor peça</option>
+          <option>Sugerir a peça</option>
           </optgroup>
         </select>
       </div>
@@ -1179,7 +1184,7 @@ table{max-width:100%;}
 <!-- MODAL PLANILHA DE EVOLUCAO DE DIVIDA PROFISSIONAL -->
 <div class="modal-overlay" id="planilha-divida-modal">
   <div class="modal-box" style="max-width:900px;max-height:90vh;overflow:auto">
-    <div class="modal-title">📊 Planilha de Evolução de Dívida - Execução Fiscal/Bancária</div>
+    <div class="modal-title">Cálculo de dívida</div>
     
     <!-- Dados do Processo -->
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px">
@@ -1230,7 +1235,7 @@ table{max-width:100%;}
     
     <!-- Dados Iniciais -->
     <div style="background:var(--surface2);padding:12px;border-radius:8px;margin-bottom:16px">
-      <div style="font-weight:600;margin-bottom:10px;color:var(--primary)">📅 Dados Iniciais da CDA/Dívida</div>
+      <div style="font-weight:600;margin-bottom:10px;color:var(--primary)">Dados da dívida</div>
       <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px">
         <div class="fg">
           <label class="fl">Data Origem</label>
@@ -1253,7 +1258,7 @@ table{max-width:100%;}
     
     <!-- Índices de Correção -->
     <div style="background:var(--surface2);padding:12px;border-radius:8px;margin-bottom:16px">
-      <div style="font-weight:600;margin-bottom:10px;color:var(--primary)">📈 Índices de Atualização</div>
+      <div style="font-weight:600;margin-bottom:10px;color:var(--primary)">Índices</div>
       <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px">
         <div class="fg">
           <label class="fl">Correção Monetária</label>
@@ -1282,14 +1287,14 @@ table{max-width:100%;}
     
     <!-- INSTRUÇÕES DO CASO — o que tratar -->
     <div style="background:var(--surface2);padding:12px;border-radius:8px;margin-bottom:16px">
-      <div style="font-weight:600;margin-bottom:10px;color:var(--primary)">📝 Instruções do Caso (descreva o que precisa calcular)</div>
+      <div style="font-weight:600;margin-bottom:10px;color:var(--primary)">O que você precisa calcular</div>
       <textarea class="fi" id="divida-instrucoes" rows="4" style="width:100%;resize:vertical;min-height:80px" placeholder="Ex: Execução fiscal PGFN, CDA nº 12345. Débito de IRPJ 2019-2022. Verificar se a multa de 75% está correta ou se deveria ser 20% (multa de mora). Juros SELIC desde o vencimento original. Contestar a inclusão de juros sobre multa (anatocismo vedado pelo CTN)."></textarea>
-      <div style="font-size:10px;color:var(--text3);margin-top:4px">Descreva exatamente o que está tratando: tipo de dívida, período, o que contestar, erros identificados. Quanto mais detalhado, mais preciso o cálculo e o parecer.</div>
+      <div style="font-size:10px;color:var(--text3);margin-top:4px">Diga o tipo de dívida, o período e o que você quer contestar. Quanto mais detalhe, mais preciso o cálculo e o parecer.</div>
     </div>
     
     <!-- ANEXAR DOCUMENTOS -->
     <div style="background:var(--surface2);padding:12px;border-radius:8px;margin-bottom:16px">
-      <div style="font-weight:600;margin-bottom:10px;color:var(--primary)">📎 Documentos Anexados (CDA, extratos, contratos, decisões)</div>
+      <div style="font-weight:600;margin-bottom:10px;color:var(--primary)">Documentos (CDA, extratos, contratos, decisões)</div>
       <div id="divida-docs-list" style="margin-bottom:10px"></div>
       <div style="display:flex;gap:8px;align-items:center">
         <input type="file" id="divida-doc-input" multiple accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx,.csv,.txt" style="display:none" onchange="anexarDocDivida(this)">
@@ -1300,21 +1305,21 @@ table{max-width:100%;}
     
     <!-- Botões de Ação -->
     <div style="display:flex;gap:10px;margin-bottom:16px;flex-wrap:wrap">
-      <button class="btn-save" onclick="calcularEvolucaoDivida()">📊 Calcular Evolução</button>
-      <button class="btn-save" style="background:var(--purple)" onclick="gerarParecerDivida()">📋 Gerar Parecer IA</button>
-      <button class="btn-save" style="background:var(--green)" onclick="abrirAgenteCalculos()">🤖 Falar com Agente</button>
+      <button class="btn-save" onclick="calcularEvolucaoDivida()">Calcular</button>
+      <button class="btn-save" style="background:var(--purple)" onclick="gerarParecerDivida()">Gerar parecer</button>
+      <button class="btn-save" style="background:var(--green)" onclick="abrirAgenteCalculos()">Perguntar sobre o cálculo</button>
       <button class="btn-outline" onclick="adicionarParcelaAcordo()">➕ Parcela Acordo</button>
-      <button class="btn-outline" onclick="compararPropostas()">⚖️ Comparar Propostas</button>
+      <button class="btn-outline" onclick="compararPropostas()">Comparar propostas</button>
       <button class="btn-outline" onclick="exportarPlanilhaDivida()">📥 Exportar Excel</button>
     </div>
     
     <!-- Agente de Cálculos (chat inline) -->
     <div id="agente-calculos-panel" style="display:none;background:var(--surface2);border:2px solid var(--green);border-radius:10px;padding:16px;margin-bottom:16px">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
-        <div style="font-weight:700;color:var(--green);font-size:14px">🤖 Agente de Cálculos — Consultor Financeiro</div>
+        <div style="font-weight:700;color:var(--green);font-size:14px">Perguntas sobre o cálculo</div>
         <button onclick="document.getElementById('agente-calculos-panel').style.display='none'" style="background:none;border:none;color:var(--text3);cursor:pointer;font-size:16px">✕</button>
       </div>
-      <div style="font-size:11px;color:var(--text3);margin-bottom:10px">Pergunte sobre os cálculos, peça para resumir para o cliente, explique dúvidas, solicite ajustes. O agente conhece todos os dados da planilha e documentos anexados.</div>
+      <div style="font-size:11px;color:var(--text3);margin-bottom:10px">Pergunte, peça um resumo para o cliente ou um ajuste. O LEX usa os dados da planilha e os documentos anexados.</div>
       <div id="agente-calculos-chat" style="max-height:300px;overflow-y:auto;margin-bottom:10px;padding:8px;background:var(--surface);border-radius:8px;font-size:13px;line-height:1.6"></div>
       <div style="display:flex;gap:8px">
         <input id="agente-calculos-input" class="fi" placeholder="Ex: Resuma esse cálculo para enviar ao cliente por WhatsApp..." style="flex:1" onkeydown="if(event.key==='Enter'){event.preventDefault();enviarMsgAgenteCalculos();}">
@@ -1345,7 +1350,7 @@ table{max-width:100%;}
   <div class="modal-box pipeline-modal-box">
     <div class="pipeline-head">
       <div>
-        <div class="pipeline-title">Pipeline de Producao Juridica</div>
+        <div class="pipeline-title">Produção da peça</div>
         <div class="pipeline-sub" id="pipeline-proc-sub">Processo</div>
       </div>
       <button class="pipeline-close" onclick="fecharPipelinePeca()">Fechar</button>
@@ -2124,7 +2129,7 @@ function _concluirTour() {
   var box = document.getElementById('lex-tour-box');
   if (box) box.remove();
   localStorage.setItem(_TOUR_KEY, '1');
-  toast('Tour concluido! Bem-vindo ao Lex.', 'ok');
+  toast('Tour concluído! Bem-vindo ao Lex.', 'ok');
 }
 
 // ═══ TELA DE BOAS-VINDAS (PRIMEIRO USO) ══════════════════════
@@ -2319,7 +2324,7 @@ function varreduraInicial(){
   overlay.innerHTML = `
     <div style="background:var(--surface);border:1px solid var(--border2);border-radius:16px;width:100%;max-width:520px;max-height:85vh;overflow-y:auto;padding:26px;">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
-        <div style="font-family:Arial,Helvetica,sans-serif;font-size:18px;font-weight:700;color:var(--text)">🤖 Assessor LEX — Varredura</div>
+        <div style="font-family:Arial,Helvetica,sans-serif;font-size:18px;font-weight:700;color:var(--text)">Varredura do LEX</div>
         <button onclick="document.getElementById('varredura-overlay').remove()" 
           style="background:none;border:none;color:var(--text3);font-size:13px;cursor:pointer;padding:0 4px;line-height:1">✕</button>
       </div>
@@ -3293,10 +3298,10 @@ function renderGestaoSenhas(){
       <div style="margin-top:14px;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:12px 16px;">
         <div style="font-size:11px;color:var(--text3);margin-bottom:6px;">LINKS RÁPIDOS</div>
         <div style="display:flex;flex-direction:column;gap:6px;font-size:12px;">
-          <a href="https://platform.claude.com/settings/billing" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:none;">💳 Billing — Pagamento e recarga de créditos</a>
-          <a href="https://console.anthropic.com/settings/usage" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:none;">📊 Usage — Consumo detalhado por modelo</a>
-          <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:none;">🔑 API Keys — Gerenciar chaves de acesso</a>
-          <a href="https://status.anthropic.com/" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:none;">🟢 Status — Verificar se a API está online</a>
+          <a href="https://platform.claude.com/settings/billing" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:none;">Pagamento e recarga de créditos</a>
+          <a href="https://console.anthropic.com/settings/usage" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:none;">Consumo por modelo</a>
+          <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:none;">Chaves de acesso</a>
+          <a href="https://status.anthropic.com/" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:none;">Situação do serviço</a>
         </div>
       </div>
       <div style="margin-top:10px;font-size:11px;color:var(--text3);line-height:1.6;">
@@ -3464,19 +3469,6 @@ function renderGestaoSenhas(){
       <div style="background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:16px;">
         <div style="font-size:11px;color:var(--text3);letter-spacing:1px;margin-bottom:8px;">COBRANÇAS RECENTES</div>
         <div id="pix-historico" style="font-size:12px;color:var(--text2);">Nenhuma cobrança gerada ainda.</div>
-      </div>
-    </div>
-
-    <!-- V14 CHANGELOG -->
-    <div style="background:var(--accent-soft);border:1px solid color-mix(in srgb, var(--accent) 20%, transparent);border-radius:12px;padding:16px 20px;margin-top:20px;">
-      <div style="font-size:10px;color:var(--accent);letter-spacing:2px;font-weight:700;margin-bottom:10px;">🆕 NOVIDADES — LEX v14</div>
-      <div style="font-size:12px;color:var(--text2);line-height:1.9;">
-        <div>🤖 <strong>Modo Autônomo</strong> — salva processos/clientes diretamente do PDF sem pedir confirmação no chat</div>
-        <div>📱 <strong>Webhook WhatsApp</strong> — receptor nativo para Evolution API via <code>window.receberWebhookWhatsApp(payload)</code></div>
-        <div>🧠 <strong>processamentoAutonomo()</strong> — núcleo de agência: classifica documento e roteia para módulo correto</div>
-        <div>🔄 <strong>Modelo atualizado</strong> — seleção centralizada no servidor</div>
-        <div>🛡 <strong>Anti-duplicidade CNJ reforçada</strong> — normalização <code>.replace(/[\s.\-\/]/g,'')</code> confirmada em todas as rotas</div>
-        <div style="margin-top:6px;padding-top:6px;border-top:1px solid var(--border);font-size:11px;color:var(--text3)">← Inclui tudo do v13: busca universal · ciclo inteligente · sugestão IA · saúde do processo · processos conexos</div>
       </div>
     </div>`;
   carregarLoginsDiaAdmin();
@@ -4589,8 +4581,8 @@ function renderAutuacao(){
   const topo = `<div style="background:linear-gradient(135deg,color-mix(in srgb, var(--setor-autuacao) 12%, transparent),var(--surface));border:1px solid color-mix(in srgb, var(--setor-autuacao) 30%, transparent);border-radius:16px;padding:16px 20px;margin-bottom:14px">
     <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px">
       <div>
-        <div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;font-weight:700;color:var(--setor-autuacao)">🗂 Setor de Autuação</div>
-        <div style="font-size:11px;color:var(--text3);margin-top:3px">Cobra documentos faltantes e libera a distribuição para o setor correto</div>
+        <div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;font-weight:700;color:var(--setor-autuacao)">Casos novos</div>
+        <div style="font-size:11px;color:var(--text3);margin-top:3px">Cobre os documentos que faltam e libere para o setor certo</div>
       </div>
       <div style="display:flex;gap:8px;font-size:11px">
         <div style="background:var(--surface2);padding:6px 12px;border-radius:8px;border:1px solid var(--border)"><b style="color:var(--setor-autuacao)">${prepAutuacao.length}</b> em autuação</div>
@@ -4924,7 +4916,7 @@ function _restaurarCacheAnaliseProc(p){
   setTimeout(()=>{
     const container = document.getElementById('ia-content-'+p.id);
     if(container && cached.julgador){
-      container.innerHTML = '<div class="ia-txt">'+lexEscape(cached.julgador).replace(/\n/g,'<br>')+'</div><div style="font-size:10px;color:var(--text3);margin-top:8px;font-style:italic">📦 Cache 24h (nenhuma IA consumida).</div>';
+      container.innerHTML = '<div class="ia-txt">'+lexEscape(cached.julgador).replace(/\n/g,'<br>')+'</div><div style="font-size:10px;color:var(--text3);margin-top:8px;font-style:italic">Resultado das últimas 24 horas.</div>';
     }
   }, 0);
 }
@@ -4936,7 +4928,7 @@ function _restaurarCachePrognostico(p){
   setTimeout(()=>{
     const alvo = document.getElementById('prognostico-'+p.id);
     if(alvo && typeof renderCardPrognostico==='function'){
-      alvo.innerHTML = renderCardPrognostico(p, cached) + '<div style="font-size:10px;color:var(--text3);margin-top:4px;font-style:italic;text-align:center">📦 Cache 24h (nenhuma IA consumida).</div>';
+      alvo.innerHTML = renderCardPrognostico(p, cached) + '<div style="font-size:10px;color:var(--text3);margin-top:4px;font-style:italic;text-align:center">Resultado das últimas 24 horas.</div>';
     }
   }, 0);
 }
@@ -5010,7 +5002,7 @@ async function carregarPrognosticoProcesso(p, forcar){
     alvo.innerHTML = renderCardPrognostico(p, _prognosticoCache[p.id]);
     return;
   }
-  alvo.innerHTML = '<div class="desc-card" style="margin-bottom:14px"><div class="desc-label">PROGNÓSTICO DO PROCESSO</div><div style="font-size:12px;color:var(--text3);font-style:italic">⏳ Calculando prognóstico realista com IA...</div></div>';
+  alvo.innerHTML = '<div class="desc-card" style="margin-bottom:14px"><div class="desc-label">PROGNÓSTICO DO PROCESSO</div><div style="font-size:12px;color:var(--text3);font-style:italic">Calculando…</div></div>';
   try{
     const tk = getAuthToken() || '';
     const api = (window.LEX_API_URL || 'https://lex-juridico.onrender.com') + '/api/prognostico';
@@ -5070,8 +5062,8 @@ function abrirProc(id){
     <div onclick="abrirGestorWeb('${p.id}')" style="background:linear-gradient(135deg,#c9a961 0%,#a88840 50%,#c9a961 100%);border-radius:12px;padding:16px 22px;margin:14px 0;cursor:pointer;display:flex;align-items:center;gap:14px;box-shadow:0 4px 14px rgba(201,169,97,0.25);transition:transform .15s, box-shadow .15s" onmouseover="this.style.transform='translateY(-1px)';this.style.boxShadow='0 6px 20px rgba(201,169,97,0.4)'" onmouseout="this.style.transform='translateY(0)';this.style.boxShadow='0 4px 14px rgba(201,169,97,0.25)'">
       <div style="font-size:17px;line-height:1">🤖</div>
       <div style="flex:1;color:#1a1a1c">
-        <div style="font-family:Arial,Helvetica,sans-serif;font-size:17px;font-weight:700;margin-bottom:2px">Conversar com o Gestor IA</div>
-        <div style="font-size:12px;opacity:.85;font-weight:500">Conte o que foi feito, debata a estratégia e atualize o processo automaticamente</div>
+        <div style="font-family:Arial,Helvetica,sans-serif;font-size:17px;font-weight:700;margin-bottom:2px">Conversar com o LEX</div>
+        <div style="font-size:12px;opacity:.85;font-weight:500">Conte o que foi feito, discuta a estratégia e atualize o processo</div>
       </div>
       <div style="color:#1a1a1c;font-size:13px;font-weight:700">›</div>
     </div>
@@ -5079,7 +5071,7 @@ function abrirProc(id){
     ${p.proxacao
       ? `<div class="proxacao-box">
            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
-             <div class="proxacao-label">⚡ Próxima Ação Imediata</div>
+             <div class="proxacao-label">Próxima ação</div>
              <button onclick="sugerirProximaAcao('${p.id}')" style="background:color-mix(in srgb, var(--gold) 13%, transparent);border:1px solid color-mix(in srgb, var(--gold) 27%, transparent);border-radius:6px;padding:3px 10px;color:var(--gold);font-family:Arial,Helvetica,sans-serif;font-size:10px;cursor:pointer;font-weight:700;">🤖 Sugerir nova</button>
            </div>
            <div class="proxacao-txt">${p.proxacao}</div>
@@ -5098,7 +5090,7 @@ function abrirProc(id){
       <button class="btn-outline" onclick="addAndamento('${p.id}')" ${!podeEditar()?'style="opacity:.4;cursor:not-allowed" title="Sem permissão"':''} ${!podeEditar()?'disabled':''}>+ Andamento</button>
       <button class="btn-outline" onclick="editarProc('${p.id}')" ${!podeEditar()?'style="opacity:.4;cursor:not-allowed" title="Sem permissão"':''} ${!podeEditar()?'disabled':''}>✎ Editar</button>
       <button class="btn-outline" onclick="abrirGerador('${p.id}')" ${!podeEditar()?'style="opacity:.4;cursor:not-allowed" title="Sem permissão"':''} ${!podeEditar()?'disabled':''}>✎ Gerar Peça</button>
-      <button class="btn-outline pipeline-trigger-btn" onclick="abrirPipelinePeca('${p.id}')" ${!podeEditar()?'style="opacity:.4;cursor:not-allowed" title="Sem permissão"':''} ${!podeEditar()?'disabled':''}>📄 Elaborar Peca</button>
+      <button class="btn-outline pipeline-trigger-btn" onclick="abrirPipelinePeca('${p.id}')" ${!podeEditar()?'style="opacity:.4;cursor:not-allowed" title="Sem permissão"':''} ${!podeEditar()?'disabled':''}>📄 Elaborar Peça</button>
       <button class="btn-outline" onclick="verNoPje('${p.id}')">🔗 Ver no PJe</button>
       <button class="btn-outline" onclick="imprimirProcesso('${p.id}')">🖨 Relatório</button>
       <button class="btn-outline" onclick="abrirAnalisarDecisao('${p.id}')" style="color:var(--gold)">⚖️ Analisar Decisão</button>
@@ -5173,8 +5165,8 @@ function abrirProc(id){
     <div id="prognostico-${p.id}">
       <div class="desc-card" style="margin-bottom:14px;text-align:center">
         <div class="desc-label">PROGNÓSTICO DO PROCESSO</div>
-        <button onclick="carregarPrognosticoProcesso(procAtivo,true)" style="background:var(--accent);border:none;border-radius:8px;padding:9px 18px;color:#fff;font-family:Arial,Helvetica,sans-serif;font-size:12px;font-weight:700;cursor:pointer;margin-top:6px;">🎯 Calcular Prognóstico (IA)</button>
-        <div style="font-size:10px;color:var(--text3);margin-top:6px;font-style:italic">Clique para calcular via IA. Cache 24h.</div>
+        <button onclick="carregarPrognosticoProcesso(procAtivo,true)" style="background:var(--accent);border:none;border-radius:8px;padding:9px 18px;color:#fff;font-family:Arial,Helvetica,sans-serif;font-size:12px;font-weight:700;cursor:pointer;margin-top:6px;">Calcular prognóstico</button>
+        <div style="font-size:10px;color:var(--text3);margin-top:6px;font-style:italic">Usa a IA. O resultado vale por 24 horas.</div>
       </div>
     </div>
     <div class="ia-box" id="ia-auto-${p.id}" style="padding:0;overflow:hidden;">
@@ -5194,8 +5186,8 @@ function abrirProc(id){
       </div>
       <div id="ia-content-${p.id}" style="padding:18px 22px;">
         <div class="ia-txt" style="color:var(--text3);text-align:center;padding:8px 0;">
-          <button onclick="abaAnalise('${p.id}','julgador',document.getElementById('aba-julgador-${p.id}'))" style="background:var(--accent);border:none;border-radius:8px;padding:10px 20px;color:#fff;font-family:Arial,Helvetica,sans-serif;font-size:12px;font-weight:700;cursor:pointer;">🤖 Consultar IA — Analisar Julgador</button>
-          <div style="font-size:10px;color:var(--text3);margin-top:8px;font-style:italic">Clique para gerar análise (consome IA). Cache 24h.</div>
+          <button onclick="abaAnalise('${p.id}','julgador',document.getElementById('aba-julgador-${p.id}'))" style="background:var(--accent);border:none;border-radius:8px;padding:10px 20px;color:#fff;font-family:Arial,Helvetica,sans-serif;font-size:12px;font-weight:700;cursor:pointer;">Analisar o julgador</button>
+          <div style="font-size:10px;color:var(--text3);margin-top:8px;font-style:italic">Usa a IA. O resultado vale por 24 horas.</div>
         </div>
       </div>
     </div>
@@ -5222,8 +5214,8 @@ function abrirProc(id){
     <div class="desc-card"><div class="desc-label">Andamentos</div><div id="ands-${p.id}">${ands}</div></div>
     <div class="desc-card">
       <div class="desc-label" style="display:flex;justify-content:space-between;align-items:center">
-        <span>Pecas Produzidas</span>
-        <button class="btn-outline" style="padding:6px 10px;font-size:11px" onclick="abrirHistoricoPecas('${p.id}')">Ver historico</button>
+        <span>Peças Produzidas</span>
+        <button class="btn-outline" style="padding:6px 10px;font-size:11px" onclick="abrirHistoricoPecas('${p.id}')">Ver histórico</button>
       </div>
       <div id="pecas-list-${p.id}">
         ${
@@ -5240,7 +5232,7 @@ function abrirProc(id){
                 </div>
               </div>`).join('')
             }</div>`
-          : '<div style="font-size:12px;color:var(--text3)">Nenhuma peca produzida neste processo.</div>'
+          : '<div style="font-size:12px;color:var(--text3)">Nenhuma peça produzida neste processo.</div>'
         }
       </div>
     </div>
@@ -5326,7 +5318,7 @@ function imprimirProcesso(id){
         ${p.honor?`<div class="meta"><div class="ml">Honorários</div><div class="mv">${p.honor}${p.honorStatus?' · '+p.honorStatus:''}</div></div>`:''}
       </div>
     </div>
-    ${p.proxacao?`<div class="proxacao"><div style="font-size:10px;color:#b08820;letter-spacing:2px;text-transform:uppercase;margin-bottom:4px;">⚡ Próxima Ação Imediata</div><div style="font-size:15px;font-weight:700;">${p.proxacao}</div></div>`:''}
+    ${p.proxacao?`<div class="proxacao"><div style="font-size:10px;color:#b08820;letter-spacing:2px;text-transform:uppercase;margin-bottom:4px;">Próxima ação</div><div style="font-size:15px;font-weight:700;">${p.proxacao}</div></div>`:''}
     <div class="card"><h2>Descrição Estratégica</h2><p style="white-space:pre-wrap">${p.descricao||'—'}</p></div>
     ${(p.frentes||[]).length?`<div class="card"><h2>Frentes Processuais</h2><ul>${p.frentes.map(f=>`<li>${f}</li>`).join('')}</ul></div>`:''}
     ${(p.provas||[]).length?`<div class="card"><h2>Provas e Documentos</h2><ul>${p.provas.map(pr=>`<li>${pr}</li>`).join('')}</ul></div>`:''}
@@ -5519,7 +5511,7 @@ C) Ações concretas para aumentar as chances de êxito`;
     if(container2) container2.innerHTML='<div class="ia-txt">'+lexEscape(_analiseCache[procId][aba]).replace(/\n/g,'<br>')+'</div>';
   } catch(e){
     const container2 = document.getElementById('ia-content-'+procId);
-    if(container2) container2.innerHTML='<div class="ia-txt" style="color:var(--red)">Servidor offline. Tente novamente.</div>';
+    if(container2) container2.innerHTML='<div class="ia-txt" style="color:var(--red)">O servidor não respondeu. Tente de novo.</div>';
   }
 }
 
@@ -5660,7 +5652,7 @@ function salvarProc(){
     const _ep=getProcs().find(x=>x.id==_editedId);
     lexConsciencia(parseInt(_editedId), 'Processo editado: '+nome+' | Área: '+(document.getElementById('f-area')?.value||'?')+' | Setor: '+(document.getElementById('f-setor')?.value||'?')+' | Status: '+(_ep?.status||'?'), 'Edição de processo');
   }
-  toast('✓ Processo salvo com sucesso!');
+  toast('✓ Processo salvo.');
   renderProcessos(); ir('processos',document.querySelector('.nav-btn[onclick*="processos"]'));
 }
 function excluirProc(id){if(!confirm('Excluir este processo permanentemente?'))return;saveProcs(getProcs().filter(p=>String(p.id)!==String(id)));atualizarUrgentes();ir('processos',document.querySelector('.nav-btn[onclick*="processos"]'));}
@@ -5738,7 +5730,7 @@ function editarPrazoProc(procId){
     <div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;font-weight:600;margin-bottom:4px">⚖️ Prazo — ${p.nome.substring(0,36)}</div>
     <div style="font-size:11px;color:var(--text3);margin-bottom:14px">${lexEscape(p.partes)}</div>
     <div class="fg"><label class="fl">Data REAL do prazo (dd/mm/aaaa)</label><input class="fi" id="_epR" value="${p.prazoReal||p.prazo||''}" placeholder="15/04/2026"></div>
-    <div style="font-size:11px;color:var(--text3);margin-bottom:10px">O Lex define o alerta 3 dias antes automaticamente.</div>
+    <div style="font-size:11px;color:var(--text3);margin-bottom:10px">O LEX avisa 3 dias antes.</div>
     <div class="fg"><label class="fl">Próxima ação</label><input class="fi" id="_epP" value="${p.proxacao||''}" placeholder="Ex: Protocolar contestação"></div>
     <div style="display:flex;gap:8px;margin-top:6px">
       <button class="btn-cancel" onclick="document.getElementById('_calNovOv').remove()">Cancelar</button>
@@ -5949,7 +5941,7 @@ function trocarRankingStats(modo){
 // ═══════════════ JURISPRUDÊNCIA ═══════════════
 function renderJuris(){
   if(!podePeticao()){
-    document.getElementById('content').innerHTML='<div style="padding:40px;text-align:center"><div style="font-size:48px;margin-bottom:16px">🔒</div><div style="font-size:18px;color:var(--text);font-weight:600;margin-bottom:8px">Acesso Restrito</div><div style="font-size:13px;color:var(--text3)">Jurisprudência é exclusiva para o CEO.<br>Solicite ao Administrador a liberação.</div></div>';
+    document.getElementById('content').innerHTML='<div style="padding:40px;text-align:center"><div style="font-size:48px;margin-bottom:16px">🔒</div><div style="font-size:18px;color:var(--text);font-weight:600;margin-bottom:8px">Acesso restrito</div><div style="font-size:13px;color:var(--text3)">Esta tela é só do administrador.<br>Peça a liberação a ele.</div></div>';
     return;
   }
   const ps=getProcs();
@@ -5961,7 +5953,7 @@ function renderJuris(){
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px">
         <div>
           <div style="font-family:Arial,Helvetica,sans-serif;font-size:13px;font-weight:700;color:var(--text)">📚 Pesquisa de Jurisprudência</div>
-          <div style="font-size:12px;color:var(--text3);margin-top:4px">Busca inteligente com IA · Análise de aplicabilidade · Estratégia baseada em precedentes reais</div>
+          <div style="font-size:12px;color:var(--text3);margin-top:4px">Busca de decisões, com a fonte, e o que elas mudam no seu caso</div>
         </div>
       </div>
     </div>
@@ -6043,7 +6035,7 @@ function renderJuris(){
         <div style="text-align:center;padding:30px 16px;color:var(--text3)">
           <div style="font-size:40px;margin-bottom:12px;opacity:0.3">📚</div>
           <div style="font-size:13px;font-weight:600;color:var(--text2);margin-bottom:6px">Pronto para pesquisar</div>
-          <div style="font-size:11px;line-height:1.5">Descreva o tema ou selecione um processo.<br>O Lex busca jurisprudência e analisa aplicabilidade.</div>
+          <div style="font-size:11px;line-height:1.5">Descreva o tema ou selecione um processo.<br>O LEX busca as decisões e diz se servem ao caso.</div>
         </div>
       </div>
     </div>`;
@@ -6222,18 +6214,18 @@ async function buscarJuris(){
 // ═══════════════ GERADOR DE PETIÇÃO ═══════════════
 function renderPeticao(){
   if(!podePeticao()){
-    document.getElementById('content').innerHTML='<div style="padding:40px;text-align:center"><div style="font-size:48px;margin-bottom:16px">🔒</div><div style="font-size:18px;color:var(--text);font-weight:600;margin-bottom:8px">Acesso Restrito</div><div style="font-size:13px;color:var(--text3)">O Gerador de Peças é exclusivo para Advogados.<br>Solicite ao Administrador a liberação.</div></div>';
+    document.getElementById('content').innerHTML='<div style="padding:40px;text-align:center"><div style="font-size:48px;margin-bottom:16px">🔒</div><div style="font-size:18px;color:var(--text);font-weight:600;margin-bottom:8px">Acesso restrito</div><div style="font-size:13px;color:var(--text3)">Esta tela é só dos advogados.<br>Peça a liberação a ele.</div></div>';
     return;
   }
   const ps=getProcs();
   document.getElementById('content').innerHTML=`
-    <div style="font-size:13px;color:var(--text2);font-weight:300;margin-bottom:20px">Selecione um processo e o tipo de peça. A IA gerará um rascunho completo para você revisar e adaptar.</div>
+    <div style="font-size:13px;color:var(--text2);font-weight:300;margin-bottom:20px">Escolha o processo e o tipo de peça. A minuta sai para a sua revisão.</div>
     <div class="form-row" style="margin-bottom:14px">
       <div class="fg"><label class="fl">Processo</label><select class="fs" id="pet-proc2"><option value="">— Selecione —</option>${ps.map(p=>`<option value="${p.id}">${lexEscape(p.nome)}</option>`).join('')}</select></div>
-      <div class="fg"><label class="fl">Tipo de Peça</label><select class="fs" id="pet-tipo2"><option>Petição Inicial</option><optgroup label="── Iniciais ──"><option>Ação Ordinária</option><option>Ação de Obrigação de Fazer/Não Fazer</option><option>Ação Declaratória</option><option>Ação Constitutiva</option><option>Ação Condenatória</option><option>Ação Monitória</option><option>Ação de Consignação em Pagamento</option><option>Ação Possessória</option><option>Ação de Despejo</option><option>Ação de Usucapião</option><option>Ação Rescisória</option><option>Ação Anulatória</option><option>Ação Civil Pública</option></optgroup><optgroup label="── Defesa ──"><option>Contestação</option><option>Reconvenção</option><option>Exceção de Pré-Executividade</option><option>Embargos à Execução</option><option>Embargos de Terceiro</option><option>Impugnação ao Cumprimento de Sentença</option><option>Impugnação ao Valor da Causa</option></optgroup><optgroup label="── Recursos ──"><option>Recurso de Apelação</option><option>Agravo de Instrumento</option><option>Agravo Interno</option><option>Embargos de Declaração</option><option>Recurso Especial (REsp)</option><option>Recurso Extraordinário (RE)</option><option>Recurso Inominado (JEC)</option><option>Contrarrazões de Apelação</option><option>Contrarrazões de Agravo</option><option>Contrarrazões de REsp</option></optgroup><optgroup label="── Incidentais ──"><option>Petição Simples / Juntada</option><option>Manifestação</option><option>Memoriais</option><option>Réplica</option><option>Pedido de Tutela de Urgência</option><option>Pedido de Tutela de Evidência</option><option>Pedido de Efeito Suspensivo</option><option>Pedido de Reconsideração</option><option>Pedido de Justiça Gratuita</option><option>Quesitos para Perito</option><option>Impugnação ao Laudo Pericial</option><option>Aditamento à Petição Inicial</option></optgroup><optgroup label="── Execução ──"><option>Cumprimento de Sentença</option><option>Execução de Título Extrajudicial</option><option>Execução de Alimentos</option><option>Execução Fiscal</option></optgroup><optgroup label="── Mandados/Habeas ──"><option>Mandado de Segurança</option><option>Habeas Corpus</option><option>Habeas Data</option></optgroup><optgroup label="── Família ──"><option>Ação de Divórcio</option><option>Ação de Alimentos</option><option>Ação de Guarda</option><option>Ação de Investigação de Paternidade</option><option>Inventário e Partilha</option><option>Alvará Judicial</option></optgroup><optgroup label="── Previdenciário ──"><option>Ação Concessória de Benefício (INSS)</option><option>Ação Revisional de Benefício</option><option>Ação BPC/LOAS</option><option>Ação Acidentária</option></optgroup><optgroup label="── Trabalhista ──"><option>Reclamação Trabalhista</option><option>Recurso Ordinário Trabalhista</option><option>Defesa Trabalhista</option></optgroup><optgroup label="── Tributário ──"><option>Impugnação a Auto de Infração</option><option>Recurso Administrativo (CARF)</option><option>Ação de Repetição de Indébito</option><option>Embargos à Execução Fiscal</option><option>PERDCOMP</option></optgroup><optgroup label="── Criminal ──"><option>Defesa Prévia</option><option>Alegações Finais</option><option>Resposta à Acusação</option><option>Habeas Corpus Criminal</option><option>Queixa-Crime</option></optgroup><optgroup label="── Perícia ──"><option>Laudo Pericial Contábil</option><option>Laudo Pericial Técnico</option><option>Parecer Técnico</option></optgroup><optgroup label="── Extrajudicial ──"><option>Notificação Extrajudicial</option><option>Procuração Ad Judicia</option><option>Parecer Jurídico</option><option>Requerimento Administrativo</option><option>Contrato</option></optgroup><optgroup label="── Lex Decide ──"><option>🤖 O Lex sugere a melhor peça</option></optgroup></select></div>
+      <div class="fg"><label class="fl">Tipo de Peça</label><select class="fs" id="pet-tipo2"><option>Petição Inicial</option><optgroup label="── Iniciais ──"><option>Ação Ordinária</option><option>Ação de Obrigação de Fazer/Não Fazer</option><option>Ação Declaratória</option><option>Ação Constitutiva</option><option>Ação Condenatória</option><option>Ação Monitória</option><option>Ação de Consignação em Pagamento</option><option>Ação Possessória</option><option>Ação de Despejo</option><option>Ação de Usucapião</option><option>Ação Rescisória</option><option>Ação Anulatória</option><option>Ação Civil Pública</option></optgroup><optgroup label="── Defesa ──"><option>Contestação</option><option>Reconvenção</option><option>Exceção de Pré-Executividade</option><option>Embargos à Execução</option><option>Embargos de Terceiro</option><option>Impugnação ao Cumprimento de Sentença</option><option>Impugnação ao Valor da Causa</option></optgroup><optgroup label="── Recursos ──"><option>Recurso de Apelação</option><option>Agravo de Instrumento</option><option>Agravo Interno</option><option>Embargos de Declaração</option><option>Recurso Especial (REsp)</option><option>Recurso Extraordinário (RE)</option><option>Recurso Inominado (JEC)</option><option>Contrarrazões de Apelação</option><option>Contrarrazões de Agravo</option><option>Contrarrazões de REsp</option></optgroup><optgroup label="── Incidentais ──"><option>Petição Simples / Juntada</option><option>Manifestação</option><option>Memoriais</option><option>Réplica</option><option>Pedido de Tutela de Urgência</option><option>Pedido de Tutela de Evidência</option><option>Pedido de Efeito Suspensivo</option><option>Pedido de Reconsideração</option><option>Pedido de Justiça Gratuita</option><option>Quesitos para Perito</option><option>Impugnação ao Laudo Pericial</option><option>Aditamento à Petição Inicial</option></optgroup><optgroup label="── Execução ──"><option>Cumprimento de Sentença</option><option>Execução de Título Extrajudicial</option><option>Execução de Alimentos</option><option>Execução Fiscal</option></optgroup><optgroup label="── Mandados/Habeas ──"><option>Mandado de Segurança</option><option>Habeas Corpus</option><option>Habeas Data</option></optgroup><optgroup label="── Família ──"><option>Ação de Divórcio</option><option>Ação de Alimentos</option><option>Ação de Guarda</option><option>Ação de Investigação de Paternidade</option><option>Inventário e Partilha</option><option>Alvará Judicial</option></optgroup><optgroup label="── Previdenciário ──"><option>Ação Concessória de Benefício (INSS)</option><option>Ação Revisional de Benefício</option><option>Ação BPC/LOAS</option><option>Ação Acidentária</option></optgroup><optgroup label="── Trabalhista ──"><option>Reclamação Trabalhista</option><option>Recurso Ordinário Trabalhista</option><option>Defesa Trabalhista</option></optgroup><optgroup label="── Tributário ──"><option>Impugnação a Auto de Infração</option><option>Recurso Administrativo (CARF)</option><option>Ação de Repetição de Indébito</option><option>Embargos à Execução Fiscal</option><option>PERDCOMP</option></optgroup><optgroup label="── Criminal ──"><option>Defesa Prévia</option><option>Alegações Finais</option><option>Resposta à Acusação</option><option>Habeas Corpus Criminal</option><option>Queixa-Crime</option></optgroup><optgroup label="── Perícia ──"><option>Laudo Pericial Contábil</option><option>Laudo Pericial Técnico</option><option>Parecer Técnico</option></optgroup><optgroup label="── Extrajudicial ──"><option>Notificação Extrajudicial</option><option>Procuração Ad Judicia</option><option>Parecer Jurídico</option><option>Requerimento Administrativo</option><option>Contrato</option></optgroup><optgroup label="── Lex Decide ──"><option>Sugerir a peça</option></optgroup></select></div>
     </div>
     <div class="fg"><label class="fl">Instruções adicionais</label><textarea class="fta" id="pet-instr2" placeholder="Ex: Focar no argumento X, incluir jurisprudência do STJ sobre Y..."></textarea></div>
-    <button class="btn-primary" style="margin-bottom:20px" onclick="gerarPeticaoInline()">🤖 Gerar Peça com IA</button>
+    <button class="btn-primary" style="margin-bottom:20px" onclick="gerarPeticaoInline()">Gerar a peça</button>
     <div id="pet-result2"></div>`;
 }
 // Alias para compatibilidade com o modal antigo
@@ -6260,8 +6252,8 @@ async function gerarPeticaoInline(){
     const listHTML = faltando.map(c=>`<li style="color:var(--orange);margin-bottom:4px;">⚠ ${c.label}</li>`).join('');
     el.innerHTML=`
       <div style="background:var(--orange-soft);border:1px solid color-mix(in srgb, var(--orange) 27%, transparent);border-left:3px solid var(--orange);border-radius:10px;padding:16px 20px;margin-bottom:14px;">
-        <div style="font-size:13px;font-weight:700;color:var(--orange);margin-bottom:8px;">⚠ VALIDAÇÃO PRÉ-REDAÇÃO — Dados incompletos</div>
-        <div style="font-size:12px;color:var(--text2);margin-bottom:10px;">Para gerar uma peça de qualidade, complete os dados faltantes:</div>
+        <div style="font-size:13px;font-weight:700;color:var(--orange);margin-bottom:8px;">Faltam dados</div>
+        <div style="font-size:12px;color:var(--text2);margin-bottom:10px;">Complete antes de gerar a peça:</div>
         <ul style="font-size:12px;padding-left:16px;margin:0 0 12px;">${listHTML}</ul>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <button onclick="editarProc('${p.id}')" style="background:var(--accent);border:none;border-radius:8px;padding:9px 16px;color:#fff;font-family:Arial,Helvetica,sans-serif;font-size:12px;font-weight:700;cursor:pointer;">✏ Completar dados do processo</button>
@@ -6276,7 +6268,7 @@ async function gerarPeticaoInline(){
 
 async function _gerarPeticaoForcado(pid, tipo, instr){
   const el=document.getElementById('pet-result2');
-  el.innerHTML='<div style="font-size:13px;color:var(--text3);font-style:italic">⏳ Gerando peça... isso pode levar alguns segundos.</div>';
+  el.innerHTML='<div style="font-size:13px;color:var(--text3);font-style:italic">Gerando a peça…</div>';
   const p=getProcs().find(x=>x.id==pid);
   const esc = getEscritorio();
   const juizes = JSON.parse(localStorage.getItem(JK)||'[]');
@@ -6332,7 +6324,7 @@ function imprimirTexto(txt,titulo){const w=window.open('','_blank');w.document.w
 // ═══════════════ JUÍZES ═══════════════
 function renderJuizes(){
   if(!podePeticao()){
-    document.getElementById('content').innerHTML='<div style="padding:40px;text-align:center"><div style="font-size:48px;margin-bottom:16px">🔒</div><div style="font-size:18px;color:var(--text);font-weight:600;margin-bottom:8px">Acesso Restrito</div><div style="font-size:13px;color:var(--text3)">Perfil de Juízes é exclusivo para o CEO.<br>Solicite ao Administrador a liberação.</div></div>';
+    document.getElementById('content').innerHTML='<div style="padding:40px;text-align:center"><div style="font-size:48px;margin-bottom:16px">🔒</div><div style="font-size:18px;color:var(--text);font-weight:600;margin-bottom:8px">Acesso restrito</div><div style="font-size:13px;color:var(--text3)">Esta tela é só do administrador.<br>Peça a liberação a ele.</div></div>';
     return;
   }
   const j=JSON.parse(localStorage.getItem(JK)||'[]');window._juizes=j;
@@ -6365,7 +6357,7 @@ function renderJuizes(){
     <div style="background:linear-gradient(135deg,#6366f115,var(--surface));border:1px solid #6366f133;border-radius:16px;padding:16px 20px;margin-bottom:16px">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px">
         <div>
-          <div style="font-family:Arial,Helvetica,sans-serif;font-size:13px;font-weight:700;color:var(--text)">⚖️ Inteligência Judicial</div>
+          <div style="font-family:Arial,Helvetica,sans-serif;font-size:13px;font-weight:700;color:var(--text)">Perfil do julgador</div>
           <div style="font-size:12px;color:var(--text3);margin-top:4px">${todosJuizes.length} magistrado${todosJuizes.length!==1?'s':''} mapeado${todosJuizes.length!==1?'s':''} · ${analisados.length} com perfil completo · ${juizesProc.length} extraído${juizesProc.length!==1?'s':''} de processos</div>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
@@ -6406,10 +6398,10 @@ function renderJuizes(){
 
     <!-- BUSCA RÁPIDA -->
     <div style="background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:16px 20px;margin-bottom:20px">
-      <div style="font-size:12px;font-weight:700;color:var(--text);margin-bottom:10px;display:flex;align-items:center;gap:6px">🔍 Pesquisa Inteligente de Magistrado</div>
+      <div style="font-size:12px;font-weight:700;color:var(--text);margin-bottom:10px;display:flex;align-items:center;gap:6px">Pesquisar um julgador</div>
       <div style="font-size:11px;color:var(--text3);margin-bottom:10px;line-height:1.5">Formulário completo: nome, UF, município, comarca/vara, nº do processo, vínculo com processo do Lex e anexo de PDFs (o Lex lê automaticamente os PDFs — até 100 páginas por chamada, com chunking).</div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <button class="btn-primary" style="padding:10px 20px;font-size:12px;white-space:nowrap" onclick="_juizAbrirPesquisa()">🤖 Abrir Formulário de Pesquisa Completo</button>
+        <button class="btn-primary" style="padding:10px 20px;font-size:12px;white-space:nowrap" onclick="_juizAbrirPesquisa()">Abrir a pesquisa</button>
       </div>
     </div>
 
@@ -6508,8 +6500,8 @@ function renderJuizes(){
       <div style="padding:10px 14px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px;flex-wrap:wrap">
         <span style="font-size:16px">🧠</span>
         <div style="flex:1;min-width:100px">
-          <div style="font-size:12px;font-weight:700;color:var(--text)">Debater Estratégia Judicial com o Lex</div>
-          <div style="font-size:9px;color:var(--text3)">Discuta perfis, compartilhe decisões. O Lex discorda quando necessário.</div>
+          <div style="font-size:12px;font-weight:700;color:var(--text)">Discutir a estratégia com o LEX</div>
+          <div style="font-size:9px;color:var(--text3)">Traga decisões e discuta. O LEX diz quando discorda.</div>
         </div>
         <label style="cursor:pointer;font-size:9px;font-weight:600;display:inline-flex;align-items:center;gap:3px;border:1px solid var(--border);border-radius:6px;padding:4px 8px;color:var(--text2);background:var(--surface)" onmouseover="this.style.borderColor='var(--accent)'" onmouseout="this.style.borderColor='var(--border)'">
           📎 Anexar Decisão<input type="file" accept=".pdf,image/*,.docx,.txt" style="display:none" onchange="_juizAnexarDoc(this.files[0])">
@@ -6642,7 +6634,7 @@ async function _juizAbrirPesquisa(prefill){
 
   var html = ''
     + '<div style="padding:8px 2px 2px;max-width:720px">'
-    + '<div style="font-size:16px;font-weight:800;color:var(--text);margin-bottom:4px">⚖️ Pesquisa de Magistrado — Inteligência Judicial</div>'
+    + '<div style="font-size:16px;font-weight:800;color:var(--text);margin-bottom:4px">Pesquisar um julgador</div>'
     + '<div style="font-size:11px;color:var(--text3);margin-bottom:14px;line-height:1.5">Preencha o máximo de campos possível. Quanto mais contexto (principalmente <b>PDFs de decisões/despachos</b>), mais profunda será a análise.</div>'
     + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">'
     +   '<label style="font-size:11px;font-weight:700;color:var(--text2)">Nome do magistrado *'
@@ -6660,7 +6652,7 @@ async function _juizAbrirPesquisa(prefill){
     + '</div>'
     + '<div style="margin-top:14px;padding:12px;background:var(--surface2,#f8fafc);border:1px dashed var(--border);border-radius:10px">'
     +   '<div style="font-size:12px;font-weight:700;color:var(--text);margin-bottom:6px">📎 Anexar PDFs do processo (decisões, despachos, sentenças)</div>'
-    +   '<div style="font-size:10.5px;color:var(--text3);margin-bottom:8px;line-height:1.5">O Lex lê cada PDF automaticamente (chunking se grande — até 100 páginas por chamada), extrai doutrinadores citados, estilo, súmulas e tom.</div>'
+    +   '<div style="font-size:10.5px;color:var(--text3);margin-bottom:8px;line-height:1.5">O LEX lê cada PDF, até 100 páginas por vez, e separa autores citados, súmulas e estilo.</div>'
     +   '<input type="file" id="_pj_pdfs" accept="application/pdf,.pdf" multiple style="font-size:11px">'
     +   '<div id="_pj_pdfs_lista" style="margin-top:8px;font-size:11px;color:var(--text2)"></div>'
     + '</div>'
@@ -6670,7 +6662,7 @@ async function _juizAbrirPesquisa(prefill){
     + '</div>'
     + '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px;flex-wrap:wrap">'
     +   '<button class="btn-outline" style="padding:10px 16px;font-size:12px" onclick="closeModalPJ()">Cancelar</button>'
-    +   '<button class="btn-primary" id="_pj_btn_ok" style="padding:10px 22px;font-size:12px;font-weight:700" onclick="_juizPesquisarExec()">🤖 Analisar Magistrado</button>'
+    +   '<button class="btn-primary" id="_pj_btn_ok" style="padding:10px 22px;font-size:12px;font-weight:700" onclick="_juizPesquisarExec()">Analisar</button>'
     + '</div>'
     + '<div id="_pj_status" style="margin-top:10px;font-size:11px;color:var(--accent);min-height:16px"></div>'
     + '</div>';
@@ -6766,7 +6758,7 @@ async function _juizPesquisarExec(){
     if(d.error){
       if(st) st.textContent = '❌ '+d.error;
       toast('Erro: '+d.error, 'erro');
-      if(btn){ btn.disabled=false; btn.textContent='🤖 Analisar Magistrado'; }
+      if(btn){ btn.disabled=false; btn.textContent='Analisar'; }
       return;
     }
 
@@ -6812,7 +6804,7 @@ async function _juizPesquisarExec(){
     console.error('perfil-juiz fail', e);
     if(st) st.textContent = '❌ '+e.message;
     toast('Erro ao analisar: '+e.message, 'erro');
-    if(btn){ btn.disabled=false; btn.textContent='🤖 Analisar Magistrado'; }
+    if(btn){ btn.disabled=false; btn.textContent='Analisar'; }
   }
 }
 
@@ -6862,7 +6854,7 @@ function _juizVerPerfil(i){
   ov.innerHTML=`<section class="lex-sector" role="dialog" aria-modal="true" aria-label="Análise decisória" style="max-width:760px;width:100%;margin:auto;max-height:90dvh;overflow:auto">
     <button class="btn-outline" data-fechar style="float:right">Fechar</button><h2>Análise decisória</h2>
     <p>${lexEscape(jz.nome)} · ${lexEscape(jz.tribunal||'Tribunal não informado')}</p>
-    ${!novo?'<p>Este perfil é anterior à revisão de fontes. Reanalise para obter conclusões documentadas.</p>':`
+    ${!novo?'<p>Este perfil é anterior à revisão de fontes. Reanálise para obter conclusões documentadas.</p>':`
       <div class="lex-status">${pf.status==='material_insuficiente'?'Material insuficiente':'Achados para revisão do advogado'}</div>
       <p>${lexEscape(pf.advertencia)}</p>
       ${(pf.achados||[]).map(a=>`<article class="lex-sector" style="margin:12px 0"><h3>${lexEscape(a.categoria)}</h3><p>${lexEscape(a.observacao)}</p><blockquote>${lexEscape(a.trecho)}</blockquote><p>Fonte ${lexEscape(a.fonte_id)} · autoria a conferir</p><p><strong>Hipótese de aplicação:</strong> ${lexEscape(a.implicacao)}</p></article>`).join('')}
@@ -6903,7 +6895,7 @@ async function _juizGerarPecaModelo(i){
 
   var html = ''
     + '<div style="padding:4px 2px">'
-    + '<div style="font-size:15px;font-weight:800;color:var(--text);margin-bottom:10px">📝 Modelo de Petição — Ajustado ao Juiz</div>'
+    + '<div style="font-size:15px;font-weight:800;color:var(--text);margin-bottom:10px">Minuta no estilo do julgador</div>'
     + '<div style="font-size:11px;color:var(--text3);margin-bottom:14px;line-height:1.5">A peça será redigida com o tom, doutrinadores e jurisprudência que este magistrado costuma acolher.</div>'
     + '<label style="font-size:11px;font-weight:700;color:var(--text2)">Tipo de peça *'
     +   '<select id="_pm_tipo" class="fi" style="margin-top:4px">'
@@ -7001,7 +6993,7 @@ function addJuiz(){
   overlay.style.cssText='position:fixed;inset:0;background:#00000099;z-index:600;display:flex;align-items:center;justify-content:center;padding:16px';
   overlay.innerHTML=`
     <div style="background:var(--surface);border:1px solid var(--border2);border-radius:14px;width:100%;max-width:480px;padding:28px;">
-      <div style="font-family:Arial,Helvetica,sans-serif;font-size:18px;font-weight:600;color:var(--text);margin-bottom:20px;">⚖️ Cadastrar Magistrado</div>
+      <div style="font-family:Arial,Helvetica,sans-serif;font-size:18px;font-weight:600;color:var(--text);margin-bottom:20px;">Cadastrar julgador</div>
       ${['Nome do juiz / desembargador / ministro|juiz-nome','Tribunal (ex: TJMG, TRF-6)|juiz-trib','Vara / Câmara / Turma|juiz-vara'].map(f=>{const[l,id]=f.split('|');return`<div style="margin-bottom:12px;"><label style="font-size:10px;color:var(--text3);letter-spacing:2px;display:block;margin-bottom:5px;">${l.toUpperCase()}</label><input id="${id}" class="fi" style="width:100%"></div>`;}).join('')}
       <div style="margin-bottom:12px;"><label style="font-size:10px;color:var(--text3);letter-spacing:2px;display:block;margin-bottom:5px;">OBSERVAÇÕES SOBRE DECISÕES</label><textarea id="juiz-notas" class="fta" style="min-height:80px"></textarea></div>
       <div style="display:flex;gap:8px;justify-content:flex-end;">
@@ -7327,7 +7319,7 @@ function renderPreparacao(){
       <div style="font-size:16px">💡</div>
       <div style="flex:1;min-width:140px">
         <div style="font-size:12px;font-weight:700;color:var(--text)">Cadastro rápido por Telegram ou WhatsApp</div>
-        <div style="font-size:11px;color:var(--text3);margin-top:2px;line-height:1.5">Envie <code style="background:color-mix(in srgb, var(--accent) 13%, transparent);color:var(--accent);padding:1px 6px;border-radius:4px;font-size:10px">/novocaso</code> → tire fotos dos documentos → descreva o caso → o agente cadastra automaticamente!</div>
+        <div style="font-size:11px;color:var(--text3);margin-top:2px;line-height:1.5">Envie <code style="background:color-mix(in srgb, var(--accent) 13%, transparent);color:var(--accent);padding:1px 6px;border-radius:4px;font-size:10px">/novocaso</code> : mande as fotos dos documentos e descreva o caso. O LEX prepara o cadastro.</div>
       </div>
     </div>`;
 }
@@ -7372,9 +7364,9 @@ async function abrirModalPrep(id){
     
     <!-- AGENTE DE INTAKE — preenche dados automaticamente -->
     <div style="background:color-mix(in srgb, var(--green) 7%, transparent);border:1px solid color-mix(in srgb, var(--green) 20%, transparent);border-radius:10px;padding:12px;margin-bottom:12px">
-      <div style="font-weight:600;color:var(--green);font-size:12px;margin-bottom:8px">🤖 Agente de Intake — Descreva o caso</div>
+      <div style="font-weight:600;color:var(--green);font-size:12px;margin-bottom:8px">Descreva o caso</div>
       <div id="_pIntakeChat" style="max-height:180px;overflow-y:auto;margin-bottom:8px;font-size:12px;line-height:1.5">
-        <div style="background:var(--green);color:#fff;padding:8px 12px;border-radius:10px 10px 10px 4px;margin-bottom:6px;max-width:85%">🤖 Descreva o caso do cliente em texto livre. Eu preencho tudo automaticamente.</div>
+        <div style="background:var(--green);color:#fff;padding:8px 12px;border-radius:10px 10px 10px 4px;margin-bottom:6px;max-width:85%">Conte o caso do seu jeito. O LEX preenche os campos.</div>
       </div>
       <div style="display:flex;gap:6px">
         <input id="_pIntakeInput" class="fi" style="flex:1;font-size:12px" placeholder="Ex: Cliente João, 62 anos, quer BPC/LOAS, renda zero, deficiente visual..." onkeydown="if(event.key==='Enter'){event.preventDefault();_pIntakeSend();}">
@@ -7597,7 +7589,7 @@ REGRAS DE OURO:
       
       // Monta resposta visual COMPLETA
       let html = '<div style="background:var(--green);color:#fff;padding:10px 14px;border-radius:10px 10px 10px 4px;margin-bottom:6px;max-width:90%;line-height:1.5">';
-      html += '<strong>🤖 Caso analisado e preenchido:</strong><br>';
+      html += '<strong>Caso lido e campos preenchidos:</strong><br>';
       html += '👤 ' + (dados.nome || '—') + '<br>';
       html += '⚖️ ' + (dados.tipo || '—') + ' · ' + (dados.area || '—') + '<br>';
       html += '👥 ' + (dados.partes || '—') + '<br>';
@@ -7659,7 +7651,7 @@ REGRAS DE OURO:
       const docs = _CHECKLIST_DOCS[area] || _CHECKLIST_DOCS['Cível'];
       _renderChecklistPrep(area, docs, dados.docs_sugeridos || []);
       
-      chat.innerHTML += '<div style="background:color-mix(in srgb, var(--accent) 13%, transparent);color:var(--accent);padding:8px 12px;border-radius:8px;margin-top:4px;font-size:11px;font-weight:600">✅ Confira os dados acima e ajuste se necessário. Depois clique em SALVAR ou use os botões de encaminhamento.</div>';
+      chat.innerHTML += '<div style="background:color-mix(in srgb, var(--accent) 13%, transparent);color:var(--accent);padding:8px 12px;border-radius:8px;margin-top:4px;font-size:11px;font-weight:600">Confira os dados, ajuste o que precisar e salve.</div>';
     } else {
       chat.innerHTML += '<div style="background:var(--green);color:#fff;padding:8px 12px;border-radius:10px 10px 10px 4px;margin-bottom:6px;max-width:85%">🤖 ' + resposta.replace(/\n/g,'<br>').substring(0,500) + '</div>';
     }
@@ -7686,7 +7678,7 @@ function _pIntakeAgenteAnalisou(nomeArq, dados) {
   chat.innerHTML += '<div style="background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:10px 14px;border-radius:10px;margin-bottom:6px;max-width:90%;font-size:12px;line-height:1.55">'
     + '<strong>📎 Documento anexado e analisado: ' + (nomeArq||'arquivo').replace(/</g,'&lt;') + '</strong><br>'
     + (resumo || '<em>sem dados estruturados</em>')
-    + '<div style="margin-top:6px;color:var(--text3);font-size:11px">Agora me conte em texto o que voce quer fazer: cadastrar, abrir processo novo, administrativo ou judicial? Posso sugerir o destino.</div>'
+    + '<div style="margin-top:6px;color:var(--text3);font-size:11px">Agora me conte em texto o que você quer fazer: cadastrar, abrir processo novo, administrativo ou judicial? Posso sugerir o destino.</div>'
     + '</div>';
   chat.scrollTop = chat.scrollHeight;
   // Dispara uma analise automatica usando o doc como contexto
@@ -7716,10 +7708,10 @@ async function _pIntakeEncaminhar(destino) {
         juiz: dados.juiz || '',
         dadosOriginais: dados
       };
-      toast('Encaminhado para Setor de Pericia','ok');
+      toast('Encaminhado para Setor de Perícia','ok');
       document.getElementById('_pMOv')?.remove();
       ir('pericia', null);
-    } catch(e){ toast('Erro ao encaminhar pericia: '+(e.message||e),'erro'); }
+    } catch(e){ toast('Erro ao encaminhar perícia: '+(e.message||e),'erro'); }
     return;
   }
 
@@ -8112,11 +8104,11 @@ function _pRenderizarEvidencias(dados){
       // Sem evidencia = potencial alucinacao
       return `<div style="padding:6px 0;border-bottom:1px dashed var(--border);font-size:11px;background:#fef2f2;padding-left:6px;margin-left:-6px;border-radius:4px">
         <div style="color:#7f1d1d;font-weight:600">${lbl}: <span style="color:#991b1b">${String(val).substring(0,80).replace(/</g,'&lt;')}</span>${badge}</div>
-        <div style="color:#dc2626;font-size:10px;margin-top:2px">⚠ SEM CITAÇÃO do PDF — verifique manualmente, pode ser alucinação.</div>
+        <div style="color:#dc2626;font-size:10px;margin-top:2px">Sem trecho do PDF que comprove. Confira no documento.</div>
       </div>`;
     }
   }).join('');
-  return `<details style="background:var(--surface2);border-radius:10px;padding:10px 14px;margin-bottom:12px"><summary style="cursor:pointer;font-size:11px;font-weight:700;color:var(--text);letter-spacing:.5px">📖 EVIDÊNCIAS — de onde cada dado foi extraído (clique para expandir)</summary><div style="margin-top:8px">${linhas}</div></details>`;
+  return `<details style="background:var(--surface2);border-radius:10px;padding:10px 14px;margin-bottom:12px"><summary style="cursor:pointer;font-size:11px;font-weight:700;color:var(--text);letter-spacing:.5px">De onde veio cada dado</summary><div style="margin-top:8px">${linhas}</div></details>`;
 }
 
 function _pDiagnosticarProntidao(dados){
@@ -8196,17 +8188,17 @@ function _pConfirmarIntakeProcessoPronto(nomeArq, dados, diag){
   // Anti-alucinacao: se o servidor zerou algum campo por falta de evidencia, avisa
   const alertas2 = Array.isArray(dados.alertas_alucinacao) ? dados.alertas_alucinacao : [];
   const alertaPrBloco = alertas2.length
-    ? '<div style="background:#fee2e2;border:1px solid #dc2626;border-radius:10px;padding:10px 14px;margin:10px 0 12px;font-size:11px;color:#7f1d1d;line-height:1.5"><b style="color:#dc2626">⚠ ATENÇÃO — possível alucinação:</b><ul style="margin:6px 0 0 16px;padding:0">'+alertas2.slice(0,6).map(function(a){return '<li>'+String(a).replace(/</g,'&lt;')+'</li>';}).join('')+'</ul><div style="margin-top:6px;font-weight:600">Recomendo NÃO distribuir direto — envie para Autuação para validação.</div></div>'
+    ? '<div style="background:#fee2e2;border:1px solid #dc2626;border-radius:10px;padding:10px 14px;margin:10px 0 12px;font-size:11px;color:#7f1d1d;line-height:1.5"><b style="color:#dc2626">Dado sem comprovação no documento:</b><ul style="margin:6px 0 0 16px;padding:0">'+alertas2.slice(0,6).map(function(a){return '<li>'+String(a).replace(/</g,'&lt;')+'</li>';}).join('')+'</ul><div style="margin-top:6px;font-weight:600">Não distribua ainda. Mande para Casos novos e confira.</div></div>'
     : '';
   const ov = document.createElement('div');
   ov.id = '_pIntakeConfirm';
   ov.style.cssText = 'position:fixed;inset:0;background:#000000aa;z-index:600;display:flex;align-items:center;justify-content:center;padding:12px';
   ov.innerHTML = '<div style="background:var(--surface);border:1px solid var(--border2);border-radius:16px;max-width:560px;width:100%;max-height:92vh;overflow-y:auto;padding:22px">'
     +'<div style="display:flex;align-items:center;gap:10px;margin-bottom:4px">'
-    +'<div style="font-family:Arial,Helvetica,sans-serif;font-size:16px;font-weight:700;color:var(--text)">🤖 Agente Intake — Processo Pronto para Distribuição</div>'
+    +'<div style="font-family:Arial,Helvetica,sans-serif;font-size:16px;font-weight:700;color:var(--text)">Pronto para distribuir</div>'
     +'</div>'
     +'<div style="background:linear-gradient(135deg,#10b981,#059669);color:#fff;padding:10px 14px;border-radius:10px;margin:10px 0 12px;font-size:12px;line-height:1.5">'
-    +'<b>✅ Detectei que este processo JÁ ESTÁ PRONTO.</b><br>'
+    +'<b>Este processo parece pronto.</b><br>'
     +'Possui nº CNJ <b>'+num.replace(/</g,'&lt;')+'</b>, petição inicial, e qualificação de autor e réu.<br>'
     +'<b>Sugestão do agente:</b> enviar direto para o setor <b>'+setorLabel+'</b> (baseado em '+(dados.area||dados.area_direito||'área detectada')+').'
     +'</div>'
@@ -8241,7 +8233,7 @@ async function _pDistribuirDireto(setor){
   const pend = window._pIntakeDadosPend || {};
   const dados = pend.dados || {};
   const nomeArq = pend.nomeArq || 'documento';
-  if(!dados || !Object.keys(dados).length){ toast('Dados da análise perdidos — reanalise o PDF','erro'); return; }
+  if(!dados || !Object.keys(dados).length){ toast('Dados da análise perdidos — reanálise o PDF','erro'); return; }
   setor = (setor==='administrativo')?'administrativo':'judicial';
   const tipo = setor;
   const setorLabel = setor==='administrativo'?'Administrativo':'Judicial';
@@ -8412,7 +8404,7 @@ function _pConfirmarIntake(nomeArq, dados){
   // Alertas_alucinacao vindos do servidor (campos zerados por falta de evidencia)
   const alertas = Array.isArray(dados.alertas_alucinacao) ? dados.alertas_alucinacao : [];
   const alertaHtml = alertas.length
-    ? `<div style="background:#fee2e2;border:1px solid #dc2626;border-radius:10px;padding:10px 14px;margin-bottom:12px;font-size:11px;color:#7f1d1d;line-height:1.5"><b style="color:#dc2626">⚠ ATENÇÃO — possível alucinação detectada:</b><ul style="margin:6px 0 0 16px;padding:0">${alertas.slice(0,6).map(a=>`<li>${String(a).replace(/</g,'&lt;')}</li>`).join('')}</ul><div style="margin-top:6px;font-weight:600">Recomendo revisar MANUALMENTE antes de confirmar.</div></div>`
+    ? `<div style="background:#fee2e2;border:1px solid #dc2626;border-radius:10px;padding:10px 14px;margin-bottom:12px;font-size:11px;color:#7f1d1d;line-height:1.5"><b style="color:#dc2626">Dado sem comprovação no documento:</b><ul style="margin:6px 0 0 16px;padding:0">${alertas.slice(0,6).map(a=>`<li>${String(a).replace(/</g,'&lt;')}</li>`).join('')}</ul><div style="margin-top:6px;font-weight:600">Confira no documento antes de confirmar.</div></div>`
     : '';
   const confExtr = String(dados.confianca_extracao||'').toLowerCase();
   const confHtml = confExtr ? `<div style="display:inline-block;padding:3px 10px;border-radius:12px;font-size:10px;font-weight:700;margin-bottom:8px;background:${confExtr==='alta'?'#dcfce7':confExtr==='media'?'#fef3c7':'#fee2e2'};color:${confExtr==='alta'?'#166534':confExtr==='media'?'#854d0e':'#7f1d1d'}">Confiança: ${confExtr.toUpperCase()}</div>` : '';
@@ -8434,8 +8426,8 @@ function _pConfirmarIntake(nomeArq, dados){
   ov.id = '_pIntakeConfirm';
   ov.style.cssText = 'position:fixed;inset:0;background:#000000aa;z-index:600;display:flex;align-items:center;justify-content:center;padding:12px';
   ov.innerHTML = `<div style="background:var(--surface);border:1px solid var(--border2);border-radius:16px;max-width:560px;width:100%;max-height:90vh;overflow-y:auto;padding:22px">
-    <div style="font-family:Arial,Helvetica,sans-serif;font-size:16px;font-weight:700;margin-bottom:4px;color:var(--text)">🤖 Agente Intake — Confirmação</div>
-    <div style="font-size:11px;color:var(--text3);margin-bottom:10px">Extraí os seguintes dados de <b>${(nomeArq||'arquivo').replace(/</g,'&lt;')}</b>. <b style="color:var(--orange,#f59e0b)">Confira ANTES de cadastrar</b> — dados errados comprometem todo o trabalho.</div>
+    <div style="font-family:Arial,Helvetica,sans-serif;font-size:16px;font-weight:700;margin-bottom:4px;color:var(--text)">Confira os dados</div>
+    <div style="font-size:11px;color:var(--text3);margin-bottom:10px">Extraí os seguintes dados de <b>${(nomeArq||'arquivo').replace(/</g,'&lt;')}</b>. <b style="color:var(--orange,#f59e0b)">Confira antes de cadastrar</b> .</div>
     ${confHtml}
     ${alertaHtml}
     <div style="background:var(--surface2);border-radius:10px;padding:10px 14px;margin-bottom:12px">${linhasHtml}</div>
@@ -8678,8 +8670,8 @@ function renderPericia(){
   c.innerHTML = `
   <div style="max-width:1100px;margin:0 auto;padding:18px;">
     <div style="background:linear-gradient(135deg,#9333ea,#6366f1);padding:16px;border-radius:12px;color:#fff;margin-bottom:16px;">
-      <div style="font-size:18px;font-weight:800;">🔬 Setor de Pericia — Perito Contabil/Financeiro</div>
-      <div style="font-size:12px;opacity:.9;margin-top:4px;">Triagem e minuta em modelo jurídico forte, com segunda revisão, cálculos controlados e validação humana.</div>
+      <div style="font-size:18px;font-weight:800;">🔬 Setor de Perícia — Perito Contabil/Financeiro</div>
+      <div style="font-size:12px;opacity:.9;margin-top:4px;">O LEX confere os documentos, calcula e prepara a minuta. Você revisa e assina.</div>
     </div>
 
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px;" class="pericia-grid">
@@ -8689,14 +8681,14 @@ function renderPericia(){
           <option value="">— sem processo vinculado —</option>
           ${procOpts}
         </select>
-        <div style="font-size:11px;color:var(--text2);margin-top:6px;">Se vincular, o laudo sera anexado aos andamentos/pecas do processo.</div>
+        <div style="font-size:11px;color:var(--text2);margin-top:6px;">Se vincular, o laudo será anexado aos andamentos/pecas do processo.</div>
       </div>
 
       <div style="background:var(--card);padding:14px;border-radius:10px;border:1px solid var(--border);">
-        <div style="font-weight:700;margin-bottom:8px;">2. Tipo de pericia</div>
+        <div style="font-weight:700;margin-bottom:8px;">2. Tipo de perícia</div>
         <select id="per_tipo" onchange="window._periciaState.tipo=this.value" style="width:100%;padding:8px;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:6px;">
-          <option value="contabil" ${st.tipo==='contabil'?'selected':''}>Contabil</option>
-          <option value="calculo_judicial" ${st.tipo==='calculo_judicial'?'selected':''}>Calculo Judicial</option>
+          <option value="contabil" ${st.tipo==='contabil'?'selected':''}>Contábil</option>
+          <option value="calculo_judicial" ${st.tipo==='calculo_judicial'?'selected':''}>Cálculo Judicial</option>
           <option value="analise_financeira" ${st.tipo==='analise_financeira'?'selected':''}>Analise Financeira</option>
           <option value="tributaria" ${st.tipo==='tributaria'?'selected':''}>Tributaria</option>
         </select>
@@ -8704,20 +8696,20 @@ function renderPericia(){
     </div>
 
     <div style="background:var(--card);padding:14px;border-radius:10px;border:1px solid var(--border);margin-bottom:14px;">
-      <div style="font-weight:700;margin-bottom:8px;">3. Objetivo da pericia</div>
+      <div style="font-weight:700;margin-bottom:8px;">3. Objetivo da perícia</div>
       <textarea id="per_obj" placeholder="Ex: Apurar evolucao da divida entre jan/2020 e dez/2024 conforme contrato de financiamento; verificar juros abusivos e correcao monetaria..." style="width:100%;min-height:80px;padding:8px;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:6px;resize:vertical;">${st.objetivo||''}</textarea>
     </div>
 
     <div style="background:var(--card);padding:14px;border-radius:10px;border:1px solid var(--border);margin-bottom:14px;">
-      <div style="font-weight:700;margin-bottom:8px;">4. Documentos para a pericia</div>
+      <div style="font-weight:700;margin-bottom:8px;">4. Documentos para a perícia</div>
       <input type="file" id="per_files" accept=".pdf,.txt,.png,.jpg,.jpeg" multiple onchange="_periciaUp(this)" style="margin-bottom:8px;">
       <div id="per_docs_list" style="font-size:12px;">${_periciaRenderDocsList()}</div>
-      <div style="font-size:11px;color:var(--text2);margin-top:6px;">PDFs e imagens sao analisados e extraidos automaticamente. Anexe contratos, tabelas, extratos, memorias de calculo.</div>
+      <div style="font-size:11px;color:var(--text2);margin-top:6px;">PDFs e imagens são analisados e extraidos automaticamente. Anexe contratos, tabelas, extratos, memórias de calculo.</div>
     </div>
 
     <div style="display:flex;gap:10px;margin-bottom:14px;flex-wrap:wrap;">
-      <button class="btn-primary" onclick="_periciaTriagem()" style="background:#0ea5e9;color:#fff;padding:10px 16px;border:none;border-radius:8px;cursor:pointer;font-weight:700;">🔍 Fazer triagem técnica</button>
-      <button class="btn-primary" onclick="_periciaGerarLaudo()" style="background:#9333ea;color:#fff;padding:10px 16px;border:none;border-radius:8px;cursor:pointer;font-weight:700;">📋 Gerar minuta pericial revisada</button>
+      <button class="btn-primary" onclick="_periciaTriagem()" style="background:#0ea5e9;color:#fff;padding:10px 16px;border:none;border-radius:8px;cursor:pointer;font-weight:700;">Conferir os documentos</button>
+      <button class="btn-primary" onclick="_periciaGerarLaudo()" style="background:#9333ea;color:#fff;padding:10px 16px;border:none;border-radius:8px;cursor:pointer;font-weight:700;">Gerar a minuta</button>
       <button onclick="_periciaReset()" style="background:var(--bg);color:var(--text);padding:10px 14px;border:1px solid var(--border);border-radius:8px;cursor:pointer;">Limpar</button>
     </div>
 
@@ -8849,10 +8841,10 @@ function _periciaRenderTriagem(){
   const pontos = Array.isArray(t.pontos_duvidosos) ? t.pontos_duvidosos : [];
   r.innerHTML = `
   <div style="background:var(--card);padding:14px;border-radius:10px;border:1px solid var(--border);margin-bottom:12px;">
-    <div style="font-weight:700;margin-bottom:8px;">🔍 Resultado da Triagem</div>
+    <div style="font-weight:700;margin-bottom:8px;">Conferência dos documentos</div>
     ${ver.length?`<div style="margin-bottom:8px;"><b>Verificação de legibilidade:</b><ul style="margin:4px 0 0 16px;">${ver.map(v=>`<li>${v.nome||'?'} — ${v.legivel?'✅':'❌'} (${v.qualidade||'?'}) ${v.paginas_legiveis||0}/${v.paginas_total||0}pg ${v.motivo?('- '+v.motivo):''}</li>`).join('')}</ul></div>`:''}
     <div style="margin-bottom:8px;"><b>Tipo sugerido:</b> ${t.tipo_pericia_sugerido||'?'} — <i>${t.justificativa_tipo||''}</i></div>
-    <div style="margin-bottom:8px;"><b>Pronto para pericia:</b> ${t.pronto_para_pericia?'<span style=color:#10b981>SIM</span>':'<span style=color:#f59e0b>NAO — '+(t.motivo||'faltam docs')+'</span>'}</div>
+    <div style="margin-bottom:8px;"><b>Pronto para perícia:</b> ${t.pronto_para_pericia?'<span style=color:#10b981>SIM</span>':'<span style=color:#f59e0b>NAO — '+(t.motivo||'faltam docs')+'</span>'}</div>
     ${recebidos.length?`<div style="margin-bottom:8px;"><b>Docs recebidos:</b><ul style="margin:4px 0 0 16px;">${recebidos.map(d=>`<li>${d.doc||'?'} — ${d.descricao||''} <span style="color:var(--text2);">(${d.relevancia||'?'})</span></li>`).join('')}</ul></div>`:''}
     ${faltantes.length?`<div style="margin-bottom:8px;color:#f59e0b;"><b>Docs faltantes:</b><ul style="margin:4px 0 0 16px;">${faltantes.map(d=>`<li>${d}</li>`).join('')}</ul></div>`:''}
     ${perguntas.length?`<div style="margin-bottom:8px;"><b>Perguntas ao cliente/advogado:</b><ol style="margin:4px 0 0 16px;">${perguntas.map(q=>`<li>${q}</li>`).join('')}</ol></div>`:''}
@@ -8865,13 +8857,13 @@ async function _periciaGerarLaudo(){
   const st = window._periciaState;
   st.objetivo = document.getElementById('per_obj')?.value || st.objetivo;
   st.tipo = document.getElementById('per_tipo')?.value || st.tipo;
-  if(!st.objetivo){ toast('Informe o objetivo da pericia','erro'); return; }
+  if(!st.objetivo){ toast('Informe o objetivo da perícia','erro'); return; }
   if((st.docs||[]).some(d => !d.verificado)) {
     toast('Execute a triagem/verificacao de legibilidade antes de gerar o laudo.','erro');
     return;
   }
   const r = document.getElementById('per_resultado');
-  r.innerHTML = '<div style="padding:14px;background:var(--card);border-radius:8px;">📋 Gerando e revisando a minuta pericial (pode levar alguns minutos)...</div>';
+  r.innerHTML = '<div style="padding:14px;background:var(--card);border-radius:8px;">Preparando e revisando a minuta. Pode levar alguns minutos.</div>';
   try {
     const procs = (typeof getProcs==='function') ? (getProcs()||[]) : [];
     const proc = st.processo_id ? procs.find(p=>String(p.id)===String(st.processo_id)) : null;
@@ -8913,7 +8905,7 @@ function _periciaRenderLaudo(){
       ${st.processo_id?`<button onclick="_periciaAnexar()" style="background:#10b981;color:#fff;padding:8px 12px;border:none;border-radius:6px;cursor:pointer;">📎 Guardar minuta no processo [${st.processo_id}]</button>`:''}
       <button onclick="navigator.clipboard.writeText(window._periciaState.laudo||'');toast('Copiado','ok')" style="background:var(--bg);color:var(--text);padding:8px 12px;border:1px solid var(--border);border-radius:6px;cursor:pointer;">📋 Copiar</button>
     </div>
-    <div style="margin-bottom:10px;padding:9px 11px;background:var(--orange-soft);border-radius:8px;font-size:11px;color:var(--text2)">⚠ Dupla revisão por IA concluída. Revisão e aprovação humana continuam obrigatórias antes de assinar ou protocolar.</div>
+    <div style="margin-bottom:10px;padding:9px 11px;background:var(--orange-soft);border-radius:8px;font-size:11px;color:var(--text2)">A minuta foi revisada duas vezes pela IA. Confira tudo antes de assinar ou protocolar.</div>
     <pre style="white-space:pre-wrap;background:var(--bg);padding:12px;border-radius:6px;max-height:520px;overflow:auto;font-family:inherit;font-size:13px;line-height:1.5;">${(st.laudo||'').replace(/&/g,'&amp;').replace(/</g,'&lt;')}</pre>
   </div>`;
 }
@@ -8977,7 +8969,7 @@ const LEX_SETORES = [
 async function renderAgentes(){
   if(!podeConfig()){ document.getElementById('content').textContent='Acesso restrito ao Administrador.'; return; }
   const host=document.getElementById('content');
-  host.innerHTML='<section class="lex-central" id="lex-central"><h2>LEX · Central de agentes</h2><p>Consultando os agentes registrados no servidor…</p></section>';
+  host.innerHTML='<section class="lex-central" id="lex-central"><h2>Setores e especialistas</h2><p>Lendo os setores…</p></section>';
   const target=document.getElementById('lex-central');
   let status=null;
   try {
@@ -8985,9 +8977,9 @@ async function renderAgentes(){
     if(r.ok){ const d=await r.json(); if(d.ok && Array.isArray(d.agentes)) status=d; }
   } catch(e) { /* O painel continua acessível, sem afirmar disponibilidade. */ }
   if(!target.isConnected) return;
-  target.innerHTML=`<h2>LEX · Central de agentes</h2>
-    <p>Um assistente para acompanhar o escritório. Escolha o setor, vincule o processo e prepare sua solicitação.</p>
-    <div class="lex-status" role="status">${status?'Registro do servidor consultado. A execução com IA e a entrega pelos canais ainda precisam ser verificadas.':'Servidor não confirmou os agentes. Verifique a conexão ou a versão publicada.'}</div>
+  target.innerHTML=`<h2>Setores e especialistas</h2>
+    <p>Escolha o setor para ver o que ele faz.</p>
+    <div class="lex-status" role="status">${status?'O servidor respondeu. A IA e os canais são conferidos à parte.':'O servidor não respondeu. Tente de novo.'}</div>
     <button class="btn-primary" onclick="abrirChat(null)">Conversar com o LEX</button>
     <p>WhatsApp e Telegram compartilham o atendimento do servidor. Você não precisa criar um bot para cada setor.</p>
     <div class="lex-sector-grid">${LEX_SETORES.map((setor,i)=>{
@@ -8996,7 +8988,7 @@ async function renderAgentes(){
         <p>${lexEscape(setor.entrega)}</p><div class="lex-status">${!agente?'Registro não confirmado':agente.implementado?'Funções implementadas · operação a verificar':'Integração pendente'}</div>
         <button class="btn-outline" onclick="ir(LEX_SETORES[${i}].pagina)">Abrir setor</button></article>`;
     }).join('')}</div>
-    <p>Uma tarefa só deve aparecer como concluída após confirmar a gravação ou a entrega. Minutas e atos no tribunal exigem revisão do advogado.</p>`;
+    <p>Toda minuta e todo ato no tribunal passam pela revisão do advogado.</p>`;
 }
 
 function configurarAgente(){ renderAgentes(); }
@@ -9018,7 +9010,7 @@ async function processarComandoTelegram(txt, cfg){
 
   // /start
   if(lower==='/start'||lower==='oi'||lower==='olá'){
-    await enviarMsgTelegram('👋 <b>Lex Jurídico — Assistente IA</b>\n\nComandos disponíveis:\n\n/prazos — Próximos prazos\n/processos — Listar processos\n/peticao [nome] [tipo] — Gerar peça\n/processo [nome] — Detalhes do processo\n\nOu mande qualquer pergunta que respondo!');
+    await enviarMsgTelegram('👋 <b>LEX</b>\n\nComandos disponíveis:\n\n/prazos — Próximos prazos\n/processos — Listar processos\n/peticao [nome] [tipo] — Gerar peça\n/processo [nome] — Detalhes do processo\n\nOu mande qualquer pergunta que respondo!');
     return;
   }
 
@@ -9613,7 +9605,7 @@ async function aplicarPropostaGestor() {
       }
     }
 
-    document.getElementById('gestor-proposta').innerHTML = '<div style="padding:12px;color:var(--green);font-weight:700;text-align:center">✅ Aplicado com sucesso!</div>';
+    document.getElementById('gestor-proposta').innerHTML = '<div style="padding:12px;color:var(--green);font-weight:700;text-align:center">Gravado.</div>';
     _addMsgGestor('assistant', '✅ Atualização aplicada. O processo agora está atualizado no Lex. Posso ajudar com mais alguma coisa deste caso?');
     _gestorPropostaAtiva = null;
     // Re-renderiza o dashboard pra refletir mudança de status/setor/urgência
@@ -9842,7 +9834,7 @@ async function enviarChat(){
 - Advogado signatário: ${_esc.responsavel||'[advogado responsável não configurado]'} ${_esc.registro||''}`;
 
   const _prepsCtx=getPrep().slice(0,10).map(p=>`• [PREP] ${p.nome} | ${p.tipo||'—'} | Previsão: ${p.previsao||'—'} | Status: ${p.status}`).join('\n');
-  const sys=`Você é o Assessor Jurídico IA do ${_esc.nome||'escritório'} (${_esc.registro||''}). Seja técnico, preciso e direto. Linguagem formal jurídica brasileira. Cite jurisprudência real com números reais. NUNCA diga que não encontrou um processo sem antes verificar toda a lista abaixo — ela contém TODOS os ${ps.length} processos do escritório.
+  const sys=`Você é o LEX do ${_esc.nome||'escritório'} (${_esc.registro||''}). Seja técnico, preciso e direto. Linguagem formal jurídica brasileira. Cite jurisprudência só quando a fonte estiver no contexto; sem fonte, diga que não conferiu e não invente número. NUNCA diga que não encontrou um processo sem antes verificar toda a lista abaixo — ela contém TODOS os ${ps.length} processos do escritório.
 
 CASOS EM PREPARAÇÃO (ainda não distribuídos):
 ${_prepsCtx||'Nenhum'}
@@ -10063,7 +10055,7 @@ function salvarProcPdf(){
     atualizarUrgentes();
     fecharPdfModal();
     ['pdf-nome','pdf-num','pdf-partes','pdf-grupo','pdf-trib','pdf-prazo','pdf-proxacao','pdf-desc','pdf-frentes','pdf-valor'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
-    toast('✓ Novo processo cadastrado com sucesso!','ok');
+    toast('✓ Processo cadastrado.','ok');
     ir('processos',document.querySelector('.nav-btn[onclick*="processos"]'));
   }
 }
@@ -10113,7 +10105,7 @@ async function consultarLexManual(procId){
   if(!procId) return;
   const ps = getProcs();
   const p = ps.find(x=>String(x.id)===String(procId)||x.id==procId);
-  if(!p) { if(typeof toast==='function') toast('Processo nao encontrado','erro'); return; }
+  if(!p) { if(typeof toast==='function') toast('Processo não encontrado','erro'); return; }
   const ultimoAnd = _lexUltimoAndamento(p);
   const ctxAcao = ultimoAnd ? _lexTextoAndamento(ultimoAnd) : 'Consulta manual: analise a situacao atual do processo e oriente proximos passos.';
   if(typeof toast==='function') toast('🧠 Consultando Lex... (1 chamada IA)','info');
@@ -10221,7 +10213,7 @@ function _lexMostrarSugestao(procId, dados, proc){
     <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px">
       <div style="width:36px;height:36px;border-radius:10px;background:linear-gradient(135deg,var(--accent),var(--purple));display:flex;align-items:center;justify-content:center;font-size:18px;color:#fff">⚡</div>
       <div>
-        <div style="font-family:Arial,Helvetica,sans-serif;font-size:16px;font-weight:800;color:var(--text)">Lex — Análise Inteligente</div>
+        <div style="font-family:Arial,Helvetica,sans-serif;font-size:16px;font-weight:800;color:var(--text)">Leitura do LEX</div>
         <div style="font-size:11px;color:var(--text3)">Li o andamento e tenho sugestões</div>
       </div>
     </div>
@@ -10329,7 +10321,7 @@ function _lexAplicarSugestao(procId, dados){
   } else if(mudancas.length){
     cicloStatus(procId, 'andamento');
   }
-  toast('✓ Lex movimentou o processo!','ok');
+  toast('✓ Processo atualizado.','ok');
   
   // Re-abrir processo se estava aberto
   const detModal=document.querySelector('div[style*="position: fixed"][style*="z-index"]');
@@ -10951,8 +10943,8 @@ async function gerarParecerDivida() {
   // Indicador de carregamento
   const loadingId = 'parecer-loading-' + Date.now();
   resultado.innerHTML += `<div id="${loadingId}" style="background:var(--purple);color:#fff;padding:14px;border-radius:8px;margin-top:12px;text-align:center">
-    <div style="font-size:14px;font-weight:700">⏳ Elaborando Parecer Técnico...</div>
-    <div style="font-size:11px;margin-top:4px;opacity:.7">O agente está analisando os dados, instruções e documentos (~30-60s)</div>
+    <div style="font-size:14px;font-weight:700">Preparando o parecer…</div>
+    <div style="font-size:11px;margin-top:4px;opacity:.7">O LEX está lendo os dados e os documentos</div>
   </div>`;
   
   // Montar contexto para a IA
@@ -11264,7 +11256,7 @@ function salvarPlanilhaDivida() {
   });
   
   if (typeof saveProcs === 'function') saveProcs(ps);
-  alert('Planilha salva no processo com sucesso!');
+  alert('Planilha salva no processo.');
   fecharPlanilhaDividaModal();
 }
 
@@ -11290,7 +11282,7 @@ async function atualizarAndamentoProcessoExistente(){
   const ps = getProcs();
   const idx = ps.findIndex(p => String(p.id) === String(chatCtx.id));
   if(idx < 0){
-    alert('Processo nao encontrado.');
+    alert('Processo não encontrado.');
     return;
   }
   if(!ps[idx].andamentos) ps[idx].andamentos = [];
@@ -11311,14 +11303,14 @@ async function atualizarAndamentoProcessoExistente(){
     if(r.ok){
       const d = await r.json();
       if(d.versao) setVersaoLocal(d.versao);
-      toast('Atualizar Andamento: enviado ao bot com sucesso.','ok');
+      toast('Andamento gravado.','ok');
     }else{
       await sincronizarComBot();
-      toast('Andamento salvo localmente. Sincronizacao de backup executada.','ok');
+      toast('Andamento gravado.','ok');
     }
   }catch(e){
     await sincronizarComBot();
-    toast('Andamento salvo localmente. Falha de rede ao enviar ao bot.','ok');
+    toast('Andamento gravado só neste aparelho. Sem conexão com o servidor.','ok');
   }
   // Lex Consciência — analisa o andamento do chat
   lexConsciencia(chatCtx.id, txt, 'Andamento via chat');
@@ -11641,7 +11633,7 @@ async function _cdExportarCompleto(){
     console.error('[CD] Erro export completo:', e);
     toast('Erro ao gerar backup: '+e.message,'erro');
   } finally {
-    if(btn){ btn.disabled=false; btn.textContent='📦 Baixar Backup Completo (ZIP)'; }
+    if(btn){ btn.disabled=false; btn.textContent='Baixar a cópia completa (ZIP)'; }
   }
 }
 
@@ -11658,7 +11650,7 @@ function _cdExportarRelatorioTxt(){
   const txt = _cdGerarRelatorioTxt(col);
   const blob = new Blob([txt],{type:'text/plain;charset=utf-8'});
   _cdDownloadBlob(blob, _cdNomeBase()+'_relatorio.txt');
-  toast('Relatorio TXT baixado.','ok');
+  toast('Relatório TXT baixado.','ok');
 }
 
 function _cdExportarJsonTecnico(){
@@ -11713,7 +11705,7 @@ async function _cdExportarEncerramento(){
   const btn = document.getElementById('cd-btn-encerramento');
   if(btn){ btn.disabled=true; btn.textContent='⏳ Preparando pacote de encerramento...'; }
   try {
-    if(!confirm('EXPORTACAO DE ENCERRAMENTO\n\nGera um pacote ZIP completo com TODOS os seus dados, pronto para cancelar a assinatura com seguranca (LGPD Art. 18 V - portabilidade).\n\nInclui:\n- Backup JSON completo\n- Processos (CSV + TXT)\n- Contatos (CSV)\n- Relatorios legiveis por setor\n- Instrucoes de restauracao\n\nDeseja continuar?')) return;
+    if(!confirm('EXPORTAÇÃO DE ENCERRAMENTO\n\nGera um pacote ZIP completo com TODOS os seus dados, pronto para cancelar a assinatura com seguranca (LGPD Art. 18 V - portabilidade).\n\nInclui:\n- Backup JSON completo\n- Processos (CSV + TXT)\n- Contatos (CSV)\n- Relatorios legiveis por setor\n- Instrucoes de restauracao\n\nDeseja continuar?')) return;
     const col = _cdColetarTudo();
     const nomeBase = _cdNomeBase()+'_ENCERRAMENTO';
 
@@ -11886,9 +11878,9 @@ function abrirCentroDados(){
         _cdCard('Preparacao',stats.prep)+_cdCard('Chat',stats.chat)+_cdCard('Juris.',stats.juris)+_cdCard('PJe',stats.pje)+
       '</div>'+
       '<div style="background:var(--surface2);border:1px solid var(--border2);border-radius:10px;padding:14px;margin-bottom:14px">'+
-        '<div style="font-size:13px;font-weight:700;margin-bottom:6px">📦 Backup COMPLETO (recomendado)</div>'+
-        '<div style="font-size:11px;color:var(--text3);margin-bottom:10px">Um unico ZIP com JSON tecnico + CSV + relatorio TXT + todas as categorias. Ideal para migrar ou ter copia de seguranca.</div>'+
-        '<button id="cd-btn-completo" onclick="_cdExportarCompleto()" style="background:var(--accent);color:#fff;border:none;border-radius:8px;padding:12px 18px;font-size:14px;font-weight:700;cursor:pointer;width:100%">📦 Baixar Backup Completo (ZIP)</button>'+
+        '<div style="font-size:13px;font-weight:700;margin-bottom:6px">Cópia completa (recomendada)</div>'+
+        '<div style="font-size:11px;color:var(--text3);margin-bottom:10px">Um unico ZIP com JSON tecnico + CSV + relatório TXT + todas as categorias. Ideal para migrar ou ter copia de seguranca.</div>'+
+        '<button id="cd-btn-completo" onclick="_cdExportarCompleto()" style="background:var(--accent);color:#fff;border:none;border-radius:8px;padding:12px 18px;font-size:14px;font-weight:700;cursor:pointer;width:100%">Baixar a cópia completa (ZIP)</button>'+
       '</div>'+
       '<div style="background:var(--surface2);border:1px solid var(--border2);border-radius:10px;padding:14px;margin-bottom:14px">'+
         '<div style="font-size:13px;font-weight:700;margin-bottom:8px">📄 Formatos individuais</div>'+
@@ -11896,11 +11888,11 @@ function abrirCentroDados(){
           '<button onclick="_cdExportarJsonTecnico()" style="background:var(--surface);border:1px solid var(--border2);border-radius:8px;padding:10px;color:var(--text2);font-size:12px;cursor:pointer;font-weight:600">💾 JSON tecnico</button>'+
           '<button onclick="_cdExportarProcessosCsv()" style="background:var(--surface);border:1px solid var(--border2);border-radius:8px;padding:10px;color:var(--text2);font-size:12px;cursor:pointer;font-weight:600">📊 CSV de processos</button>'+
           '<button onclick="_cdExportarContatosCsv()" style="background:var(--surface);border:1px solid var(--border2);border-radius:8px;padding:10px;color:var(--text2);font-size:12px;cursor:pointer;font-weight:600">📇 CSV de contatos</button>'+
-          '<button onclick="_cdExportarRelatorioTxt()" style="background:var(--surface);border:1px solid var(--border2);border-radius:8px;padding:10px;color:var(--text2);font-size:12px;cursor:pointer;font-weight:600">📃 Relatorio TXT</button>'+
+          '<button onclick="_cdExportarRelatorioTxt()" style="background:var(--surface);border:1px solid var(--border2);border-radius:8px;padding:10px;color:var(--text2);font-size:12px;cursor:pointer;font-weight:600">📃 Relatório TXT</button>'+
         '</div>'+
       '</div>'+
       '<div style="background:color-mix(in srgb, var(--red-soft) 20%, var(--surface2));border:1px solid var(--red);border-radius:10px;padding:14px;margin-bottom:14px">'+
-        '<div style="font-size:13px;font-weight:700;margin-bottom:6px;color:var(--red)">🚪 Exportacao de Encerramento</div>'+
+        '<div style="font-size:13px;font-weight:700;margin-bottom:6px;color:var(--red)">🚪 Exportação de Encerramento</div>'+
         '<div style="font-size:11px;color:var(--text2);margin-bottom:10px;line-height:1.5">Pacote ZIP COMPLETO para cancelamento seguro da assinatura. Inclui todos os dados (JSON+CSV+TXT), relatorios por setor, contatos, processos, pecas e instrucoes LGPD (Art. 18 V - portabilidade). Baixe ANTES de cancelar.</div>'+
         '<button id="cd-btn-encerramento" onclick="_cdExportarEncerramento()" style="background:var(--red);color:#fff;border:none;border-radius:8px;padding:12px 18px;font-size:13px;font-weight:700;cursor:pointer;width:100%">🚪 Baixar Pacote de Encerramento (ZIP)</button>'+
       '</div>'+
@@ -11913,7 +11905,7 @@ function abrirCentroDados(){
       '<div style="background:var(--surface2);border:1px solid var(--border2);border-radius:10px;padding:12px;margin-bottom:12px">'+
         '<div style="font-size:13px;font-weight:700;margin-bottom:6px">🔁 Importar backup</div>'+
         '<div style="font-size:11px;color:var(--text3);margin-bottom:8px">Ultimo backup: '+ultimoTxt+'</div>'+
-        '<button onclick="document.getElementById(\'import-file\').click()" style="background:var(--surface);border:1px solid var(--border2);border-radius:8px;padding:10px 14px;color:var(--text2);font-size:12px;cursor:pointer;font-weight:600;width:100%">📥 Selecionar arquivo JSON para importar</button>'+
+        '<button onclick="document.getElementById(\'import-file\').click()" style="background:var(--surface);border:1px solid var(--border2);border-radius:8px;padding:10px 14px;color:var(--text2);font-size:12px;cursor:pointer;font-weight:600;width:100%">Escolher o arquivo para recuperar</button>'+
       '</div>'+
       '<div style="font-size:10px;color:var(--text3);line-height:1.5;text-align:center;padding-top:6px;border-top:1px solid var(--border2)">'+
         'Arquivos salvos automaticamente na pasta Downloads do dispositivo.<br>'+
@@ -12006,7 +11998,7 @@ function exportarPecaLex(titulo, conteudo, opts){
 
   fecharExportarPeca();
   const proc = procId ? getProcs().find(p=>String(p.id)===String(procId) || String(p.id)===String(procId)) : null;
-  const procInfo = proc ? ('Vinculado ao processo: <b>'+String(proc.nome||'').replace(/</g,'&lt;')+'</b>'+(proc.numero?' ('+proc.numero+')':'')) : '<span style="color:var(--text3)">Sem processo vinculado - peca nao sera registrada no historico.</span>';
+  const procInfo = proc ? ('Vinculado ao processo: <b>'+String(proc.nome||'').replace(/</g,'&lt;')+'</b>'+(proc.numero?' ('+proc.numero+')':'')) : '<span style="color:var(--text3)">Sem processo vinculado - peça não será registrada no historico.</span>';
 
   const ov = document.createElement('div');
   ov.id = 'ep-overlay';
@@ -12015,7 +12007,7 @@ function exportarPecaLex(titulo, conteudo, opts){
   ov.innerHTML =
     '<div style="background:var(--surface);color:var(--text);max-width:620px;width:100%;max-height:92vh;overflow-y:auto;border-radius:14px;border:1px solid var(--border2);padding:22px;box-shadow:0 18px 60px rgba(0,0,0,.5)">'+
       '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px">'+
-        '<div style="font-size:17px;font-weight:800">📤 Exportar Peca</div>'+
+        '<div style="font-size:17px;font-weight:800">📤 Exportar Peça</div>'+
         '<button onclick="fecharExportarPeca()" style="background:transparent;border:1px solid var(--border2);color:var(--text2);border-radius:8px;padding:6px 10px;cursor:pointer">Fechar</button>'+
       '</div>'+
       '<div style="font-size:12px;color:var(--text2);margin-bottom:4px">'+String(_ep_cache.titulo).replace(/</g,'&lt;')+'</div>'+
@@ -12036,10 +12028,10 @@ function exportarPecaLex(titulo, conteudo, opts){
       '</div>'+
       '<div style="font-size:12px;font-weight:700;color:var(--text2);margin-bottom:6px">Enviar por WhatsApp</div>'+
       '<div style="display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap">'+
-        '<input id="ep-wa-to" type="tel" placeholder="DDD+numero (ex: 61999999999)" style="flex:1;min-width:180px;background:var(--surface2);border:1px solid var(--border2);border-radius:8px;padding:10px;color:var(--text);font-size:13px">'+
+        '<input id="ep-wa-to" type="tel" placeholder="DDD+número (ex: 61999999999)" style="flex:1;min-width:180px;background:var(--surface2);border:1px solid var(--border2);border-radius:8px;padding:10px;color:var(--text);font-size:13px">'+
         '<button id="ep-btn-wa" onclick="_epEnviarWhatsapp()" style="background:#25d366;border:none;border-radius:8px;padding:10px 16px;color:#fff;font-size:13px;cursor:pointer;font-weight:700">💬 WhatsApp</button>'+
       '</div>'+
-      '<div style="font-size:10px;color:var(--text3);margin-bottom:14px">O WhatsApp abre com a peca como mensagem. O DOCX e baixado para voce anexar manualmente.</div>'+
+      '<div style="font-size:10px;color:var(--text3);margin-bottom:14px">O WhatsApp abre com a peça como mensagem. O DOCX e baixado para você anexar manualmente.</div>'+
       '<div id="ep-status" style="font-size:11px;color:var(--text3);min-height:18px;text-align:center"></div>'+
     '</div>';
   document.body.appendChild(ov);
@@ -12255,7 +12247,7 @@ function _renderListaAgenda(contatos, procs){
   const box = document.getElementById('agenda-lista');
   if(!box) return;
   if(!contatos.length){
-    box.innerHTML='<div style="text-align:center;padding:40px;color:var(--text3);">Nenhum contato cadastrado.<br><br>Contatos são adicionados automaticamente quando um cliente entra pelo WhatsApp (/novocaso) ou você pode adicionar manualmente.</div>';
+    box.innerHTML='<div style="text-align:center;padding:40px;color:var(--text3);">Nenhum contato cadastrado.<br><br>O contato entra sozinho quando o cliente escreve pelo WhatsApp. Você também pode cadastrar aqui.</div>';
     return;
   }
   // Tudo que vem do contato entra escapado; os botões levam os dados em data-* e a função do
@@ -12840,32 +12832,32 @@ function renderPipelineModal(){
   const st=_pipelineGetState(_pipelineProcId), idx=_pipelineEtapaIndex(st.etapaAtual), p=_pipelineGetProc();
   document.getElementById('pipeline-steps').innerHTML='<div class="pipeline-steps">'+PIPELINE_STEPS.map((s,i)=>'<div class="pipeline-step '+(i<idx?'done ':'')+(i===idx?'current':'')+'"><div class="pipeline-dot">'+(i+1)+'</div><div class="pipeline-step-label">'+s.label+'</div></div>').join('')+'</div><div class="pipeline-track-text">Entrada > Analise > Relatorio > Aprovacao > Elaboracao > Revisao > Reanalise > Revisao 2 > Download > Arquivo</div>';
   const content=document.getElementById('pipeline-content');
-  if(!p){ content.innerHTML='<div class="pipeline-content">Processo nao encontrado.</div>'; return; }
+  if(!p){ content.innerHTML='<div class="pipeline-content">Processo não encontrado.</div>'; return; }
   let html='<div class="pipeline-content">';
   if(st.etapaAtual==='entrada'){
     const up=(st.uploads||[]).map(n=>'<span class="tag">'+_pipelineEsc(n)+'</span>').join(' ');
     html+='<div class="pipeline-label">Intake</div><textarea class="pipeline-textarea" id="pipeline-entrada-desc" placeholder="Descreva o caso, contexto, pedidos, riscos e urgencias...">'+_pipelineEsc(st.entradaDescricao||'')+'</textarea><div class="pipeline-actions"><label class="pipeline-btn pipeline-btn-outline" style="display:inline-flex;align-items:center;gap:6px">Upload de documentos<input id="pipeline-upload-input" type="file" accept=".pdf,image/*" multiple style="display:none" onchange="pipelineUploadDocs(this)"></label><button class="pipeline-btn pipeline-btn-primary" onclick="pipelineEnviarParaAnalise()">Enviar para Analise</button></div><div class="pipeline-msg">'+(up||'Nenhum documento anexado ainda.')+'</div>';
   } else if(st.etapaAtual==='analise'){
-    html+='<div class="pipeline-label">Analise automatica</div><div class="pipeline-auto"><div class="pipeline-spinner"></div><div>Lex analisando o caso...</div></div><div class="pipeline-msg">Aguarde alguns segundos para o relatorio preliminar.</div>';
+    html+='<div class="pipeline-label">Analise automática</div><div class="pipeline-auto"><div class="pipeline-spinner"></div><div>Lex analisando o caso...</div></div><div class="pipeline-msg">Aguarde alguns segundos para o relatório preliminar.</div>';
   } else if(st.etapaAtual==='relatorio'){
     const r=st.relatorio||{}, prob=Math.max(0,Math.min(100,Number(r.probabilidade_exito||62)));
-    html+='<div class="pipeline-label">Relatorio estrategico</div><div class="pipeline-grid"><div class="pipeline-card"><div class="pipeline-mini"><strong>Area do direito:</strong> '+_pipelineEsc(r.area_direito||p.area||'Civel')+'</div><div class="pipeline-mini"><strong>Legislacao:</strong> '+_pipelineEsc(r.legislacao||'CPC, CC e legislacao especial aplicavel')+'</div><div class="pipeline-mini"><strong>Jurisprudencia:</strong> '+_pipelineEsc(r.jurisprudencia||'Precedentes STJ/TJ favoraveis ao pedido principal')+'</div></div><div class="pipeline-card"><div class="pipeline-mini"><strong>Pontos fortes:</strong> '+_pipelineEsc(r.pontos_fortes||'Documentacao consistente e narrativa coerente')+'</div><div class="pipeline-mini"><strong>Pontos fracos:</strong> '+_pipelineEsc(r.pontos_fracos||'Necessidade de reforco probatorio em ponto especifico')+'</div></div><div class="pipeline-card"><div class="pipeline-mini"><strong>Estrategia recomendada:</strong> '+_pipelineEsc(r.estrategia||'Priorizar tutela e reforcar provas documentais')+'</div><div class="pipeline-mini"><strong>Tipo de peca:</strong> '+_pipelineEsc(r.tipo_peca||'Peticao Inicial')+'</div></div><div class="pipeline-card"><div class="pipeline-mini"><strong>Probabilidade de exito:</strong> '+prob+'%</div><div class="pipeline-progress-wrap"><div class="pipeline-progress-bar" style="width:'+prob+'%"></div></div></div></div><div class="pipeline-actions"><button class="pipeline-btn pipeline-btn-green" onclick="pipelineAprovarEstrategia()">Aprovar Estrategia</button><button class="pipeline-btn pipeline-btn-yellow" onclick="pipelinePedirAjuste()">Ajustar</button></div>';
+    html+='<div class="pipeline-label">Relatório estratégico</div><div class="pipeline-grid"><div class="pipeline-card"><div class="pipeline-mini"><strong>Área do direito:</strong> '+_pipelineEsc(r.area_direito||p.area||'Civel')+'</div><div class="pipeline-mini"><strong>Legislacao:</strong> '+_pipelineEsc(r.legislacao||'CPC, CC e legislacao especial aplicavel')+'</div><div class="pipeline-mini"><strong>Jurisprudencia:</strong> '+_pipelineEsc(r.jurisprudencia||'Precedentes STJ/TJ favoraveis ao pedido principal')+'</div></div><div class="pipeline-card"><div class="pipeline-mini"><strong>Pontos fortes:</strong> '+_pipelineEsc(r.pontos_fortes||'Documentacao consistente e narrativa coerente')+'</div><div class="pipeline-mini"><strong>Pontos fracos:</strong> '+_pipelineEsc(r.pontos_fracos||'Necessidade de reforco probatorio em ponto especifico')+'</div></div><div class="pipeline-card"><div class="pipeline-mini"><strong>Estratégia recomendada:</strong> '+_pipelineEsc(r.estrategia||'Priorizar tutela e reforcar provas documentais')+'</div><div class="pipeline-mini"><strong>Tipo de peça:</strong> '+_pipelineEsc(r.tipo_peca||'Peticao Inicial')+'</div></div><div class="pipeline-card"><div class="pipeline-mini"><strong>Probabilidade de êxito:</strong> '+prob+'%</div><div class="pipeline-progress-wrap"><div class="pipeline-progress-bar" style="width:'+prob+'%"></div></div></div></div><div class="pipeline-actions"><button class="pipeline-btn pipeline-btn-green" onclick="pipelineAprovarEstrategia()">Aprovar Estratégia</button><button class="pipeline-btn pipeline-btn-yellow" onclick="pipelinePedirAjuste()">Ajustar</button></div>';
   } else if(st.etapaAtual==='aprovacao'){
-    html+='<div class="pipeline-label">Aprovacao com ajustes</div><textarea class="pipeline-textarea" id="pipeline-ajustes" placeholder="Descreva os ajustes estrategicos solicitados...">'+_pipelineEsc(st.ajustes||'')+'</textarea><div class="pipeline-actions"><button class="pipeline-btn pipeline-btn-primary" onclick="pipelineReenviarAjustes()">Reenviar</button></div>';
+    html+='<div class="pipeline-label">Aprovação com ajustes</div><textarea class="pipeline-textarea" id="pipeline-ajustes" placeholder="Descreva os ajustes estratégicos solicitados...">'+_pipelineEsc(st.ajustes||'')+'</textarea><div class="pipeline-actions"><button class="pipeline-btn pipeline-btn-primary" onclick="pipelineReenviarAjustes()">Reenviar</button></div>';
   } else if(st.etapaAtual==='elaboracao'){
     const prog=Math.max(5,Math.min(96,_pipelineElabProg));
-    html+='<div class="pipeline-label">Elaboracao automatica</div><div class="pipeline-auto"><div class="pipeline-spinner"></div><div>Lex elaborando peca... Isso pode levar alguns minutos</div></div><div class="pipeline-progress-wrap"><div class="pipeline-progress-bar" style="width:'+prog+'%"></div></div><div class="pipeline-msg">Progresso estimado: '+prog+'%</div>';
+    html+='<div class="pipeline-label">Elaboração automática</div><div class="pipeline-auto"><div class="pipeline-spinner"></div><div>Lex elaborando peca... Isso pode levar alguns minutos</div></div><div class="pipeline-progress-wrap"><div class="pipeline-progress-bar" style="width:'+prog+'%"></div></div><div class="pipeline-msg">Progresso estimado: '+prog+'%</div>';
   } else if(st.etapaAtual==='revisao_1'){
-    html+='<div class="pipeline-label">Revisao da peca · Versao 1</div><div class="pipeline-viewer">'+_pipelineEsc(st.pecaV1||'Peca em preparacao...')+'</div><div class="pipeline-grid" style="margin-top:12px"><div class="pipeline-card"><div class="pipeline-label">Comentarios e perguntas</div><textarea class="pipeline-textarea" id="pipeline-pergunta" placeholder="Digite sua duvida juridica...">'+_pipelineEsc(st.pergunta||'')+'</textarea><div class="pipeline-actions"><button class="pipeline-btn pipeline-btn-outline" onclick="pipelineFazerPergunta()">Fazer Pergunta</button></div>'+(st.respostaPergunta?'<div class="pipeline-msg"><strong>Lex:</strong> '+_pipelineEsc(st.respostaPergunta)+'</div>':'')+'</div><div class="pipeline-card"><div class="pipeline-label">Solicitar mudancas</div><textarea class="pipeline-textarea" id="pipeline-mudancas" placeholder="Liste alteracoes de conteudo, pedidos e fundamentacao...">'+_pipelineEsc(st.mudancas||'')+'</textarea><div class="pipeline-actions"><button class="pipeline-btn pipeline-btn-yellow" onclick="pipelineSolicitarMudancas()">Solicitar Mudancas</button><button class="pipeline-btn pipeline-btn-green" onclick="pipelineAprovarVersao1()">Aprovar Versao</button></div></div></div>';
+    html+='<div class="pipeline-label">Revisão da peça · Versão 1</div><div class="pipeline-viewer">'+_pipelineEsc(st.pecaV1||'Peca em preparacao...')+'</div><div class="pipeline-grid" style="margin-top:12px"><div class="pipeline-card"><div class="pipeline-label">Comentários e perguntas</div><textarea class="pipeline-textarea" id="pipeline-pergunta" placeholder="Digite sua duvida juridica...">'+_pipelineEsc(st.pergunta||'')+'</textarea><div class="pipeline-actions"><button class="pipeline-btn pipeline-btn-outline" onclick="pipelineFazerPergunta()">Fazer Pergunta</button></div>'+(st.respostaPergunta?'<div class="pipeline-msg"><strong>Lex:</strong> '+_pipelineEsc(st.respostaPergunta)+'</div>':'')+'</div><div class="pipeline-card"><div class="pipeline-label">Solicitar mudanças</div><textarea class="pipeline-textarea" id="pipeline-mudancas" placeholder="Liste alteracoes de conteúdo, pedidos e fundamentacao...">'+_pipelineEsc(st.mudancas||'')+'</textarea><div class="pipeline-actions"><button class="pipeline-btn pipeline-btn-yellow" onclick="pipelineSolicitarMudancas()">Solicitar Mudanças</button><button class="pipeline-btn pipeline-btn-green" onclick="pipelineAprovarVersao1()">Aprovar Versão</button></div></div></div>';
   } else if(st.etapaAtual==='reanalise'){
-    html+='<div class="pipeline-label">Reanalise automatica</div><div class="pipeline-auto"><div class="pipeline-spinner"></div><div>Lex aprimorando a peca com seu feedback...</div></div>';
+    html+='<div class="pipeline-label">Reanálise automática</div><div class="pipeline-auto"><div class="pipeline-spinner"></div><div>Lex aprimorando a peça com seu feedback...</div></div>';
   } else if(st.etapaAtual==='revisao_2'){
-    html+='<div class="pipeline-label">Revisao da peca · Versao 2</div><div class="pipeline-viewer">'+_pipelineEsc(st.pecaV2||st.pecaV1||'Versao 2 em preparacao...')+'</div><div class="pipeline-actions"><button class="pipeline-btn pipeline-btn-green" style="font-size:13px;padding:11px 16px" onclick="pipelineAprovarVersaoFinal()">Aprovar Versao Final</button></div>';
+    html+='<div class="pipeline-label">Revisão da peça · Versão 2</div><div class="pipeline-viewer">'+_pipelineEsc(st.pecaV2||st.pecaV1||'Versao 2 em preparacao...')+'</div><div class="pipeline-actions"><button class="pipeline-btn pipeline-btn-green" style="font-size:13px;padding:11px 16px" onclick="pipelineAprovarVersaoFinal()">Aprovar Versão Final</button></div>';
   } else if(st.etapaAtual==='download'){
     const prev=(st.pecaV2||st.pecaV1||'').split('\n').slice(0,6).join('\n');
-    html+='<div class="pipeline-label">Liberacao</div><div class="pipeline-card"><div class="pipeline-label">Preview da peca</div><div class="pipeline-viewer" style="max-height:160px">'+_pipelineEsc(prev||'Sem conteudo de peca.')+'</div><div class="pipeline-actions"><button class="pipeline-btn pipeline-btn-primary" onclick="pipelineBaixarPDF()">Baixar PDF</button><button class="pipeline-btn pipeline-btn-green" onclick="pipelineBaixarDOCX()">Baixar DOCX</button><button class="pipeline-btn pipeline-btn-outline" onclick="pipelineEnviarPJe()">Enviar pro PJe</button><button class="pipeline-btn pipeline-btn-primary" onclick="pipelineArquivarNoProcesso()">Arquivar no Processo</button></div></div>';
+    html+='<div class="pipeline-label">Liberação</div><div class="pipeline-card"><div class="pipeline-label">Preview da peça</div><div class="pipeline-viewer" style="max-height:160px">'+_pipelineEsc(prev||'Sem conteudo de peca.')+'</div><div class="pipeline-actions"><button class="pipeline-btn pipeline-btn-primary" onclick="pipelineBaixarPDF()">Baixar PDF</button><button class="pipeline-btn pipeline-btn-green" onclick="pipelineBaixarDOCX()">Baixar DOCX</button><button class="pipeline-btn pipeline-btn-outline" onclick="pipelineEnviarPJe()">Enviar pro PJe</button><button class="pipeline-btn pipeline-btn-primary" onclick="pipelineArquivarNoProcesso()">Arquivar no Processo</button></div></div>';
   } else if(st.etapaAtual==='arquivo'){
-    html+='<div class="pipeline-label">Arquivo</div><div class="pipeline-success"><div style="font-size:18px;font-weight:700;margin-bottom:4px">Peca arquivada com sucesso!</div><div>Versao '+(st.versao||2)+' · Data '+_pipelineEsc(st.arquivadoEm||new Date().toLocaleDateString('pt-BR'))+'</div><div style="margin-top:8px"><a href="javascript:void(0)" onclick="abrirHistoricoPecas(\''+_pipelineProcId+'\')" style="color:#1a3a5c;font-weight:700;text-decoration:none">Ver no historico do processo</a></div></div>';
+    html+='<div class="pipeline-label">Arquivo</div><div class="pipeline-success"><div style="font-size:18px;font-weight:700;margin-bottom:4px">Peça arquivada com sucesso!</div><div>Versao '+(st.versao||2)+' · Data '+_pipelineEsc(st.arquivadoEm||new Date().toLocaleDateString('pt-BR'))+'</div><div style="margin-top:8px"><a href="javascript:void(0)" onclick="abrirHistoricoPecas(\''+_pipelineProcId+'\')" style="color:#1a3a5c;font-weight:700;text-decoration:none">Ver no histórico do processo</a></div></div>';
   }
   html+='</div>'; content.innerHTML=html;
   _pipelineEnhanceRev2UI(st);
@@ -12880,8 +12872,8 @@ function _pipelineEnhanceRev2UI(st){
   extra.className = 'pipeline-grid';
   extra.style.marginTop = '12px';
   extra.innerHTML =
-    '<div class="pipeline-card"><div class="pipeline-label">Comentarios e perguntas</div><textarea class="pipeline-textarea" id="pipeline-pergunta-v2" placeholder="Digite sua duvida juridica para a versao 2...">'+_pipelineEsc(st.perguntaV2||'')+'</textarea><div class="pipeline-actions"><button class="pipeline-btn pipeline-btn-outline" onclick="pipelineFazerPerguntaV2()">Fazer Pergunta</button></div>'+(st.respostaPerguntaV2?'<div class="pipeline-msg"><strong>Lex:</strong> '+_pipelineEsc(st.respostaPerguntaV2)+'</div>':'')+'</div>'+
-    '<div class="pipeline-card"><div class="pipeline-label">Solicitar mudancas finais</div><textarea class="pipeline-textarea" id="pipeline-mudancas-v2" placeholder="Opcional: ajustes finais antes da aprovacao...">'+_pipelineEsc(st.mudancasV2||'')+'</textarea><div class="pipeline-actions"><button class="pipeline-btn pipeline-btn-yellow" onclick="pipelineSolicitarMudancasV2()">Solicitar Mudancas</button></div></div>';
+    '<div class="pipeline-card"><div class="pipeline-label">Comentários e perguntas</div><textarea class="pipeline-textarea" id="pipeline-pergunta-v2" placeholder="Digite sua duvida jurídica para a versão 2...">'+_pipelineEsc(st.perguntaV2||'')+'</textarea><div class="pipeline-actions"><button class="pipeline-btn pipeline-btn-outline" onclick="pipelineFazerPerguntaV2()">Fazer Pergunta</button></div>'+(st.respostaPerguntaV2?'<div class="pipeline-msg"><strong>Lex:</strong> '+_pipelineEsc(st.respostaPerguntaV2)+'</div>':'')+'</div>'+
+    '<div class="pipeline-card"><div class="pipeline-label">Solicitar mudanças finais</div><textarea class="pipeline-textarea" id="pipeline-mudancas-v2" placeholder="Opcional: ajustes finais antes da aprovacao...">'+_pipelineEsc(st.mudancasV2||'')+'</textarea><div class="pipeline-actions"><button class="pipeline-btn pipeline-btn-yellow" onclick="pipelineSolicitarMudancasV2()">Solicitar Mudanças</button></div></div>';
   box.appendChild(extra);
   root.setAttribute('data-rev2-enhanced','1');
 }
@@ -12941,7 +12933,7 @@ async function pipelineFazerPerguntaV2(){
 async function pipelineSolicitarMudancas(){
   if(!_pipelineProcId) return;
   const st=_pipelineGetState(_pipelineProcId), txt=(document.getElementById('pipeline-mudancas')?.value||'').trim();
-  if(!txt){ toast('Descreva as mudancas solicitadas.','erro'); return; }
+  if(!txt){ toast('Descreva as mudanças solicitadas.','erro'); return; }
   st.mudancas=txt; st.etapaAtual='reanalise'; _pipelineSetState(_pipelineProcId,st); _pipelineReanalisando=true; renderPipelineModal();
   await _pipelineApi('solicitar_mudancas',{processo_id:_pipelineProcId,mudancas:txt,versao:1});
   const st2=_pipelineGetState(_pipelineProcId); st2.etapaAtual='revisao_2'; st2.versao=2; st2.pecaV2=(st2.pecaV1||'')+'\n\n[VERSAO 2] Ajustes aplicados: '+txt; _pipelineSetState(_pipelineProcId,st2); _pipelineReanalisando=false; renderPipelineModal();
@@ -12949,7 +12941,7 @@ async function pipelineSolicitarMudancas(){
 async function pipelineSolicitarMudancasV2(){
   if(!_pipelineProcId) return;
   const st=_pipelineGetState(_pipelineProcId), txt=(document.getElementById('pipeline-mudancas-v2')?.value||'').trim();
-  if(!txt){ toast('Descreva as mudancas finais.','erro'); return; }
+  if(!txt){ toast('Descreva as mudanças finais.','erro'); return; }
   st.mudancasV2=txt; _pipelineSetState(_pipelineProcId,st);
   await _pipelineApi('solicitar_mudancas',{processo_id:_pipelineProcId,mudancas:txt,versao:2});
   const st2=_pipelineGetState(_pipelineProcId);
@@ -12974,7 +12966,7 @@ async function pipelineBaixarDOCX(){
   const tk=(typeof getAuthToken==='function'?(getAuthToken()||''):''); const headers={'Content-Type':'application/json'}; if(tk) headers['Authorization']='Bearer '+tk;
   try{ const r=await fetchComTimeout(SERVIDOR+'/api/pecas/gerar-docx',{method:'POST',headers,body:JSON.stringify({titulo,conteudo,tipo})},25000); if(!r.ok) throw new Error('Falha'); const blob=await r.blob(); const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download=(titulo||'peca').replace(/[^a-zA-Z0-9]/g,'_')+'.docx'; a.click(); URL.revokeObjectURL(url); toast('DOCX baixado.','ok'); }catch(e){ toast('Erro ao baixar DOCX.','erro'); }
 }
-async function pipelineEnviarPJe(){ if(!_pipelineProcId) return; const r=await _pipelineApi('enviar_pje',{processo_id:_pipelineProcId,versao:_pipelineGetState(_pipelineProcId).versao||1}); if(r&&(r.ok||r.integrado)) toast('Envio ao PJe acionado.','ok'); else toast('PJe nao integrado neste ambiente.','erro'); }
+async function pipelineEnviarPJe(){ if(!_pipelineProcId) return; const r=await _pipelineApi('enviar_pje',{processo_id:_pipelineProcId,versao:_pipelineGetState(_pipelineProcId).versao||1}); if(r&&(r.ok||r.integrado)) toast('Envio ao PJe acionado.','ok'); else toast('PJe não integrado neste ambiente.','erro'); }
 async function pipelineArquivarNoProcesso(){
   if(!_pipelineProcId) return;
   await _pipelineApi('arquivar',{processo_id:_pipelineProcId,versao:_pipelineGetState(_pipelineProcId).versao||1});
@@ -12989,17 +12981,17 @@ function abrirHistoricoPecas(procId){
   if(!_pipelineProcId) return;
   const p=_pipelineGetProc(); if(!p) return;
   const localHist=_pipelineGetHist(_pipelineProcId), procHist=(p.pecasProduzidas||[]).map(x=>({id:x.id||Date.now(),tipo:x.tipo||'Peca Processual',data:x.data||'-',versao:x.versao||1,conteudo:''})), hist=[...localHist,...procHist].slice(0,40);
-  const html=hist.length?('<div class="pipeline-historico-list">'+hist.map(h=>'<div class="pipeline-historico-item" onclick="pipelineVerPecaHistorico('+(Number(h.id)||0)+')"><div><div style="font-size:13px;font-weight:700;color:#1a3a5c">'+_pipelineEsc(h.tipo)+'</div><div class="pipeline-mini">'+_pipelineEsc(h.data)+' · Versao '+_pipelineEsc(h.versao)+'</div></div><div style="display:flex;gap:6px"><button class="pipeline-btn pipeline-btn-primary" onclick="event.stopPropagation();pipelineBaixarPDF()">PDF</button><button class="pipeline-btn pipeline-btn-green" onclick="event.stopPropagation();pipelineBaixarDOCX()">DOCX</button></div></div>').join('')+'</div>'):'<div class="pipeline-mini">Nenhuma peca produzida para este processo.</div>';
-  document.getElementById('pipeline-steps').innerHTML='<div class="pipeline-label">Pecas Produzidas</div>';
+  const html=hist.length?('<div class="pipeline-historico-list">'+hist.map(h=>'<div class="pipeline-historico-item" onclick="pipelineVerPecaHistorico('+(Number(h.id)||0)+')"><div><div style="font-size:13px;font-weight:700;color:#1a3a5c">'+_pipelineEsc(h.tipo)+'</div><div class="pipeline-mini">'+_pipelineEsc(h.data)+' · Versao '+_pipelineEsc(h.versao)+'</div></div><div style="display:flex;gap:6px"><button class="pipeline-btn pipeline-btn-primary" onclick="event.stopPropagation();pipelineBaixarPDF()">PDF</button><button class="pipeline-btn pipeline-btn-green" onclick="event.stopPropagation();pipelineBaixarDOCX()">DOCX</button></div></div>').join('')+'</div>'):'<div class="pipeline-mini">Nenhuma peça produzida para este processo.</div>';
+  document.getElementById('pipeline-steps').innerHTML='<div class="pipeline-label">Peças Produzidas</div>';
   document.getElementById('pipeline-content').innerHTML='<div class="pipeline-content">'+html+'</div>';
   document.getElementById('pipeline-modal').classList.add('open');
 }
 function pipelineVerPecaHistorico(id){
   if(!_pipelineProcId) return;
   const h=_pipelineGetHist(_pipelineProcId).find(x=>String(x.id)===String(id));
-  if(!h){ toast('Peca nao encontrada no historico local.','erro'); return; }
-  document.getElementById('pipeline-steps').innerHTML='<div class="pipeline-label">Visualizacao de peca</div>';
-  document.getElementById('pipeline-content').innerHTML='<div class="pipeline-content"><div class="pipeline-label">'+_pipelineEsc(h.tipo)+' · Versao '+_pipelineEsc(h.versao)+' · '+_pipelineEsc(h.data)+'</div><div class="pipeline-viewer">'+_pipelineEsc(h.conteudo||'Sem conteudo armazenado.')+'</div><div class="pipeline-actions"><button class="pipeline-btn pipeline-btn-outline" onclick="abrirHistoricoPecas(\''+_pipelineProcId+'\')">Voltar ao historico</button></div></div>';
+  if(!h){ toast('Peça não encontrada no histórico local.','erro'); return; }
+  document.getElementById('pipeline-steps').innerHTML='<div class="pipeline-label">Visualização de peça</div>';
+  document.getElementById('pipeline-content').innerHTML='<div class="pipeline-content"><div class="pipeline-label">'+_pipelineEsc(h.tipo)+' · Versao '+_pipelineEsc(h.versao)+' · '+_pipelineEsc(h.data)+'</div><div class="pipeline-viewer">'+_pipelineEsc(h.conteudo||'Sem conteudo armazenado.')+'</div><div class="pipeline-actions"><button class="pipeline-btn pipeline-btn-outline" onclick="abrirHistoricoPecas(\''+_pipelineProcId+'\')">Voltar ao histórico</button></div></div>';
 }
 
 </script>
@@ -13020,14 +13012,14 @@ function pipelineVerPecaHistorico(id){
       </div>
       <div style="font-size:10px;color:var(--text3);letter-spacing:2px;margin-bottom:14px;">DADOS DO PROCESSO</div>
       <div class="fg"><label class="fl">Nome do caso</label><input class="fi" id="pdf-nome" placeholder="Ex: Varejao das Madeiras"></div>
-      <div class="fg"><label class="fl">Numero do processo</label><input class="fi" id="pdf-num" placeholder="Ex: 5009280-55.2024..."></div>
+      <div class="fg"><label class="fl">Número do processo</label><input class="fi" id="pdf-num" placeholder="Ex: 5009280-55.2024..."></div>
       <div class="fg"><label class="fl">Partes</label><input class="fi" id="pdf-partes" placeholder="Autor vs. Reu"></div>
       <div class="fg"><label class="fl">Grupo / Cliente</label><input class="fi" id="pdf-grupo" placeholder="Ex: Varejao, COFCO..."></div>
       <div class="form-row">
-        <div class="fg"><label class="fl">Area</label>
+        <div class="fg"><label class="fl">Área</label>
           <select class="fs" id="pdf-area">
-            <option>Civel</option><option>Criminal</option><option>Ambiental</option>
-            <option>Trabalhista</option><option>Tributario</option><option>Tributario Municipal</option>
+            <option>Cível</option><option>Criminal</option><option>Ambiental</option>
+            <option>Trabalhista</option><option>Tributário</option><option>Tributário Municipal</option>
             <option>Execucao Federal</option><option>Previdenciario</option><option>Familia</option>
           </select>
         </div>
@@ -13049,7 +13041,7 @@ function pipelineVerPecaHistorico(id){
         <div class="fg"><label class="fl">Valor da causa (R$)</label><input class="fi" id="pdf-valor" placeholder="Ex: 250000"></div>
       </div>
       <div class="fg"><label class="fl">Proxima acao</label><input class="fi" id="pdf-proxacao" placeholder="Ex: Protocolar embargos"></div>
-      <div class="fg"><label class="fl">Descricao estrategica</label><textarea class="fta" id="pdf-desc" placeholder="Contexto, estrategia..."></textarea></div>
+      <div class="fg"><label class="fl">Descrição estratégica</label><textarea class="fta" id="pdf-desc" placeholder="Contexto, estrategia..."></textarea></div>
       <div class="fg"><label class="fl">Frentes (separadas por virgula)</label><input class="fi" id="pdf-frentes" placeholder="Ex: Embargos, Agravo..."></div>
       <div style="display:flex;gap:8px;margin-top:16px;padding-bottom:40px;flex-wrap:wrap;">
         <button class="btn-cancel" onclick="fecharPdfModal()">← Voltar</button>
@@ -13253,7 +13245,7 @@ RETORNE APENAS O JSON ABAIXO, SEM TEXTO ANTES OU DEPOIS:
       html += '<div style="font-size:12px;color:var(--text);margin-top:2px;">'+procExistente.nome+'</div>';
       html += '<div style="font-size:11px;color:var(--text3);">'+(procExistente.numero||'sem número')+'</div>';
       if(json.processo_desatualizado){
-        html += '<div style="font-size:11px;color:var(--orange);margin-top:4px;">⚠️ Processo desatualizado — este PDF traz informações mais recentes</div>';
+        html += '<div style="font-size:11px;color:var(--orange);margin-top:4px;">Este PDF tem informação mais nova que o processo</div>';
       }
       html += '</div>';
     } else {

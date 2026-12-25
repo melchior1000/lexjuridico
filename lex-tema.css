@@ -129,6 +129,26 @@ body.lex-commercial #sidebar .sidebar-bottom{border-top:1px solid var(--lado-lin
 .lex-numeros b{display:block;font-size:24px;font-weight:500;line-height:1.15;font-variant-numeric:tabular-nums}.lex-numeros span{font-size:13px;color:var(--muted)}
 .lex-busca-lado{display:none}
 
+/* Os três trabalhos do LEX, na frente. */
+.lex-trabalhos{display:grid;margin-top:14px;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--card)}
+.lex-trabalhos button{display:grid;grid-template-columns:24px minmax(0,1fr);gap:14px;align-items:center;min-height:66px;padding:11px 16px;border:0;border-top:1px solid var(--line);background:none;color:var(--text);text-align:left}
+.lex-trabalhos button:first-child{border-top:0}.lex-trabalhos button:hover{background:var(--card2)}
+.lex-trabalhos .lex-ic{color:var(--realce)}.lex-trabalhos b{display:block;font-size:15.5px;font-weight:600}.lex-trabalhos small{display:block;margin-top:2px;font-size:13.5px;color:var(--muted);line-height:1.4}
+.lex-so-largo{display:none}
+.lex-inicio-falha:empty{display:none}.lex-inicio-falha{margin-top:14px}
+.lex-falta{display:flex;align-items:center;justify-content:space-between;gap:14px}.lex-falta span{min-width:0;font-size:14.5px;line-height:1.45}.lex-falta .lex-btn{flex:none}
+
+/* ---------- Conta de prazo ---------- */
+.lex-conta-form{display:grid;grid-template-columns:1fr 1fr;gap:12px}.lex-conta-form label{display:grid;gap:6px;font-size:13.5px;color:var(--muted)}
+.lex-conta-form :is(input,select){width:100%;min-height:46px;padding:0 12px;border:1px solid var(--line);border-radius:6px;background:var(--card2);color:var(--text);font:inherit;font-size:16px}
+.lex-conta-form .lex-sheet-main{grid-column:1/-1}
+.lex-conta{display:grid;gap:12px;font-size:14.5px;line-height:1.5}.lex-conta h3{font-size:15px;font-weight:600;margin:6px 0 0}
+.lex-conta-fim{display:grid;gap:2px;padding:14px 16px;border:1px solid var(--realce);border-radius:8px}.lex-conta-fim b{font-size:26px;font-weight:600;line-height:1.2}.lex-conta-fim :is(span,small){color:var(--muted);font-size:13.5px}
+.lex-conta :is(ol,ul){list-style:none;margin:0;padding:0}.lex-conta :is(ol,ul:not(.avisos)) li{display:grid;grid-template-columns:104px minmax(0,1fr);gap:12px;padding:9px 0;border-bottom:1px solid var(--line)}
+.lex-conta li b{font-weight:600;font-variant-numeric:tabular-nums}.lex-conta em{font-style:normal;color:var(--muted)}.lex-conta li small{display:block;color:var(--muted);font-size:13px}
+.lex-conta .avisos li{padding:6px 0 6px 14px;border-left:2px solid var(--realce);margin-bottom:8px;color:var(--text)}
+.lex-conta summary{min-height:40px;display:flex;align-items:center;color:var(--realce);font-weight:600;cursor:pointer}.lex-conta details p{color:var(--muted);font-variant-numeric:tabular-nums}
+
 /* ---------- Publicações ---------- */
 .lex-pub-estado{display:flex;gap:12px;align-items:center;justify-content:space-between;margin:0 0 10px;font-size:14px;color:var(--muted);line-height:1.5}
 .lex-pub-estado.falta{padding:12px 14px;border:1px solid var(--line);border-left:3px solid var(--realce);border-radius:6px;color:var(--text);background:var(--card2)}
@@ -247,7 +267,9 @@ body.lex-commercial #lex-tour-box,body.lex-commercial .modal-box{background:var(
   .lex-busca-lado{display:flex;align-items:center;gap:10px;width:min(330px,40%);min-height:46px;padding:0 14px;border:1px solid var(--line);border-radius:6px;color:var(--muted)}
   .lex-busca-lado input{flex:1;min-width:0;border:0;outline:0!important;background:none;color:var(--text);font-size:15px}
   .lex-pedir{grid-template-columns:minmax(0,1fr) auto;align-items:center;padding:10px 10px 10px 18px}
-  .lex-numeros{display:none}
+  .lex-numeros{display:none}.lex-so-largo{display:block}
+  .lex-trabalhos{grid-template-columns:repeat(3,minmax(0,1fr))}.lex-trabalhos button{border-top:0;border-left:1px solid var(--line);align-items:start;padding:15px 16px}.lex-trabalhos button:first-child{border-left:0}
+  .lex-conta-form{grid-template-columns:repeat(4,minmax(0,1fr))}
   .lex-duas{display:grid;grid-template-columns:1fr 1fr;gap:0 40px}
   .lex-pz{grid-template-columns:76px minmax(150px,1fr) minmax(0,1.6fr) auto}.lex-pz .caso{grid-column:3;grid-row:1}.lex-pz .lex-resta,.lex-pz .lex-vencido{grid-column:4;grid-row:1}
   .lex-pub-prazo-linha{display:flex;align-items:flex-end;justify-content:space-between;gap:16px}

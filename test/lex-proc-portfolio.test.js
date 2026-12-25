@@ -72,7 +72,7 @@ test('quadro de urgência filtra; busca e modo lista saem dos grupos',()=>{
   assert.equal((ui.html().match(/class="lex-proc-line"/g)||[]).length,1);
   assert.match(ui.html(),/Fulano 1/);
   ui.ctx.lexSetProcFilter('semcnj');
-  assert.match(ui.html(),/200 processos com número CNJ faltando ou errado/);
+  assert.match(ui.html(),/200 processos com número faltando ou errado/);
   ui.ctx.lexSetProcFilter('ativos');
   ui.ctx.lexFilterProc('maria');
   assert.equal((ui.list().match(/class="lex-proc-line"/g)||[]).length,1);
@@ -102,6 +102,6 @@ test('prazo manual sem fonte não vira urgência nem altera a ordem',()=>{
   ui.ctx.lexProcessos();
   const html=ui.html();
   assert.doesNotMatch(html,/1 vencido|Vencido|Prazo hoje/);
-  assert.match(html,/dados a conferir/);
+  assert.match(html,/a conferir/);
   assert.doesNotMatch(html,/CEF — Parte manual/,'identidade manual não é exibida como verdade na linha do processo');
 });

@@ -10,10 +10,9 @@ test('interface comercial possui voz, tarefas, rotas seguras e tema sincronizado
   assert.match(js,/SpeechRecognition|webkitSpeechRecognition/);
   assert.match(js,/lexTarefas/);
   assert.match(js,/\/api\/trabalho/);
-  assert.match(js,/goLex\(\\?'agenda\\?'\)/);
-  assert.match(js,/goLex\(\\?'autuacao\\?'\)/);
-  assert.match(js,/goLex\(\\?'estatisticas\\?'\)/);
-  assert.match(js,/goLex\(\\?'escritorio\\?'\)/);
+  // Clientes, casos novos, estatísticas e escritório: na lista "Todas as telas", que sai do roteador.
+  const mais=fs.readFileSync(path.join(__dirname,'../lex2-coordinator-ui.js'),'utf8');
+  for(const id of ['agenda','autuacao','estatisticas','escritorio'])assert.ok(mais.includes("'"+id+"'"),id);
   assert.match(js,/lex_commercial_theme/);
   assert.match(js,/lex_tema/);
   assert.match(js,/window\.varreduraInicial/);

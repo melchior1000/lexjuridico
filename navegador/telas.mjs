@@ -1,0 +1,131 @@
+// Percorre os caminhos do dia a dia num navegador de verdade, no celular e no computador, nos dois
+// modos, com um escritório inventado. Uso: node navegador/telas.mjs <pasta das fotos> [pasta da versão no ar]
+// Nada sai do teste: o servidor do LEX é respondido por dados.mjs e qualquer outro endereço é barrado.
+import {mkdirSync,writeFileSync} from 'node:fs';
+import {join,dirname} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {abrirChrome,novaPagina,servir} from './navegador.mjs';
+import {novoServidor,processos} from './dados.mjs';
+const raiz=join(dirname(fileURLToPath(import.meta.url)),'..'),fotos=process.argv[2]||'fotos',noAr=process.argv[3];
+mkdirSync(fotos,{recursive:true});
+const TAM={celular:{largura:390,altura:844,celular:true},computador:{largura:1366,altura:768}};
+const linhas=[];let falhas=0;
+const nota=(ok,onde,o,detalhe='')=>{if(!ok)falhas++;linhas.push((ok?'PASSOU ':'FALHOU ')+onde+' | '+o+(detalhe?' | '+detalhe:''));console.log(linhas.at(-1))};
+const exigir=(c,t)=>{if(!c)throw new Error(t)};
+writeFileSync(join(fotos,'peticao-modelo.pdf'),'%PDF-1.4\n% arquivo inventado para o teste\n');
+
+// Medidas da tela aberta: nada passando da largura, letra pequena, contraste, alvo de toque e emoji.
+const MEDIR=`(()=>{
+  const vis=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.visibility!=='hidden'&&+s.opacity>0.05};
+  const cor=c=>{const k=document.createElement('canvas').getContext('2d',{willReadFrequently:true});k.fillStyle=c;k.fillRect(0,0,1,1);const d=k.getImageData(0,0,1,1).data;return[d[0],d[1],d[2],d[3]/255]};
+  const lum=([r,g,b])=>{const f=x=>(x/=255)<=.03928?x/12.92:((x+.055)/1.055)**2.4;return .2126*f(r)+.7152*f(g)+.0722*f(b)};
+  const fundo=e=>{const pilha=[];for(let x=e;x;x=x.parentElement){const s=getComputedStyle(x);if(s.backgroundImage!=='none'&&/gradient|url/.test(s.backgroundImage))return null;const c=cor(s.backgroundColor);if(c[3]>0){pilha.push(c);if(c[3]>=.99)break}}let b=[255,255,255];for(const c of pilha.reverse())b=b.map((v,i)=>v*(1-c[3])+c[i]*c[3]);return b};
+  const L=innerWidth,fora=[],letra=[],contraste=[],alvo=[],emoji=[];
+  const raizes=[document.getElementById('content'),document.getElementById('sidebar'),document.querySelector('.lex-sheet'),document.querySelector('.modal-overlay.open')].filter(e=>e&&vis(e));
+  const nome=e=>(e.innerText||e.getAttribute('aria-label')||e.className||e.tagName).toString().replace(/\\s+/g,' ').trim().slice(0,46);
+  const rola=e=>{for(let x=e.parentElement;x&&x!==document.body;x=x.parentElement){if(/auto|scroll/.test(getComputedStyle(x).overflowX)&&x.scrollWidth>x.clientWidth+1)return true}return false};
+  for(const r of raizes){
+    for(const e of r.querySelectorAll('*')){if(!vis(e))continue;const b=e.getBoundingClientRect();if((b.right>L+1||b.left<-1)&&!rola(e)&&!e.closest('svg'))fora.push(nome(e));
+      if(L<500&&e.matches('button,a[href],select,summary,input:not([type=hidden]):not([type=file]):not([type=checkbox])')&&(b.height<40||b.width<28))alvo.push(nome(e)+' '+Math.round(b.width)+'x'+Math.round(b.height))}
+    const t=document.createTreeWalker(r,NodeFilter.SHOW_TEXT);
+    for(let n=t.nextNode();n;n=t.nextNode()){const v=n.nodeValue.trim(),e=n.parentElement;if(!v||!e||!vis(e)||e.closest('option,script,style,svg'))continue;const s=getComputedStyle(e),px=parseFloat(s.fontSize);if(px===0)continue;
+      if(px<11)letra.push(v.slice(0,30)+' '+px+'px');
+      if(/[\\u{1F000}-\\u{1FAFF}\\u{2600}-\\u{26FF}]/u.test(v))emoji.push(v.slice(0,40));
+      const b=fundo(e);if(!b)continue;const c=cor(s.color),f=c.slice(0,3).map((x,i)=>x*c[3]+b[i]*(1-c[3])),a=lum(f),d=lum(b),k=(Math.max(a,d)+.05)/(Math.min(a,d)+.05);if(k<(px>=24||(px>=18.6&&+s.fontWeight>=700)?3:4.5)&&!e.closest('[disabled]'))contraste.push(v.slice(0,30)+' '+k.toFixed(1))}
+  }
+  const u=a=>[...new Set(a)].slice(0,8);
+  return JSON.stringify({larga:document.documentElement.scrollWidth>L+1,fora:u(fora),letra:u(letra),contraste:u(contraste),alvo:u(alvo),emoji:u(emoji)});
+})()`;
+async function medir(p,onde,tela){
+  const m=JSON.parse(await p.js(MEDIR)),r=[];
+  if(m.larga)r.push('a página rola para o lado');
+  for(const [k,t] of [['fora','passa da borda'],['letra','letra pequena'],['contraste','contraste baixo'],['alvo','botão pequeno'],['emoji','emoji']])if(m[k].length)r.push(t+': '+m[k].join('; '));
+  nota(!r.length,onde,'aparência: '+tela,r.join(' || '));
+}
+
+async function entrar(p,base,modo){
+  await p.ir(base+'/index.html');
+  await p.js('localStorage.setItem("lex_commercial_theme",'+JSON.stringify(modo==='claro'?'day':'night')+');localStorage.setItem("lex_tema",'+JSON.stringify(modo==='claro'?'dia':'noite')+');localStorage.setItem("lex_tour_concluido_v1","1")');
+  await p.ir(base+'/index.html');
+  await p.escrever('#login-email','ana@exemplo.invalid');await p.escrever('#login-senha','senha-inventada');
+  await p.tocar('#btn-login');
+  await p.ate('document.getElementById("login-screen").style.display==="none"',9000,'entrar com a conta');
+  await p.ate('!document.getElementById("lex-abertura")',9000,'a abertura terminar');
+}
+// Menu: barra de baixo no celular, menu lateral no computador.
+const abrir=(p,nome)=>p.tocar(p.celular?'.lex-dock button':'#sidebar .nav-btn',nome);
+
+const chrome=await abrirChrome(),site=await servir(raiz);
+async function caminhos(aparelho,modo){
+  const onde=aparelho+', modo '+modo,srv=novoServidor(),p=await novaPagina(chrome,{...TAM[aparelho],servidor:srv});
+  await p.c('Page.setInterceptFileChooserDialog',{enabled:true});
+  let escolha=null;chrome.ouvir(m=>{if(m.method==='Page.fileChooserOpened')escolha=m.params});
+  const foto=async n=>writeFileSync(join(fotos,aparelho+'-'+modo+'-'+n+'.png'),Buffer.from(await p.foto(),'base64'));
+  const passo=async(o,f)=>{const antes=p.erros.length;try{await f();const e=p.erros.slice(antes);nota(!e.length,onde,o,e.length?'erro na página: '+e.slice(0,3).join(' // '):'')}catch(e){nota(false,onde,o,e.message+(p.erros.length>antes?' // '+p.erros.slice(antes,antes+2).join(' // '):''));await foto('falha-'+o.slice(0,24).replace(/\W+/g,'-'))}};
+  await passo('entrar e abrir no Início',async()=>{await entrar(p,site.url,modo);await p.ver('Ana');await p.ver('Auditar uma peça');await p.ate('document.querySelectorAll(".lex-inicio .lex-pz").length>=4',9000,'prazos no Início');exigir(await p.js('document.body.classList.contains("lex-day")')===(modo==='claro'),'modo errado ao abrir')});
+  await p.espera(300);await foto('1-inicio');await medir(p,onde,'Início');
+  await passo('Início: aviso do que falta conferir e números de verdade',async()=>{await p.ver('1 processo ainda não foi conferido no tribunal');if(p.celular)exigir((await p.js('document.querySelector("[data-n=publicacoes]").innerText'))==='3','número de publicações');else await p.ate('document.querySelector("#sidebar [data-conta=publicacoes]").innerText==="3"',9000,'contagem no menu')});
+  await passo('auditar a petição a partir do Início',async()=>{
+    await p.tocar('.lex-trabalhos button','Auditar uma peça');
+    const fim=Date.now()+5000;while(!escolha&&Date.now()<fim)await p.espera(50);exigir(escolha,'a escolha do arquivo não abriu');
+    await p.c('DOM.setFileInputFiles',{files:[join(process.cwd(),fotos,'peticao-modelo.pdf')],backendNodeId:escolha.backendNodeId});
+    await p.ver('Confirma?');await p.tocar('.lex2-says-actions button','É do');
+    await p.ver('Auditoria: peticao-modelo.pdf',20000);await p.ver('Pedido sem fundamento');await p.ver('Nada foi protocolado');
+    const pedido=srv.ped.filter(x=>x[1]==='/api/vivo/conversar');exigir(pedido.length===1&&/Audite esta peça/.test(pedido[0][2].mensagem)&&pedido[0][2].processo_id==='p1','a auditoria foi pedida uma vez, no processo certo');
+  });
+  await p.espera(200);await foto('2-auditoria');await medir(p,onde,'auditoria');
+  await passo('calcular prazo com a conta à mostra',async()=>{
+    await abrir(p,'Prazos');await p.tocar('.lex-page-head button','Calcular prazo');await p.por('.lex-conta-form [name=data]','2026-12-17');await p.por('.lex-conta-form [name=tribunal]','TJMG');await p.tocar('.lex-conta-form button','Calcular');
+    await p.ver('10/02/2027');await p.ver('CPC, art. 220');await p.ver('Primeiro dia da contagem');
+  });
+  await p.espera(200);await foto('3-conta-de-prazo');await medir(p,onde,'conta de prazo');
+  await passo('fechar a conta e ver os prazos, com o vencido marcado',async()=>{await p.js('document.querySelector(".lex-sheet [aria-label^=Fechar],.lex-sheet header button").click()');await p.ate('!document.querySelector(".lex-sheet")',4000,'folha fechar');exigir(await p.js('document.querySelectorAll("#lex-prazo-lista .lex-vencido").length')===1,'um prazo vencido');await p.tocar('.lex-tabs button','Vencidos');await p.ate('document.querySelectorAll("#lex-prazo-lista .lex-pz").length===1',4000,'filtro de vencidos');await p.tocar('.lex-tabs button','Todos')});
+  await p.espera(200);await foto('4-prazos');await medir(p,onde,'Prazos');
+  await passo('publicações por cliente, advogado e OAB',async()=>{await abrir(p,'Publicações');await p.ver('Diário lido hoje');await p.ver('Cliente Modelo Um');await p.tocar('.lex-abas button','Advogado');await p.ver('ANA MODELO');await p.ver('BRUNO MODELO');await p.tocar('.lex-abas button','OAB');await p.ver('OAB 200002/DF');await p.tocar('.lex-abas button','Cliente');await p.ver('Processo não cadastrado')});
+  await p.espera(200);await foto('5-publicacoes');await medir(p,onde,'Publicações');
+  await passo('confirmar prazo da publicação, com a data à vista',async()=>{await p.tocar('.lex-diario-acoes button','Confirmar prazo');await p.ver('Último dia do prazo');await p.tocar('[data-diario-ok]');await p.espera(300);if(await p.js('!!document.querySelector("[data-diario-ok]")'))await p.tocar('[data-diario-ok]');await p.ate('!document.querySelector("[data-diario-ok]")',6000,'gravar o prazo');exigir(srv.ped.some(x=>x[1]==='/api/escritorio/prazos/cunhar'),'o prazo foi ao servidor')});
+  await passo('conversas: WhatsApp ligado, Telegram desligado, sem enviar nada',async()=>{await abrir(p,'Conversas');await p.ver('Saiu alguma decisão');await p.ate('/ligado/.test(document.querySelector("#lex-canal-whatsapp").innerText)&&/desligado/.test(document.querySelector("#lex-canal-telegram").innerText)',9000,'estado dos canais')});
+  await p.espera(200);await foto('6-conversas');await medir(p,onde,'Conversas');
+  await passo('abrir uma conversa',async()=>{await p.js('lexSelectChannelContact("whatsapp","5500000000001")');await p.ver('mesmo processo?'.replace('mesmo','meu'));exigir(!srv.ped.some(x=>/mensagens\/enviar|recepcao\/comando/.test(x[1])&&x[0]==='POST'),'nenhuma mensagem enviada')});
+  await p.espera(200);await foto('7-conversa-aberta');await medir(p,onde,'conversa aberta');
+  await passo('processos por cliente e ficha do processo',async()=>{if(p.celular){await p.js('scrollTo(0,0)');await p.tocar('.lex-top-actions button','Todas as telas');await p.ver('Todas as telas');await foto('8-todas-as-telas');await medir(p,onde,'Todas as telas');await p.tocar('.lex2-mais button','Processos')}else await abrir(p,'Processos');await p.ver('Fazenda Modelo Três');await foto('9-processos');await medir(p,onde,'Processos');await p.js('lexOpenProc("p1")');await p.ver('Falar com o LEX');await p.ver('Decisão publicada')});
+  await p.espera(200);await foto('10-ficha-do-processo');await medir(p,onde,'ficha do processo');
+  await passo('perguntar sobre o processo e receber a resposta',async()=>{await p.tocar('.lex-dossier-primary button','Falar com o LEX');await p.escrever('#lex-chat-input','Como está este processo?');await p.tocar('.lex2-command button[type=submit]');await p.ver('vista à parte autora')});
+  await p.espera(200);await foto('11-lex');await medir(p,onde,'conversa com o LEX');
+  await passo('calcular dívida e ver o memorial',async()=>{
+    await abrir(p,'Início');await p.tocar('.lex-trabalhos button','Calcular uma dívida');await p.ate('document.getElementById("divida-principal-inicial")?.offsetParent',5000,'planilha abrir');
+    await p.por('#divida-data-origem','2025-01-15');await p.por('#divida-principal-inicial','10.000,00');await p.tocar('#planilha-divida-modal button','Calcular');await p.ver('Prescrição não é verificada aqui');
+  });
+  await p.espera(300);await p.js('document.getElementById("divida-resultado")?.scrollIntoView()');await foto('12-divida');await medir(p,onde,'cálculo de dívida');
+  await p.js('document.getElementById("planilha-divida-modal")?.classList.remove("open")');
+  await passo('servidor fora do ar: a tela diz e não finge que está vazio',async()=>{srv.falhar.add('/api/');await p.js('lexHome()');await p.ver('Não consegui ler');exigir(!/Nenhum prazo confirmado|Nenhuma publicação espera/.test(await p.texto()),'não pode dizer que não há prazo');await p.js('lexPublicacoes()');await p.ver('Isso não quer dizer que não houve publicação')});
+  await p.espera(200);await foto('13-sem-servidor');await medir(p,onde,'servidor fora do ar');
+  srv.falhar.clear();
+  await passo('trocar o modo muda só as cores',async()=>{await p.js('lexHome()');await p.ate('document.querySelectorAll(".lex-inicio .lex-pz").length>=4',9000,'Início');const med='JSON.stringify([...document.querySelectorAll(".lex-inicio *")].map(e=>{const r=e.getBoundingClientRect();return[r.x,r.y,r.width,r.height].map(Math.round)}))',a=await p.js(med),cor=await p.js('getComputedStyle(document.getElementById("content")).backgroundColor');await p.js('lexToggleTheme()');await p.espera(200);await p.ate('document.querySelectorAll(".lex-inicio .lex-pz").length>=4',9000,'Início no outro modo');await p.espera(300);const b=await p.js(med),cor2=await p.js('getComputedStyle(document.getElementById("content")).backgroundColor');exigir(cor!==cor2,'a cor não mudou');exigir(a===b,'alguma coisa mudou de lugar');await p.js('lexToggleTheme()')});
+  // Todas as outras telas abrem, com título e caminho de volta, sem erro.
+  const rotas=JSON.parse(await p.js('JSON.stringify(lexNav.rotas.map(r=>r.id))'));
+  for(const r of [...rotas,'_equipe','_oab'])await passo('abrir a tela '+r,async()=>{await p.js(r==='_equipe'?'lexEquipe()':r==='_oab'?'lexOab()':'ir('+JSON.stringify(r)+')');await p.espera(450);const t=await p.js('document.getElementById("content").innerText');exigir(t.trim().length>20,'tela vazia');exigir(!/undefined|NaN|\[object/.test(t),'texto quebrado: '+(t.match(/.{0,30}(undefined|NaN|\[object).{0,30}/)||[''])[0]);if(p.celular)exigir(await p.js('!!document.querySelector(".lex-dock")&&!!document.querySelector(".lex-top")'),'sem cabeçalho ou barra');exigir(await p.js('document.documentElement.scrollWidth<=innerWidth+1'),'rola para o lado');if(['peticao','pericia','juris','trabalho','agenda','escritorio','recibos','autuacao','calendario','estatisticas','recepcao','_equipe','_oab'].includes(r)){await foto('tela-'+r);if(['trabalho','escritorio','recibos','_equipe','_oab'].includes(r))await medir(p,onde,'tela '+r)}});
+  await p.fechar();
+}
+// A entrada e a abertura têm de ser iguais às que estão no ar, ponto a ponto.
+async function entradaIgual(){
+  if(!noAr)return;const velho=await servir(noAr);
+  for(const [ap,t] of Object.entries(TAM))for(const estado of ['entrada','abertura']){
+    const imgs=[];for(const base of [velho.url,site.url]){
+      const p=await novaPagina(chrome,{...t,servidor:novoServidor()});await p.ir(base+'/index.html');
+      if(estado==='abertura')await p.js('document.getElementById("login-screen").style.display="none";lexAbertura()');
+      await p.espera(estado==='abertura'?350:700);await p.js('(()=>{const s=document.createElement("style");s.textContent="*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}";document.head.append(s)})()');await p.espera(100);
+      imgs.push(await p.foto());await p.fechar();}
+    writeFileSync(join(fotos,ap+'-'+estado+'-no-ar.png'),Buffer.from(imgs[0],'base64'));writeFileSync(join(fotos,ap+'-'+estado+'-nova.png'),Buffer.from(imgs[1],'base64'));
+    const c=await novaPagina(chrome,{...t,servidor:novoServidor()});
+    const dif=await c.js(`(async()=>{const px=async b=>{const i=new Image();i.src='data:image/png;base64,'+b;await i.decode();const k=document.createElement('canvas');k.width=i.width;k.height=i.height;const g=k.getContext('2d');g.drawImage(i,0,0);return g.getImageData(0,0,i.width,i.height).data};const[a,b]=[await px(${JSON.stringify(imgs[0])}),await px(${JSON.stringify(imgs[1])})];if(a.length!==b.length)return -1;let n=0;for(let i=0;i<a.length;i+=4)if(Math.abs(a[i]-b[i])+Math.abs(a[i+1]-b[i+1])+Math.abs(a[i+2]-b[i+2])>6)n++;return n})()`);
+    await c.fechar();nota(dif===0,ap,'tela de '+estado+' igual à que está no ar',dif===0?'':dif+' pontos diferentes');
+  }
+  velho.fechar();
+}
+try{await entradaIgual();for(const a of Object.keys(TAM))for(const m of ['escuro','claro'])await caminhos(a,m)}
+catch(e){nota(false,'teste','rodar até o fim',e.stack.split('\n').slice(0,3).join(' '))}
+finally{chrome.fechar();site.fechar()}
+writeFileSync(join(fotos,'resultado.txt'),linhas.join('\n')+'\n');
+console.log('\n'+(linhas.length-falhas)+' passaram, '+falhas+' falharam. Telas conferidas com '+processos.length+' processos inventados.');
+process.exit(falhas?1:0);
