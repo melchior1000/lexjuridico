@@ -107,7 +107,7 @@ test('a lista do que falta tratar pede ao banco só órfãs, não ligadas e casa
   const q=db.calls.find(c=>c.method==='GET'&&c.table==='djen_comunicacoes').query;
   assert.equal(q.or,'(status.eq.orfa,status.eq.nova,and(status.eq.casada,prazo_cunhado.not.is.true))');
   assert.equal(q.data_disponibilizacao,'gte.2026-06-15','janela de 120 dias');
-  assert.doesNotMatch(q.select,/raw_receipt|payload/,'sem o recibo inteiro na lista');
+  assert.doesNotMatch(q.select.replace('advogados:payload->destinatarioadvogados',''),/raw_receipt|payload/,'sem o recibo inteiro na lista: do recibo só vem quem são os advogados');
 });
 
 // Gravada e não ligada ao processo (falha ao ligar, servidor reiniciado no meio): nunca some.
@@ -199,15 +199,15 @@ test('servidor: a frase do titular vai direto ao executor no WhatsApp/Telegram e
   assert.match(bot,/vivoUrl==='\/api\/vivo\/conversar' && req\.method==='POST' && _fraseDoTitular\(bodyAgv\?\.mensagem\)/,'chat do app');
 });
 
-test('app: Prazos › Diário lista o que falta tratar com botões que fazem a ação (sem botão morto)',()=>{
+test('app: Publicações lista o que falta tratar com botões que fazem a ação (sem botão morto)',()=>{
   const ui=fs.readFileSync(path.join(raiz,'office-ui-v2.js'),'utf8');
-  assert.match(ui,/lexSetPrazoTab\(\\'diario\\'\)">Diário <b>/);
+  assert.match(ui,/window\.lexPublicacoes=/);assert.match(ui,/if\(tab==='diario'\)return window\.lexPublicacoes\(\)/,'atalho antigo leva à tela nova');
   assert.match(ui,/window\.lexDiarioConfirmar=async function[\s\S]*\/api\/escritorio\/prazos\/cunhar/);
   assert.match(ui,/window\.lexDiarioTratar=async function[\s\S]*\/api\/escritorio\/intimacoes\/tratar/);
   assert.match(ui,/window\.lexDiarioReabrir=async function[\s\S]*\/api\/escritorio\/intimacoes\/reabrir/);
   assert.match(ui,/window\.lexDiarioCadastrar=function[\s\S]*cadastre o processo/);
   const core=fs.readFileSync(path.join(raiz,'lex2-interface-core.js'),'utf8');
-  assert.match(core,/Tratar agora',onclick:"lexSetPrazoTab\('diario'\)"/,'o aviso leva para a lista certa (antes levava para "Revisar")');
+  assert.match(core,/Ver publicações',onclick:'lexPublicacoes\(\)'/,'o aviso leva para a lista certa (antes levava para "Revisar")');
   // O número da intimação só entra no onclick se for seguro.
   const ini=ui.indexOf('function diarioId('),c=require('node:vm').createContext({});
   require('node:vm').runInContext(ui.slice(ini,ui.indexOf('\n',ini)),c);

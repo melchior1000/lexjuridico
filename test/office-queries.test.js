@@ -90,7 +90,7 @@ test('intimações: lista, aponta órfãs e leitura atrasada do DJEN',async()=>{
   assert.equal(out.result.total,2);
   assert.equal(out.result.orfas,1);
   assert.equal(out.result.aguardando_prazo,1);
-  assert.match(out.message,/processo NÃO cadastrado no LEX/);
+  assert.match(out.message,/processo não cadastrado no LEX/);
   assert.match(out.message,/Leitura atrasada/);
   const query=sbReq.calls.find(c=>c.table==='djen_comunicacoes').query;
   assert.equal(query.data_disponibilizacao,'gte.2026-09-18');
@@ -108,7 +108,7 @@ test('andamento: resolve por nome, mostra o mais recente primeiro',async()=>{
   assert.equal(out.result.processo_id,'p1');
   const first=out.message.indexOf('Intimação para contestar'),second=out.message.indexOf('Citação expedida');
   assert.ok(first>0&&second>first,'andamento mais novo deve vir antes');
-  assert.match(out.message,/dados não conferidos no tribunal/);
+  assert.match(out.message,/não conferido no tribunal/);
   assert.match(out.message,/Sem leitura oficial registrada/);
   assert.doesNotMatch(out.message,/📁 Maria Silva x Banco Alfa/);
 });
@@ -174,7 +174,7 @@ test('fluxo completo: pergunta ambígua, escolha e resposta do processo certo',a
   const pick=pickChoice('2',first.candidates);
   const second=await executeNaturalOfficeCommand({processStore:processStore(carteira),engine:engine(),receptionStore,log:()=>{}},{text:'como está o processo da Maria?',processo_id:pick.id,profile:'advogado',now:NOW});
   assert.equal(second.result.processo_id,'p3');
-  assert.match(second.message,/dados não conferidos no tribunal/);
+  assert.match(second.message,/não conferido no tribunal/);
   assert.doesNotMatch(second.message,/Maria Oliveira inventário/);
 });
 

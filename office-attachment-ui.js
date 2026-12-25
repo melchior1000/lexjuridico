@@ -29,6 +29,7 @@ function toBase64(file){return new Promise((resolve,reject)=>{const reader=new F
 function perguntar(texto){const input=document.getElementById('lex-chat-input');if(!input||typeof window.lexSendChat!=='function')return;input.value=texto;window.lexSendChat({preventDefault(){}})}
 const ehPlanilha=file=>/\.(xlsx|csv)$/i.test(file?.name||'');
 const numero=n=>Number(n||0).toLocaleString('pt-BR');
+// '*' = pedida no Início, antes de se saber o processo: vale para o processo que a peça indicar.
 // Auditoria pedida antes do anexo: assim que a peça chega, o LEX começa sem pedir de novo.
 let auditarAoAnexar='';
 async function sendFile(file){
@@ -50,7 +51,7 @@ async function sendFile(file){
 function escolherProcesso(file,result){
   const lista=(result.candidatos||[]).map(c=>({texto:'É do '+(c.nome||'processo')+(c.numero?' · '+c.numero:''),principal:true,acao:()=>enviarPara(file,c.id)}));
   lista.push({texto:lista.length?'É de outro processo':'Escolher o processo',acao:()=>{pendente=file;window.lexToggleProcessPicker?.(true)}});
-  append(lista.length>1?'Li '+file.name+'. O número dentro dele é de um processo da sua carteira. É dele mesmo?':'De qual processo é '+file.name+'? Não achei nele o número de um processo da sua carteira.','',lista,{historico:false});
+  append(lista.length>1?'Li '+file.name+'. O número que está nele é de um processo seu. Confirma?':'De qual processo é '+file.name+'? Não achei nele o número de nenhum processo seu.','',lista,{historico:false});
 }
 // O arquivo fica na mão enquanto a pessoa escolhe o processo; escolhido, segue sozinho.
 let pendente=null;
@@ -58,13 +59,13 @@ function enviarPara(file,id){if(typeof window.lexChat==='function')window.lexCha
 function processoEscolhido(id){if(!pendente||!id)return;const f=pendente;pendente=null;setTimeout(()=>{if(selectedProcess()===String(id))sendFile(f)},0)}
 function mostrarLeitura(file,result,processo_id){
   const status=result?.resultado?.status||result?.status||'',l=result?.leitura||null;
-  const labels={novo_andamento:'Identifiquei um andamento novo.',provavel_duplicado:'Este arquivo já estava no processo.',provavel_antigo:'A data parece anterior ao último andamento; vale conferir.'};
+  const labels={novo_andamento:'Há um andamento novo.',provavel_duplicado:'Este arquivo já estava no processo.',provavel_antigo:'A data parece anterior ao último andamento; confira.'};
   const partes=[];
   if(l?.ok)partes.push('Li '+file.name+(l.paginas?' ('+numero(l.paginas)+(l.paginas===1?' página)':' páginas)'):'')+' e guardei no processo.');
   else partes.push('Guardei o registro de '+file.name+', mas não li o conteúdo. '+(l?.motivo||''));
   if(labels[status])partes.push(labels[status]);
   if(result?.aviso)partes.push(result.aviso);
-  const auto=l?.ok&&auditarAoAnexar===processo_id&&!result?.aviso;auditarAoAnexar='';
+  const auto=l?.ok&&(auditarAoAnexar===processo_id||auditarAoAnexar==='*')&&!result?.aviso;auditarAoAnexar='';
   append(partes.join('\n'),processo_id,l?.ok&&!auto?[
     {texto:'Auditar antes do protocolo',principal:true,acao:()=>perguntar(AUDITAR)},
     {texto:'Resumir',acao:()=>perguntar('Resuma o documento que acabei de anexar.')},
@@ -104,7 +105,7 @@ async function acompanhar(id,selected,{retomada=false}={}){
     let t=null;
     try{t=(await lexApi('/api/tarefas?id='+id,{timeoutMs:20000}))?.tarefa;falhas=0}catch(e){if(++falhas>=5){estado('Não consegui acompanhar agora: '+(e.message||'sem conexão')+'. A tarefa continua no servidor e aparece em Tarefas.');return}}
     if(t&&FEITO.has(t.status)){mostrarRelatorio(el,t,selected);return}
-    if(t)estado(t.status==='na_fila'?'Na fila. Começo assim que houver vaga.':'Auditando a peça: fatos, pedidos, citações e o que falta conferir…');
+    if(t)estado(t.status==='na_fila'?'Na fila. Começa assim que houver vaga.':'Auditando a peça: fatos, pedidos, citações e o que falta conferir…');
     if(Date.now()-inicio>15*60*1000){estado('Está demorando mais do que o normal. A tarefa continua no servidor; o resultado aparece em Tarefas.');return}
     await new Promise(r=>setTimeout(r,Date.now()-inicio>60000?8000:3000));
   }
@@ -112,11 +113,11 @@ async function acompanhar(id,selected,{retomada=false}={}){
 function mostrarRelatorio(el,t,selected){
   const pronto=['aguardando_revisao','concluida'].includes(t.status),itens=t.conferencia?.itens||[];
   const analise=String(t.resultado||'').replace(/^CONFERÊNCIA DO LEX[\s\S]*?\n\n(?:[✓⚠○][^\n]*\n?)+/,'').trim();
-  const marca={ok:'✓',atencao:'⚠',nao_conferido:'○'};
+  const marca={ok:'✓',atencao:'!',nao_conferido:'○'};
   el.innerHTML='<b class="lex2-relatorio-titulo"></b><ul class="lex2-relatorio-itens">'+itens.map(i=>'<li class="'+esc(i.situacao)+'"><i>'+(marca[i.situacao]||'○')+'</i><span><b>'+esc(i.item)+'</b> '+esc(i.detalhe)+'</span></li>').join('')+'</ul>'
     +(analise?'<div class="lex2-relatorio-texto">'+esc(analise)+'</div>':'')+'<p class="lex2-relatorio-nota"></p><div class="lex2-says-actions"></div>';
   el.querySelector('.lex2-relatorio-titulo').textContent=pronto?'Auditoria: '+(t.conferencia?.documento?.nome||'peça anexada'):t.status==='falhou'?'A auditoria não terminou':'Auditoria incompleta';
-  el.querySelector('.lex2-relatorio-nota').textContent=(pronto?'':(t.pendencia||'')+' ')+'Nada foi protocolado. ○ é o que eu não conferi.';
+  el.querySelector('.lex2-relatorio-nota').textContent=(pronto?'':(t.pendencia||'')+' ')+'Nada foi protocolado. O que está com ○ não foi conferido.';
   const acoes=el.querySelector('.lex2-says-actions'),botao=(texto,acao,principal)=>{const b=document.createElement('button');b.type='button';b.textContent=texto;if(principal)b.className='principal';b.addEventListener('click',acao);acoes.appendChild(b)};
   if(t.resultado&&typeof window.lexDownloadTask==='function')botao('Baixar em Word',()=>window.lexDownloadTask(t.id),pronto);
   if(!pronto&&t.status!=='aguardando_dados')botao('Tentar de novo',async()=>{try{await lexApi('/api/tarefas/retomar',{method:'POST',body:JSON.stringify({id:t.id})});acompanhar(t.id,selected)}catch(e){append(e.message,selected)}},true);
@@ -133,7 +134,9 @@ function install(){
   const input=document.getElementById('lex-chat-input'),composer=composerFor(input);
   if(!input||!composer||document.getElementById('lex-attach-button'))return false;
   const file=document.createElement('input');file.type='file';file.id='lex-chat-file';file.hidden=true;file.accept='.pdf,.doc,.docx,.png,.jpg,.jpeg,.webp,.txt,.xlsx,.csv';file.addEventListener('change',async()=>{const picked=file.files?.[0];file.value='';await sendFile(picked)});
-  const btn=composer.querySelector('[data-lex-attachment]')||document.createElement('button');btn.type='button';btn.id='lex-attach-button';btn.classList.add('lex-attach-button');btn.setAttribute('aria-label','Anexar documento ou planilha');btn.title='Anexar documento ou planilha';btn.textContent='＋';btn.addEventListener('click',()=>file.click());
+  // Fechou a escolha sem arquivo: o próximo anexo não é auditado sem pedido.
+  file.addEventListener('cancel',()=>{auditarAoAnexar=''});
+  const btn=composer.querySelector('[data-lex-attachment]')||document.createElement('button');btn.type='button';btn.id='lex-attach-button';btn.classList.add('lex-attach-button');btn.setAttribute('aria-label','Anexar documento ou planilha');btn.title='Anexar documento ou planilha';btn.innerHTML=typeof lexIcone==='function'?lexIcone('anexar',20):'+';btn.addEventListener('click',()=>file.click());
   if(!btn.isConnected)input.parentElement.insertBefore(btn,input);composer.appendChild(file);return true;
 }
 function boot(){install();const observer=new MutationObserver(()=>install());observer.observe(document.body,{childList:true,subtree:true})}

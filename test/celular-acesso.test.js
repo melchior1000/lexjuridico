@@ -22,9 +22,9 @@ test('aviso legal com pelo menos 11 px no celular',()=>{
 });
 
 test('aviso legal nos Ajustes e no menu lateral',()=>{
-  const aj=ler('lex2-coordinator-ui.js');
-  const i=aj.indexOf('<strong>Mais</strong>');
-  assert.match(aj.slice(i,i+200),/lexAvisoHtml\(\)/);
+  // O cabeçalho é um só (lex-icones.js): marca e aviso logo abaixo. "Todas as telas" usa esse cabeçalho.
+  assert.match(ler('lex-icones.js'),/<strong>LEX[^]{0,60}<\/strong>'\+\(typeof w\.lexAvisoHtml==='function'\?w\.lexAvisoHtml\(\)/);
+  assert.match(ler('lex2-coordinator-ui.js'),/lex2-settings">'\+topo\(/);
   const idx=ler('index.html');
   const s=idx.indexOf('<div id="sidebar">');
   assert.ok(idx.slice(s,s+600).includes(AVISO));

@@ -118,6 +118,7 @@ const PromptsIA = require('./lib/prompts-ia');
 const http = require('http');
 const {intakeDecision} = require('./lib/intake-door');
 const {createTelegramReception,isTelegramOwner} = require('./lib/telegram-reception');
+const documentoCanal = require('./lib/documento-canal');
 const {createReceptionComposer} = require('./lib/reception-ai');
 const {createTelegramPoller} = require('./lib/telegram-poller');
 
@@ -1065,6 +1066,7 @@ require('./lib/integration-status').setOperatorOutboundHook((texto)=>_encerrarPr
 const carteiraImport=require('./lib/carteira-import').configureCarteiraImport({records:recordStore,processStore,log:msg=>console.warn(msg),
   leituraAutomatica:()=>!!String(process.env.DATAJUD_API_KEY||'').trim()});
 // Modelos do escritório: o titular manda o Word com "modelo" no nome; as peças seguem a forma dele.
+const _indicesOficiais=require('./lib/indices-oficiais').createIndicesOficiais({log:m=>console.warn(m)});
 const officeModels=require('./lib/office-models').configureOfficeModels({records:recordStore,log:msg=>console.warn(msg)});
 // Com a IA no ar, um "sim/pode" solto do titular é resposta à conversa; com prévia de mensagem ao
 // cliente aberta, é o OK dele. Sem nenhum dos dois, o adaptador do WhatsApp não autoriza nada.
@@ -8386,30 +8388,23 @@ async function _enfileirarAnalise(ctx, mem, arq, analisePreviaMem) {
   const pos = _posicaoNaFila(ctx, arq);
   logAtividade('juridico', ctx.chatId, 'fila_entrou', arq.nome+' pos:'+pos);
 
-  // Estimativa de tempo baseada no tamanho real (chunks esperados)
-  // Cada chunk: ~35s de pausa (rate limit) + ~15s de IA = ~50s. Chunk único: ~20s
   const tamMB = (arq.buffer?.length || 0) / (1024*1024);
   const paginasEstimadas = Math.max(1, Math.round(tamMB * 7)); // heurística: ~7pg/MB pra PDFs judiciais
   const chunksEstimados = paginasEstimadas > PDF_MAX_PGS_DIRETO
     ? Math.ceil(paginasEstimadas / PDF_PGS_POR_CHUNK)
     : 1;
-  const tempoEstimadoS = chunksEstimados === 1 ? 20 : chunksEstimados * 50;
-  let tempoTxt;
-  if(tempoEstimadoS < 60) tempoTxt = '~'+tempoEstimadoS+'s';
-  else if(tempoEstimadoS < 1800) tempoTxt = '~'+Math.round(tempoEstimadoS/60)+'min';
-  else tempoTxt = '~'+Math.round(tempoEstimadoS/60)+'min (arquivo grande)';
 
   // Aviso específico pra arquivos MUITO grandes (> 30MB = processo judicial denso)
   const ehGrande = tamMB > 30;
   const prefixoGrande = ehGrande
-    ? '📚 Processo grande detectado ('+tamMB.toFixed(1)+'MB, ~'+paginasEstimadas+'pg em '+chunksEstimados+' partes)\n'
+    ? 'Arquivo grande, '+tamMB.toFixed(0)+' MB. Vou ler em '+chunksEstimados+' partes.\n'
     : '';
 
   let msg;
   if(pos <= 1) {
-    msg = prefixoGrande + '📥 Analisando processo ('+tempoTxt+')... pode continuar conversando, te aviso quando terminar.';
+    msg = prefixoGrande + 'Recebi '+arq.nome+' e estou lendo. Pode continuar conversando: aviso quando terminar.';
   } else {
-    msg = prefixoGrande + '📥 Na fila ('+pos+'º lugar, '+tempoTxt+'). Analiso em sequência, te aviso quando terminar.';
+    msg = prefixoGrande + 'Recebi '+arq.nome+'. Ele é o '+pos+'º da fila. Aviso quando terminar.';
   }
   await env(msg, ctx);
 
@@ -8428,7 +8423,7 @@ async function _iniciarWorkerFila() {
         await _processarItemFila(item);
       } catch(e) {
         console.error('[worker] erro item '+item._id+':', e.message);
-        try { await env('❌ Erro ao analisar '+item.arq.nome+': '+e.message, item.ctx); } catch(_){ console.warn('[Lex][bot] Erro silenciado:', (_ && _.message) ? _.message : _); }
+        try { await _receberArquivoSemIa(item.ctx, item.mem, item.arq, _motivoSemIa()||'falha'); } catch(_){ console.warn('[Lex][bot] Erro silenciado:', (_ && _.message) ? _.message : _); }
         logAtividade('juridico', item.ctx.chatId, 'fila_erro', item.arq.nome+': '+e.message);
       }
       _analiseEmCurso = null;
@@ -8487,7 +8482,7 @@ async function _aplicarAnaliseNoFluxo(ctx, mem, arq, analise, aguardandoPdfProc)
     mem.aguardando = null;
     mem.dadosColetados.processoAguardandoPdf = null;
     mem.dadosColetados.processoPdfNome = null;
-    let resp = '✅ Lex atualizado — '+procNome+'\n\n'+(analise.resumo||'Petição registrada.');
+    let resp = 'LEX atualizado: '+procNome+'\n\n'+(analise.resumo||'Petição registrada.');
     if(analise.prazo) resp += '\nPróximo prazo: '+analise.prazo;
     if(analise.proxima_acao) resp += '\nPróxima ação: '+analise.proxima_acao;
     if(analise._meta?.total_chunks > 1) resp += '\n\n(processado em '+analise._meta.total_chunks+' partes, '+analise._meta.total_paginas+'pg)';
@@ -8517,17 +8512,17 @@ async function _aplicarAnaliseNoFluxo(ctx, mem, arq, analise, aguardandoPdfProc)
   }
 
   // FLUXO 3: documento avulso (perícia, parecer, contrato sem número)
-  let resp = 'ANÁLISE: '+arq.nome+'\n\n'+(analise.resumo||'Documento analisado.');
+  let resp = 'Análise de '+arq.nome+'\n\n'+(analise.resumo||'Documento analisado.');
   if(analise.prazo) {
     const d = calcDias(analise.prazo);
     if(d !== null) {
-      if(d<0) resp += '\n\n🔴 PRAZO VENCIDO em '+analise.prazo;
-      else if(d===0) resp += '\n\n🚨 PRAZO VENCE HOJE';
-      else if(d<=3) resp += '\n\n⚠️ PRAZO URGENTE: '+analise.prazo+' — '+d+' DIA(S)';
+      if(d<0) resp += '\n\nPrazo vencido em '+analise.prazo;
+      else if(d===0) resp += '\n\nO prazo vence hoje. Confira no tribunal.';
+      else if(d<=3) resp += '\n\nPrazo perto: '+analise.prazo+', '+(d===1?'falta 1 dia':'faltam '+d+' dias');
       else resp += '\n\nPrazo: '+analise.prazo+' ('+d+' dias)';
     }
   }
-  if(analise.custas_necessarias) resp += '\n\n💰 Esta peça pode exigir custas. Foram pagas?';
+  if(analise.custas_necessarias) resp += '\n\nEsta peça pode exigir custas. Foram pagas?';
   if(analise.jurisprudencia) resp += '\n\nJurisprudência:\n'+analise.jurisprudencia;
   if(analise.documentos_necessarios) resp += '\n\nDocumentos para resposta:\n'+analise.documentos_necessarios;
   if(analise._meta?.total_chunks > 1) resp += '\n\n(processado em '+analise._meta.total_chunks+' partes, '+analise._meta.total_paginas+'pg)';
@@ -9395,7 +9390,19 @@ async function _aplicarAtualizacaoNoProcesso(ctx, mem, arq, analise, proc) {
   salvarMemoria(ctx.chatId, ctx.threadId);
 }
 
+// Sem IA o arquivo não é recusado: o texto é lido e guardado na ficha, e a pausa é dita com o motivo.
+function _motivoSemIa(){return process.env.LEX_AI_NO_CREDIT==='1'?(process.env.LEX_AI_SEM_IA_MOTIVO==='teto'?'teto':'sem_credito'):aiAvailable()?null:'sem_chave';}
+async function _receberArquivoSemIa(ctx, mem, arq, motivo) {
+  const r = await documentoCanal.receberSemIa({nome:arq.nome, mime:arq.mime, buffer:arq.buffer, legenda:arq.legenda, origem:ctx.canal, processos, records:recordStore, motivo});
+  mem.hist.push({role:'user', content:'[Documento: '+arq.nome+']'},{role:'assistant', content:r.texto});
+  if(r.processo) mem.casoAtual = r.processo.nome || r.processo.numero;
+  salvarMemoria(ctx.chatId, ctx.threadId);
+  await env(r.texto, ctx);
+  return r;
+}
 async function _processarArquivo(ctx, mem, arq) {
+  const semIa = _motivoSemIa();
+  if(semIa) return _receberArquivoSemIa(ctx, mem, arq, semIa);
   // Guarda o flag se estava aguardando PDF pós-cumprimento (o worker vai precisar)
   const aguardandoPdfProc = mem.aguardando==='pdf_peticao' && mem.dadosColetados?.processoPdfNome;
 
@@ -9408,7 +9415,9 @@ async function _processarArquivo(ctx, mem, arq) {
 }
 
 async function _processarImagem(ctx, mem, img) {
-  await env('📷 Analisando imagem...', ctx);
+  const semIa = _motivoSemIa();
+  if(semIa) return _receberArquivoSemIa(ctx, mem, {nome:img.nome||'foto.jpg', mime:img.mime||'image/jpeg', buffer:img.buffer, legenda:img.legenda}, semIa);
+  await env('Recebi a foto. Vou ler.', ctx);
   try {
     const base64 = img.buffer.toString('base64');
     const resposta = await ia([{role:'user', content:[
@@ -9450,9 +9459,9 @@ Se não conseguir extrair como JSON, descreva normalmente.`}
         });
         procMatch.atualizado_em = new Date().toISOString();
         try { await _persistirProcessosCache(); } catch(_){}
-        await env('📷 Imagem analisada e vinculada ao processo "' + procMatch.nome + '" (Nº ' + procMatch.numero + ').\n\n' + (dados.resumo||resposta.substring(0,500)), ctx);
+        await env('Imagem lida e vinculada ao processo "' + procMatch.nome + '" (Nº ' + procMatch.numero + ').\n\n' + (dados.resumo||resposta.substring(0,500)), ctx);
       } else {
-        await env('📷 Imagem analisada:\n' + (dados.resumo||resposta.substring(0,500)) + '\n\n🔎 Processo Nº ' + dados.numero_processo + ' não encontrado no Lex. Deseja criar um novo processo?', ctx);
+        await env('Imagem lida:\n' + (dados.resumo||resposta.substring(0,500)) + '\n\nO processo nº ' + dados.numero_processo + ' não está no LEX. Quer que eu cadastre?', ctx);
       }
     } else if(dados && dados.tipo_documento === 'pessoal' && dados.dados_extraidos) {
       // Extrai dados pessoais para o cadastro de cliente
@@ -9464,9 +9473,9 @@ Se não conseguir extrair como JSON, descreva normalmente.`}
         d.endereco && ('📍 ' + d.endereco),
         d.data_nascimento && ('🎂 ' + d.data_nascimento),
       ].filter(Boolean).join('\n');
-      await env('📷 Documento pessoal identificado:\n' + resumoPessoal + '\n\n' + (dados.acao_sugerida||'Dados salvos para cadastro.'), ctx);
+      await env('Documento pessoal identificado:\n' + resumoPessoal + '\n\n' + (dados.acao_sugerida||'Dados salvos para cadastro.'), ctx);
     } else {
-      await env('📷 ' + (dados?.resumo || resposta.substring(0,500)), ctx);
+      await env((dados?.resumo || resposta.substring(0,500)), ctx);
     }
 
     mem.hist.push({role:'user', content:'[Imagem]'});
@@ -9474,7 +9483,7 @@ Se não conseguir extrair como JSON, descreva normalmente.`}
     salvarMemoria(ctx.chatId, ctx.threadId);
     if(mem.casoAtual) await lembrarDoCaso(mem.casoAtual, 'observacao', 'Imagem analisada: '+(dados?.resumo||resposta.substring(0,400)), ctx.canal);
     logAtividade('juridico', ctx.chatId, 'imagem_analisada', dados?.tipo_documento||'OK');
-  } catch(e) { await env('Erro ao analisar imagem: '+e.message, ctx); }
+  } catch(e) { console.warn('[imagem] '+(e?.message||e)); await _receberArquivoSemIa(ctx, mem, {nome:img.nome||'foto.jpg', mime:img.mime||'image/jpeg', buffer:img.buffer, legenda:img.legenda}, _motivoSemIa()||'falha'); }
 }
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -9534,8 +9543,8 @@ async function adapterTelegram(msg) {
     const fileObj = msg.photo ? msg.photo[msg.photo.length-1] : msg.document;
     try {
       const buf = await baixarTelegram(fileObj.file_id);
-      return processarMensagem(ctx, {imagem: {buffer:buf, mime:msg.document?.mime_type||'image/jpeg'}});
-    } catch(e) { return env('Erro ao baixar imagem: '+e.message, ctx); }
+      return processarMensagem(ctx, {imagem: {buffer:buf, mime:msg.document?.mime_type||'image/jpeg', nome:msg.document?.file_name||'foto.jpg', legenda:msg.caption||''}});
+    } catch(e) { return env('A foto não chegou até mim. Mande de novo ou anexe pelo LEX.', ctx); }
   }
 
   // Documento
@@ -9545,14 +9554,16 @@ async function adapterTelegram(msg) {
     const isPdf = doc.mime_type==='application/pdf' || nome.toLowerCase().endsWith('.pdf');
     // Planilha (importar a carteira) e modelo em .md também entram: o titular decide pela conversa.
     const isOk = isPdf || nome.toLowerCase().match(/\.(docx?|txt|md|csv|xlsx|xlsm|xls|ods)$/);
-    if(!isOk) { await env('Formato não suportado. Envie PDF, DOCX, TXT, planilha (XLSX ou CSV) ou imagem.', ctx); return; }
+    if(!isOk) { await env('Não leio '+nome+'. Mande em PDF, Word (.docx), texto, planilha (XLSX ou CSV) ou foto.', ctx); return; }
     if(doc.file_size > 20971520) {
-      await env('📎 Recebendo arquivo grande ('+Math.round(doc.file_size/1048576)+'MB), vou processar em partes...', ctx);
+      // O Telegram não entrega ao LEX arquivo acima de 20 MB. Antes ele prometia ler em partes e falhava.
+      await env('O arquivo '+nome+' tem '+Math.round(doc.file_size/1048576)+' MB. O Telegram só me entrega até 20 MB. Divida em partes ou anexe pelo LEX.', ctx);
+      return;
     }
     try {
       const buf = await baixarTelegram(doc.file_id);
-      return processarMensagem(ctx, {arquivo: {buffer:buf, nome, mime:doc.mime_type, isPdf}});
-    } catch(e) { return env('Erro ao baixar arquivo: '+e.message, ctx); }
+      return processarMensagem(ctx, {arquivo: {buffer:buf, nome, mime:doc.mime_type, isPdf, legenda:msg.caption||''}});
+    } catch(e) { return env('O arquivo '+nome+' não chegou até mim. Mande de novo ou anexe pelo LEX.', ctx); }
   }
 
   // Áudio/Voz
@@ -9561,7 +9572,7 @@ async function adapterTelegram(msg) {
       const f = msg.voice || msg.audio;
       const buf = await baixarTelegram(f.file_id);
       return processarMensagem(ctx, {audio: {buffer:buf, mime:f.mime_type||'audio/ogg', nome:f.file_name||'audio.ogg'}});
-    } catch(e) { return env('Erro ao baixar áudio: '+e.message, ctx); }
+    } catch(e) { return env('O áudio não chegou até mim. Mande de novo ou escreva.', ctx); }
   }
 
   // Texto
@@ -9640,59 +9651,18 @@ async function adapterEvolution(body) {
       
   if(ownerText) return processarMensagem(ctx,{texto:ownerText});
 
-  // Documento ou imagem
-  const docMsg = msgData.documentMessage || msgData.documentWithCaptionMessage?.message?.documentMessage;
-  const imgMsg = msgData.imageMessage;
-
-  if(docMsg || imgMsg) {
-    const nomeArq = docMsg?.fileName || (imgMsg && 'foto_whatsapp.jpg') || 'arquivo.pdf';
-    const mimeType = docMsg?.mimetype || imgMsg?.mimetype || 'application/pdf';
-    const base64 = docMsg?.base64 || imgMsg?.base64 || body.base64 || '';
-
-    if(!base64) {
-      await env('📱 '+nomeEnv+' enviou '+nomeArq+'\n⚠️ Configure "base64: true" na Evolution API.', ctx);
-      await envTelegram('📱 WhatsApp '+nomeEnv+' enviou arquivo sem base64: '+nomeArq, null, CHAT_ID).catch(()=>{});
-      return;
-    }
-
-    const buf = Buffer.from(base64, 'base64');
-    const tamMB = buf.length / (1024*1024);
-
-    // LIMITE WHATSAPP: 100MB (protocolo da Meta, não há como contornar)
-    if(tamMB > 100) {
-      await env('📎 Arquivo de '+tamMB.toFixed(1)+'MB acima do limite do WhatsApp (100MB).\n\nOpções:\n• Reduzir qualidade do PDF (compressor online)\n• Enviar em 2-3 arquivos menores — o Lex consolida automaticamente\n• Enviar pelo painel web do Lex (sem limite)', ctx);
-      await envTelegram('📱 WhatsApp '+nomeEnv+' tentou mandar '+nomeArq+' ('+tamMB.toFixed(1)+'MB) — acima do limite', null, CHAT_ID).catch(()=>{});
-      return;
-    }
-
-    // AVISO DE ARQUIVO GRANDE: > 30MB demora muito, informa o usuário
-    if(tamMB > 30 && docMsg) {
-      const pgsEstimadas = Math.round(tamMB * 7); // heurística ~7pg/MB
-      const chunksEstimados = Math.ceil(pgsEstimadas / PDF_PGS_POR_CHUNK);
-      const tempoMin = Math.round(chunksEstimados * 40 / 60);
-      console.log('[wpp] arquivo grande: '+nomeArq+' '+tamMB.toFixed(1)+'MB ~'+pgsEstimadas+'pg ~'+chunksEstimados+'chunks ~'+tempoMin+'min');
-    }
-
-    if(imgMsg && !docMsg) {
-      return processarMensagem(ctx, {imagem: {buffer:buf, mime:mimeType}});
-    }
-    const isPdf = mimeType.includes('pdf') || nomeArq.toLowerCase().endsWith('.pdf');
-    return processarMensagem(ctx, {arquivo: {buffer:buf, nome:nomeArq, mime:mimeType, isPdf}});
-  }
-
-  // Áudio: transcrição via Whisper e segue fluxo normal de texto
-  if(msgData.audioMessage) {
-    const a = msgData.audioMessage;
-    const base64Audio = a.base64 || a.audioBase64 || data.base64 || '';
-    if(!base64Audio) {
-      await envTelegram('📱 '+nomeEnv+' enviou áudio sem payload base64.', null, CHAT_ID).catch(()=>{});
-      await env('Recebi seu áudio, mas não consegui baixar o conteúdo. Pode reenviar ou digitar?', ctx);
-      return;
-    }
-    const audioBuf = Buffer.from(base64Audio, 'base64');
-    await processarMensagem(ctx, {audio: {buffer:audioBuf, mime:a.mimetype||'audio/ogg', nome:'audio_whatsapp.ogg'}});
+  // Arquivo do advogado: documento, foto ou áudio.
+  const arquivo = await documentoCanal.arquivoDaEvolution(body, {buscar: key => requestJson(evolutionEndpoint(EVO_URL, 'chat/getBase64FromMediaMessage/'+encodeURIComponent(EVO_INST)), {method:'POST', timeoutMs:60000, data:{message:{key}, convertToMp4:false}, headers:{apikey:EVO_KEY}})});
+  if(!arquivo) return;
+  if(arquivo.grandeDemais) { await env('O arquivo '+arquivo.nome+' passa de 100 MB, o limite do WhatsApp. Divida em partes menores ou anexe pelo LEX.', ctx); return; }
+  if(!arquivo.buffer) {
+    await env(arquivo.tipo==='audio' ? 'O seu áudio chegou sem o conteúdo e não consegui ouvir. Mande de novo ou escreva.' : 'Vi que você mandou '+arquivo.nome+', mas o arquivo não chegou até mim. Mande de novo ou anexe pelo LEX.', ctx);
     return;
   }
+  if(arquivo.tipo==='audio') return processarMensagem(ctx, {audio: {buffer:arquivo.buffer, mime:arquivo.mime, nome:'audio_whatsapp.ogg'}});
+  if(arquivo.tipo==='imagem') return processarMensagem(ctx, {imagem: {buffer:arquivo.buffer, mime:arquivo.mime, nome:arquivo.nome, legenda:arquivo.legenda}});
+  const isPdf = arquivo.mime.includes('pdf') || arquivo.nome.toLowerCase().endsWith('.pdf');
+  return processarMensagem(ctx, {arquivo: {buffer:arquivo.buffer, nome:arquivo.nome, mime:arquivo.mime, isPdf, legenda:arquivo.legenda}});
 }
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -10216,19 +10186,6 @@ function _calcTempoMin(inicioMs, fimMs, ultimoHeartbeatMs, idleTimeoutMin) {
   return Math.max(0, Math.round((fimEfetivo - ini) / 60000));
 }
 
-function _extrairTextoPdf(pdfBase64) {
-  try {
-    if (!pdfBase64 || typeof pdfBase64 !== 'string') return '';
-    const semPrefixo = pdfBase64.replace(/^data:application\/pdf;base64,?/i, '');
-    const buf = Buffer.from(semPrefixo, 'base64');
-    const bruto = buf.toString('latin1');
-    const blocos = bruto.match(/[\x20-\x7E\xA0-\xFF]{3,}/g) || [];
-    const txt = blocos.join(' ').replace(/\s+/g, ' ').trim();
-    return txt.substring(0, 120000);
-  } catch (e) {
-    return '';
-  }
-}
 
 function _docEhPdfPericia(doc) {
   const nome = String(doc?.nome || '').toLowerCase();
@@ -11781,72 +11738,6 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  // PATCH BOT FINAL: documentos
-  if(url==='/api/documentos/upload' && req.method==='POST') {
-    try {
-      const pfDoc = validarToken(getToken(req));
-      if(!pfDoc) { res.writeHead(401,corsHeaders(req)); res.end(JSON.stringify({error:'Nao autenticado'})); return; }
-      const b = await lerBody(req);
-      if(!b || !b.pdf_base64) { res.writeHead(400,corsHeaders(req)); res.end(JSON.stringify({error:'pdf_base64 obrigatorio'})); return; }
-      const texto = _extrairTextoPdf(b.pdf_base64);
-      const docId = CRYPTO.randomUUID ? CRYPTO.randomUUID() : CRYPTO.randomBytes(16).toString('hex');
-      requireSuccess(await sbReq('POST', 'documentos_processo', {
-        id: docId,
-        processo: b.processo || null,
-        titulo: b.titulo || 'documento.pdf',
-        tipo: b.tipo || 'pdf',
-        texto_extraido: texto,
-        criado_por: pfDoc,
-        criado_em: new Date().toISOString()
-      }, null, null), 'Salvar documento');
-      res.writeHead(200,corsHeaders(req));
-      res.end(JSON.stringify({ok:true, id:docId, texto_chars:texto.length}));
-    } catch(e) { res.writeHead(_statusErroLex(e),corsHeaders(req)); res.end(JSON.stringify({error:e.message})); }
-    return;
-  }
-
-  if(url.startsWith('/api/documentos/buscar') && req.method==='GET') {
-    try {
-      const pfDocB = validarToken(getToken(req));
-      if(!pfDocB) { res.writeHead(401,corsHeaders(req)); res.end(JSON.stringify({error:'Nao autenticado'})); return; }
-      const u = new URL(req.url, 'http://x');
-      const processo = u.searchParams.get('processo');
-      const q = (u.searchParams.get('q') || '').trim();
-      const limit = Math.min(parseInt(u.searchParams.get('limit') || '50', 10), 200);
-      const filtros = {
-        order: 'criado_em.desc',
-        limit: String(limit),
-        select: 'id,processo,titulo,tipo,criado_em,criado_por,texto_extraido'
-      };
-      if(processo) filtros.processo = 'eq.' + processo;
-      let rows = await sbRows('documentos_processo', filtros);
-      if(q) {
-        const qq = q.toLowerCase();
-        rows = rows.filter(r => (String(r.titulo||'').toLowerCase().includes(qq) || String(r.texto_extraido||'').toLowerCase().includes(qq)));
-      }
-      res.writeHead(200,corsHeaders(req));
-      res.end(JSON.stringify({total: rows.length, documentos: rows}));
-    } catch(e) { res.writeHead(_statusErroLex(e),corsHeaders(req)); res.end(JSON.stringify({error:e.message})); }
-    return;
-  }
-
-  if(url.startsWith('/api/documentos/do-processo/') && req.method==='GET') {
-    try {
-      const pfDocP = validarToken(getToken(req));
-      if(!pfDocP) { res.writeHead(401,corsHeaders(req)); res.end(JSON.stringify({error:'Nao autenticado'})); return; }
-      const processoId = decodeURIComponent(url.split('/').pop() || '');
-      if(!processoId) { res.writeHead(400,corsHeaders(req)); res.end(JSON.stringify({error:'id do processo obrigatorio'})); return; }
-      const rows = await sbRows('documentos_processo', {
-        processo: 'eq.' + processoId,
-        order: 'criado_em.desc',
-        select: 'id,processo,titulo,tipo,criado_em,criado_por,texto_extraido'
-      }, null) || [];
-      res.writeHead(200,corsHeaders(req));
-      res.end(JSON.stringify({processo: processoId, total: rows.length, documentos: rows}));
-    } catch(e) { res.writeHead(_statusErroLex(e),corsHeaders(req)); res.end(JSON.stringify({error:e.message})); }
-    return;
-  }
-
   // PATCH BOT FINAL: logins por dia
   if(url.startsWith('/api/tempo/logins') && req.method==='GET') {
     try {
@@ -12686,6 +12577,16 @@ if(url==='/api/memoria' && req.method==='GET') {
     return;
   }
 
+  // Índices oficiais (Banco Central) para a planilha de dívida.
+  if(url.split('?')[0]==='/api/indices-oficiais' && req.method==='GET') {
+    try {
+      if(!validarToken(getToken(req))) { res.writeHead(401,corsHeaders(req)); res.end(JSON.stringify({error:'Não autenticado'})); return; }
+      const dados = await _indicesOficiais.obter(new URL(req.url,'http://x').searchParams.get('indice'));
+      res.writeHead(200,corsHeaders(req)); res.end(JSON.stringify({ok:true,...dados}));
+    } catch(e) { res.writeHead(e.statusCode||500,corsHeaders(req)); res.end(JSON.stringify({error:e.statusCode?e.message:'Falha ao consultar o índice.'})); }
+    return;
+  }
+
   if(url==='/api/calendario' && req.method==='GET') {
     try {
       const pfCal = validarToken(getToken(req));
@@ -13347,7 +13248,7 @@ Responda em JSON puro:
       const blocoVerificacao = (verificacao.verificacao||[]).map((v,i)=>(
         `- DOC ${i+1}: ${v.nome} | legivel=${v.legivel} | qualidade=${v.qualidade} | paginas=${v.paginas_legiveis}/${v.paginas_total} | motivo=${v.motivo}`
       )).join('\n');
-      const blocos = docs.slice(0,50).map((d,i)=>`=== DOC ${i+1}: ${d.nome||'sem_nome'} ===\n${String(d.texto||d.conteudo||'').slice(0,12000)}`).join('\n\n');
+      const {blocos, parciais} = require('./lib/pericia-documentos').blocosDaPericia(docs);
       const blocoCalculos = calculosDeterministicos.length
         ? JSON.stringify(calculosDeterministicos)
         : '(nenhum cálculo determinístico fornecido; marque [CALCULAR] e não produza resultado numérico novo)';
@@ -13358,7 +13259,7 @@ Tipo de pericia: ${tipo}
 Objetivo: ${objetivo}
 
 EXIGENCIAS OBRIGATORIAS:
-- MINIMO 8 PAGINAS (aproximadamente 4500 palavras ou mais)
+- Texto completo e sem enchimento: a extensao e a que os documentos sustentam
 - Estrutura formal: 1. Identificacao | 2. Quesitos | 3. Metodologia | 4. Analise dos documentos | 5. Memoria de calculo detalhada | 6. Tabelas (quando aplicavel) | 7. Conclusao fundamentada | 8. Respostas aos quesitos
 - Fundamentacao tecnica: NBC, IFRS (quando contabil), tabelas de juros/correcao (SELIC, TR, INPC, IPCA), CPC, codigo civil, leis especificas
 - Use somente resultados numéricos fornecidos no bloco CÁLCULOS DETERMINÍSTICOS; não faça aritmética mental. Explique fórmulas e premissas, mas marque [CALCULAR] quando faltar resultado validado
@@ -13378,12 +13279,14 @@ ${blocoCalculos}
 
 NAO INVENTE numeros. Se um valor nao consta nos documentos, diga "nao foi possivel apurar com os documentos entregues — recomenda-se solicitar X".`;
       // Perícia usa MODELO_LEGAL em duas passagens independentes.
-      const primeiraMinuta = await _iaAnthropic([{role:'user',content:'Gere a MINUTA PERICIAL COMPLETA (mínimo 8 páginas) para o seguinte caso:\n\nOBJETIVO: '+objetivo+'\n\nDOCUMENTOS ANALISADOS:\n\n'+(blocos||'(apenas a descrição do objetivo — faça minuta com ressalvas de documentos faltantes)')}], sys, 8192, MODELO_LEGAL);
+      const primeiraMinuta = await _iaAnthropic([{role:'user',content:'Gere a MINUTA PERICIAL COMPLETA para o seguinte caso:\n\nOBJETIVO: '+objetivo+'\n\nDOCUMENTOS ANALISADOS:\n\n'+(blocos||'(apenas a descrição do objetivo — faça minuta com ressalvas de documentos faltantes)')}], sys, 8192, MODELO_LEGAL);
       const sysRevisorPericial = `Você é o segundo revisor técnico independente do LEX. Revise a minuta contra o objetivo, os documentos transcritos e os cálculos determinísticos fornecidos. Corrija contradições e remova fatos, normas, qualificações ou números sem apoio. Preserve exatamente os resultados determinísticos. Onde não for possível comprovar, escreva [VERIFICAR] ou [CALCULAR]. Não assine, não se apresente como perito nomeado e mantenha o título "MINUTA PERICIAL — REVISÃO HUMANA OBRIGATÓRIA". Devolva somente a minuta integral revisada.`;
-      const laudo = await _iaAnthropic([{
+      const laudoIA = await _iaAnthropic([{
         role:'user',
         content:'OBJETIVO:\n'+objetivo+'\n\nDOCUMENTOS:\n'+(blocos||'(não fornecidos)')+'\n\nCÁLCULOS DETERMINÍSTICOS:\n'+blocoCalculos+'\n\nPRIMEIRA MINUTA:\n'+primeiraMinuta
       }], sysRevisorPericial, 8192, MODELO_LEGAL);
+      // Aviso posto pelo programa, não pela IA: documento lido só em parte aparece na primeira linha.
+      const laudo = (parciais.length ? 'LEITURA PARCIAL: a IA recebeu só o começo de ' + parciais.join('; ') + '. Confira o restante antes de concluir.\n\n' : '') + (laudoIA||'');
       const caracteres = (laudo||'').length;
       const palavrasAprox = (laudo||'').split(/\s+/).filter(Boolean).length;
       const paginasAprox = Math.max(1, Math.round(palavrasAprox/500));
@@ -13394,7 +13297,7 @@ NAO INVENTE numeros. Se um valor nao consta nos documentos, diga "nao foi possiv
         estatisticas:{caracteres, palavras:palavrasAprox, paginas_aprox:paginasAprox},
         tipo,
         objetivo,
-        controle_qualidade:{modelo:MODELO_LEGAL,modelo_forte:true,dupla_revisao:true,calculos_deterministicos:calculosDeterministicos.length,revisao_humana_obrigatoria:true,status:'minuta_nao_liberada_para_protocolo'},
+        controle_qualidade:{modelo:MODELO_LEGAL,modelo_forte:true,dupla_revisao:true,calculos_deterministicos:calculosDeterministicos.length,documentos_parciais:parciais,revisao_humana_obrigatoria:true,status:'minuta_nao_liberada_para_protocolo'},
         verificacao: verificacao.verificacao,
         todos_legiveis: verificacao.todos_legiveis,
         prontos_para_pericia: verificacao.prontos_para_pericia,

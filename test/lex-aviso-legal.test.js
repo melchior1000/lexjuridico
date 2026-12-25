@@ -16,13 +16,14 @@ test('fonte única do aviso: fala em assistente jurídico e em não substituir o
 test('toda tela com a marca LEX mostra o aviso embaixo dela; login também; nunca escondido no celular',()=>{
   assert.match(read('office-ui-base.js'),/function lexAvisoHtml\(\)[\s\S]*lex-aviso/);
   assert.ok(read('office-ui-base.js').includes(AVISO_CURTO),'base usa o mesmo texto do servidor');
+  // Um cabeçalho só para todas as telas: a marca nunca aparece sem o aviso logo abaixo.
+  const topo=read('lex-icones.js'),marcas=[...topo.matchAll(/<strong>LEX[^]{0,220}/g)];
+  assert.equal(marcas.length,1);assert.match(marcas[0][0],/<\/strong>'\+\(typeof w\.lexAvisoHtml==='function'\?w\.lexAvisoHtml\(\)/);
   for(const f of ['office-ui-v2.js','lex2-coordinator-ui.js','lex2-interface-core.js','office-dossier-ui.js','lex-legacy-frame.js']){
-    // A marca pode fechar um <div> interno antes do aviso (coordenador, core); o aviso tem de vir
-    // logo depois da marca, no mesmo bloco de cabeçalho — por isso a janela curta, não "até </div>".
-    const src=read(f);const marcas=[...src.matchAll(/<strong>(?:LEX|'\+title\+')<\/strong>[^]{0,160}/g)];
-    assert.ok(marcas.length>0,f+': marca não encontrada');
-    for(const m of marcas)assert.match(m[0],/lexAvisoHtml\(\)/,f+': marca sem aviso');
+    const src=read(f);assert.match(src,/lexTopo\(/,f+': usa o cabeçalho com o aviso');
+    assert.doesNotMatch(src,/lex-brand/,f+': cabeçalho próprio, sem o aviso');
   }
+  assert.doesNotMatch(read('lex-tema.css'),/\.lex-aviso\{[^}]*display:none/);
   assert.ok(read('index.html').includes(AVISO_CURTO),'tela de login');
   assert.match(read('office-ui-v2.css'),/\.lex-aviso\{display:block/);
   assert.doesNotMatch(read('office-ui-v2.css'),/\.lex-aviso\{[^}]*display:none/);

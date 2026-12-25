@@ -190,7 +190,7 @@ test('"tem intimação nova?" junta DJEN e PJe; sem configuração, avisa com cl
   const sbReq=async()=>({ok:true,status:200,body:[]});
   const out=await executeNaturalOfficeCommand({...deps,sbReq},{text:'tem intimação nova?',profile:'secretaria',now:new Date('2026-09-24T13:00:00Z')});
   assert.match(out.message,/— PJe —/);
-  assert.match(out.message,/processo NÃO cadastrado no LEX/);
+  assert.match(out.message,/processo não cadastrado no LEX/);
   const off=pjeDeps(memoryRecords(),store,transport,{configured:false});
   const msg=await say(off,'intimações do PJe');
   assert.match(msg.message,/ainda não está conectado/);

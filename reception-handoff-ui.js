@@ -28,7 +28,7 @@ function installReceptionCopy(){
     const out=await old.apply(this,arguments);
     const host=document.getElementById('content');
     const intro=host?.querySelector('.work-title p');
-    if(intro)intro.textContent='Contatos externos em triagem. Encaminhe ao Cadastro quando a demanda virar caso; o Cadastro confere os documentos antes de liberar a produção jurídica.';
+    if(intro)intro.textContent='Quem escreveu para o escritório e espera resposta. Quando virar caso, encaminhe ao Cadastro.';
     return out;
   };
   fn.__handoffCopy=true;window.renderRecepcaoLex=fn;
@@ -36,7 +36,7 @@ function installReceptionCopy(){
 window.lexReceptionToCadastro=async function(origem,id){
   const channel=String(origem||'whatsapp'),contact=String(id||'').replace(/\D/g,''),item=inbox.get(channel+':'+contact);
   if(!item){notify('Atualize a Recepção e tente novamente.','alert');return}
-  if(!confirm('Encaminhar '+(item.nome||'este contato')+' para o Cadastro? O atendimento sai da Recepção e nasce como caso em conferência.'))return;
+  if(!confirm('Encaminhar '+(item.nome||'este contato')+' para o Cadastro? Ele sai da Recepção e vira um caso a conferir.'))return;
   const caso={
     id:deterministicId(item),nome:item.nome||('Contato '+contact),status:'EM_PREP',area:'',numero:'',
     obs:item.ultima_mensagem||('Contato encaminhado da Recepção do '+channel+'.'),

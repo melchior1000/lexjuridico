@@ -3,7 +3,7 @@
 const esc=v=>(globalThis.lexFixText||String)(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const procs=()=>{try{return typeof getProcs==='function'?(getProcs()||[]):[]}catch{return[]}};
 const list=v=>Array.isArray(v)?v:[];
-const dock=()=>'<nav class="lex-dock"><button class="on" onclick="lexHome()"><b>⌂</b><span>Início</span></button><button onclick="lexProcessos()"><b>▣</b><span>Processos</span></button><button class="lex-main" onclick="lexChat()"><b>◉</b><span>LEX</span></button><button onclick="lexPrazos()"><b>◷</b><span>Prazos</span></button><button onclick="lexMais()"><b>☰</b><span>Mais</span></button></nav>';
+const dock=()=>typeof lexDock==='function'?lexDock('home'):'';
 function days(p){
  const raw=p?.prazoReal||p?.prazo||p?.dataPrazo||p?.next_action_due_at;if(!raw)return 9999;
  let d;if(/^\d{2}\/\d{2}\/\d{4}$/.test(raw)){const[a,b,c]=raw.split('/');d=new Date(+c,+b-1,+a)}else if(/^\d{4}-\d{2}-\d{2}$/.test(raw)){const[y,m,day]=raw.split('-');d=new Date(+y,+m-1,+day)}else d=new Date(raw);
@@ -13,7 +13,7 @@ function sheet(title,onClose){
  document.querySelector?.('.lex-sheet')?.remove?.();
  const previous=document.activeElement;
  const el=document.createElement('div');el.className='lex-sheet';
- el.innerHTML='<div class="lex-sheet-card" role="dialog" aria-modal="true" aria-label="'+esc(title)+'" tabindex="-1"><header><strong>'+esc(title)+'</strong><button type="button" class="lex-sheet-x" aria-label="Fechar">×</button></header><div class="lex-sheet-body"><p class="lex-sheet-lead">Conferindo…</p></div></div>';
+ el.innerHTML='<div class="lex-sheet-card" role="dialog" aria-modal="true" aria-label="'+esc(title)+'" tabindex="-1"><header><strong>'+esc(title)+'</strong><button type="button" class="lex-sheet-x" aria-label="Fechar">'+(typeof lexIcone==='function'?lexIcone('fechar',20):'×')+'</button></header><div class="lex-sheet-body"><p class="lex-sheet-lead">Conferindo…</p></div></div>';
  let closed=false;
  const close=()=>{if(closed)return;closed=true;el.remove();previous?.focus?.();if(onClose)onClose()};
  el.addEventListener('click',e=>{if(e.target===el||e.target.closest?.('.lex-sheet-x'))close()});
@@ -30,10 +30,10 @@ function sheet(title,onClose){
  setTimeout(()=>{(el.querySelector?.('.lex-sheet-x')||el.querySelector?.('.lex-sheet-card'))?.focus?.()},0);
  return{el,body:el.querySelector('.lex-sheet-body'),close};
 }
-window.lexSheet=sheet; // a mesma folha serve as outras telas (Prazos › Diário)
+window.lexSheet=sheet; // a mesma folha serve as outras telas (Publicações)
 async function pullProcs(){try{if(typeof verificarESincronizar==='function')await verificarESincronizar()}catch{/* a sincronização periódica traz depois */}}
-const onHome=()=>!!document.querySelector?.('.lex-today');
-const refreshHome=()=>{if(onHome())today()};
+const onHome=()=>!!document.querySelector?.('.lex-inicio');
+const refreshHome=()=>{if(onHome())inicio()};
 // Números CNJ: o LEX confere, acha o número nas publicações da OAB e corrige em lote.
 async function fixCnj(){
  const s=sheet('Números dos processos',refreshHome);
@@ -129,7 +129,7 @@ function prazosSheet(ids){
  });
 }
 function processOfficial(p){return !!(p?.last_court_sync_at||p?.partes_verificadas_em||p?.cadastro_conferido==='tribunal'||p?.numero_verificado_fonte==='pje')}
-function safeCaseLabel(p){if(processOfficial(p))return p?.nome_oficial||p?.partes||p?.nome||p?.numero||'Processo';const m=String(p?.numero||'').match(/\d{7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4}/);return m?'Processo '+m[0]+' — dados a conferir':'Processo — dados a conferir'}
+function safeCaseLabel(p){if(processOfficial(p))return p?.nome_oficial||p?.partes||p?.nome||p?.numero||'Processo';const m=String(p?.numero||'').match(/\d{7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4}/);return m?'Processo '+m[0]+', a conferir':'Processo a conferir'}
 function vencidosIds(){return procs().filter(p=>processOfficial(p)&&deadlineTruthDue(p)&&!p?.prazo_baixa?.ativa&&!p?.deadline_truth_resolvido_em&&deadlineDays(p)<0&&!/CONCLU|ARQUIV|ENTREGUE|GANHO|PERDIDO/i.test(String(p.status||''))).map(p=>String(p.id))}
 window.lexFixCnj=fixCnj;
 window.lexPrazosVencidos=ids=>prazosSheet(Array.isArray(ids)&&ids.length?ids.map(String):vencidosIds());
@@ -143,66 +143,107 @@ async function briefing(){
  const official=active.filter(processOfficial),pending=active.filter(p=>!processOfficial(p));
  const results=await Promise.allSettled([lexApi('/api/trabalho'),lexApi('/api/escritorio/oab'),lexApi('/api/escritorio/recepcao')]);
  const work=results[0],connections=results[1],reception=results[2],messages=[];
- const say=(text,tone,actions,needsYou=false)=>messages.push({text,tone:tone||'info',actions:actions||[],needsYou:needsYou===true});
- say('Estou acompanhando '+active.length+' processo'+(active.length===1?'':'s')+'. '+official.length+' '+(official.length===1?'tem':'têm')+' leitura oficial registrada.');
- if(pending.length)say('Há '+pending.length+' processo'+(pending.length===1?'':'s')+' com dados antigos ou manuais ainda sem leitura oficial. Não vou usar nome, partes, prazo ou urgência desses cadastros como verdade até conferir o tribunal.','warn',[{label:'Ver processos',onclick:'lexProcessos()'}],true);
+ // tema: assunto do aviso. O Início mostra publicações, conversas e prazos em lugar próprio e não repete.
+ const say=(text,tone,actions,needsYou=false,tema='')=>messages.push({text,tone:tone||'info',actions:actions||[],needsYou:needsYou===true,tema});
+ const n=(q,um,varios)=>q+' '+(q===1?um:varios);
+ say(n(active.length,'processo ativo','processos ativos')+', '+official.length+' '+(official.length===1?'conferido':'conferidos')+' no tribunal.','info',[],false,'carteira');
+ if(pending.length)say(n(pending.length,'processo ainda não foi conferido no tribunal','processos ainda não foram conferidos no tribunal')+'. Nome, partes e prazo desses cadastros podem estar errados.','warn',[{label:'Ver processos',onclick:'lexProcessos()'}],true,'carteira');
  let pjeOk=false,djenOk=false;
  if(connections.status==='fulfilled'){
    const pje=connections.value?.pje||{},oabs=Array.isArray(connections.value?.oabs)?connections.value.oabs:[];
    pjeOk=pje.configurado===true;
    djenOk=oabs.length>0;
-   if(pjeOk)say('PJe/eproc está configurado para: '+(Array.isArray(pje.tribunais)&&pje.tribunais.length?pje.tribunais.join(', '):'tribunal configurado')+'. Posso conferir partes e andamentos.','ok',[{label:'Atualizar no tribunal',onclick:"lexAskLex('atualize meus processos')"}]);
-   else say('PJe/eproc ainda não está ligado. Enquanto isso eu não consigo validar partes e andamentos no tribunal e não vou fingir que consigo.','warn',[{label:'Ligar PJe/eproc',onclick:'lexOab()'}],true);
-   if(djenOk)say('Diário (DJEN) está ligado a '+oabs.length+' inscrição'+(oabs.length===1?'':'ões')+'. Publicação só vira prazo depois da confirmação exigida pelo LEX.','ok');
-   else say('Diário (DJEN) ainda não está ligado a uma OAB do escritório. Não vou dizer que as publicações estão monitoradas.','warn',[{label:'Ligar Diário (DJEN)',onclick:'lexOab()'}],true);
- }else failures.push('conexões do tribunal');
+   if(pjeOk)say('PJe e eproc ligados: '+(Array.isArray(pje.tribunais)&&pje.tribunais.length?pje.tribunais.join(', '):'tribunal configurado')+'.','ok',[{label:'Atualizar no tribunal',onclick:"lexAskLex('atualize meus processos')"}],false,'conexao');
+   else say('O PJe e o eproc não estão ligados. Sem eles, o LEX não confere partes e andamentos no tribunal.','warn',[{label:'Ligar PJe e eproc',onclick:'lexOab()'}],true,'conexao');
+   if(djenOk)say('Diário de Justiça ligado a '+n(oabs.length,'OAB','OABs')+'.','ok',[],false,'conexao');
+   else say('Nenhuma OAB ligada. O LEX não está lendo o Diário de Justiça.','warn',[{label:'Ligar OAB',onclick:'lexOab()'}],true,'conexao');
+ }else failures.push('as ligações com os tribunais');
  let running=0,waiting=0;
  if(work.status==='fulfilled'){
    const desk=work.value?.prazos||{},confirmed=list(desk.correndo),toReview=list(desk.cunhar);
    const late=confirmed.filter(x=>Number(x?.days_to_due)<0),today_=confirmed.filter(x=>Number(x?.days_to_due)===0);
-   if(late.length)say(late.length+' prazo'+(late.length===1?' oficial venceu':'s oficiais venceram')+'. Confira no tribunal se foi cumprido; a baixa é gravada no servidor.','late',[{label:'Resolver agora',onclick:'lexPrazosVencidos()'}],true);
-   if(today_.length)say(today_.length+' prazo'+(today_.length===1?' oficial vence':'s oficiais vencem')+' hoje.','urgent',[{label:'Ver com o LEX',onclick:"lexAskLex('prazos de hoje')"}],true);
-   if(confirmed.length)say('Há '+confirmed.length+' prazo'+(confirmed.length===1?' oficial em acompanhamento':'s oficiais em acompanhamento')+'.','info',[{label:'Ver prazos',onclick:'lexPrazos()'}]);
-   // O que falta tratar do Diário: casadas sem prazo confirmado + processos não cadastrados (Prazos › Diário).
+   if(late.length)say(n(late.length,'prazo confirmado venceu','prazos confirmados venceram')+'. Confira no tribunal se foi cumprido e dê baixa.','late',[{label:'Resolver agora',onclick:'lexPrazosVencidos()'}],true,'prazo');
+   if(today_.length)say(n(today_.length,'prazo vence hoje','prazos vencem hoje')+'.','urgent',[{label:'Ver prazos',onclick:"lexSetPrazoTab('hoje')"}],true,'prazo');
+   if(confirmed.length)say(n(confirmed.length,'prazo confirmado em acompanhamento','prazos confirmados em acompanhamento')+'.','info',[{label:'Ver prazos',onclick:'lexPrazos()'}],false,'prazo');
+   // Publicações esperando decisão: de processo cadastrado sem prazo confirmado e de processo não cadastrado.
    const pend=desk.intimacoes&&Number.isFinite(Number(desk.intimacoes.total))?Number(desk.intimacoes.total):toReview.length,orf=Number(desk.intimacoes?.orfas)||0,urg=Number(desk.intimacoes?.urgentes)||0;
-   if(desk.intimacoes?.erro)say('Não consegui ler as intimações do Diário a tratar ('+desk.intimacoes.erro+'). Isso NÃO significa que não há intimações.','warn',[{label:'Ver Diário',onclick:"lexSetPrazoTab('diario')"}],true);
-   else if(pend)say('Há '+pend+' intimaç'+(pend===1?'ão':'ões')+' do Diário a tratar'+(orf?' ('+orf+' de processo não cadastrado)':'')+(urg?', '+urg+' urgente'+(urg===1?'':'s'):'')+'. Eu não conto como prazo confirmado antes da sua decisão.',urg?'urgent':'soon',[{label:'Tratar agora',onclick:"lexSetPrazoTab('diario')"}],true);
+   if(desk.intimacoes?.erro)say('Não consegui ler as publicações do Diário ('+desk.intimacoes.erro+'). Isso não quer dizer que não houve publicação.','warn',[{label:'Ver publicações',onclick:'lexPublicacoes()'}],true,'publicacao');
+   else if(pend)say(n(pend,'publicação espera','publicações esperam')+' você'+(orf?', '+orf+' de processo não cadastrado':'')+(urg?', '+n(urg,'urgente','urgentes'):'')+'. Só vira prazo depois da sua confirmação.',urg?'urgent':'soon',[{label:'Ver publicações',onclick:'lexPublicacoes()'}],true,'publicacao');
    const tasks=list(work.value?.tarefas);
    const review=tasks.filter(t=>t?.status==='aguardando_revisao').length;
    waiting=tasks.filter(t=>['aguardando_revisao','aguardando_dados','aguardando_documento_nitido','aguardando_configuracao','falhou'].includes(t?.status)).length;
    running=tasks.filter(t=>!['concluida','falhou','cancelada'].includes(t?.status)).length-waiting;
-   if(review)say(review+' entrega'+(review===1?' está':'s estão')+' aguardando sua revisão.','ok',[{label:'Revisar',onclick:'lexTarefas()'}],true);
+   if(review)say(n(review,'trabalho pronto para a sua revisão','trabalhos prontos para a sua revisão')+'.','ok',[{label:'Revisar',onclick:'lexTarefas()'}],true,'tarefa');
    const otherWaiting=waiting-review;
-   if(otherWaiting>0)say(otherWaiting+' tarefa'+(otherWaiting===1?' precisa':'s precisam')+' da sua atenção para continuar.','warn',[{label:'Ver tarefas',onclick:'lexTarefas()'}],true);
-   if(desk.erro)failures.push('prazos');
- }else failures.push('tarefas e prazos');
+   if(otherWaiting>0)say(n(otherWaiting,'tarefa parou e precisa de você','tarefas pararam e precisam de você')+'.','warn',[{label:'Ver tarefas',onclick:'lexTarefas()'}],true,'tarefa');
+   if(desk.erro)failures.push('os prazos');
+ }else failures.push('as tarefas e os prazos');
+ let conversas=null;
  if(reception.status==='fulfilled'){
-   const rows=list(reception.value?.contatos||reception.value?.itens||reception.value?.recepcao).filter(r=>r?.status!=='arquivado');
-   if(rows.length)say(rows.length+' conversa'+(rows.length===1?' de cliente está':'s de clientes estão')+' em andamento na recepção.','info',[{label:'Abrir',onclick:"lexChannel('all')"}],true);
- }else failures.push('recepção');
- const status=(running>0?running+' tarefa'+(running===1?'':'s')+' em andamento':'nenhuma tarefa em andamento')+' · '+(waiting>0?waiting+(waiting===1?' aguarda':' aguardam')+' você':'nada aguarda você');
- return{messages,failures,pjeOk,djenOk,active,official,pending,running,waiting,status};
+   conversas=list(reception.value?.contatos||reception.value?.itens||reception.value?.recepcao).filter(r=>r?.status!=='arquivado');
+   if(conversas.length)say(n(conversas.length,'conversa de cliente espera resposta','conversas de clientes esperam resposta')+'.','info',[{label:'Abrir',onclick:"lexChannel('all')"}],true,'conversa');
+ }else failures.push('as conversas');
+ const status=(running>0?n(running,'tarefa em andamento','tarefas em andamento'):'Nenhuma tarefa em andamento')+', '+(waiting>0?waiting+(waiting===1?' espera você':' esperam você'):'nada espera você');
+ return{messages,failures,pjeOk,djenOk,active,official,pending,running,waiting,status,trabalho:work.status==='fulfilled'?work.value:null,conversas};
 }
 window.lexBriefing=briefing;
-async function today(){
- const host=document.getElementById('content');if(!host)return;
- document.body.classList.add('lex-commercial','lex2-core');
- host.innerHTML='<main class="lex-screen lex-today lex-home-conversation-screen"><header class="lex-top"><div class="lex-brand-stack" style="display:flex;flex-direction:column;align-items:flex-start"><div><strong>LEX</strong><small>SEU ESCRITÓRIO</small></div>'+(typeof lexAvisoHtml==='function'?lexAvisoHtml():'')+'</div><div class="lex-top-actions"><button onclick="lexToggleTheme()" aria-label="Tema">◐</button><button onclick="lexMais()" aria-label="Mais opções">☰</button></div></header><section class="lex-today-head"><small>LEX</small><h1>Estou conferindo o escritório.</h1><p>Só trato parte, andamento e prazo como verdade depois de fonte oficial.</p></section><div class="lex-today-feedback" role="status"></div><section class="lex-today-list lex-home-conversation" aria-label="Atualização do LEX"><div class="lex-home-msg bot"><b>LEX</b><p>Um instante. Estou lendo o estado do escritório.</p></div></section><button class="lex-home-command" onclick="lexChat()"><span>Fale comigo sobre um processo, prazo ou tarefa…</span><b>↑</b></button>'+dock()+'</main>';
- const surface=host.firstElementChild;
- const b=await briefing();
- if(!surface.isConnected)return;
- const head=surface.querySelector('.lex-today-head');
- head.querySelector('h1').textContent=b.pending.length?'Estou conferindo antes de afirmar.':'Escritório conferido.';
- head.querySelector('p').textContent=b.official.length+' de '+b.active.length+' processo'+(b.active.length===1?'':'s')+' com leitura oficial registrada.';
- const feedback=surface.querySelector('.lex-today-feedback');
- if(b.failures.length)feedback.textContent='Não consegui ler '+b.failures.join(', ')+'. Não vou interpretar ausência de dado como ausência de problema.';
- const target=surface.querySelector('.lex-today-list');
- target.innerHTML=b.messages.map(m=>'<div class="lex-home-msg bot"><b>LEX</b><p>'+esc(m.text)+'</p></div>').join('')
-   +'<div class="lex-home-actions">'
-   +(b.pjeOk?'<button onclick="lexAskLex(\'atualize meus processos\')">Atualizar processos no tribunal</button>':'<button onclick="lexOab()">Ligar PJe/eproc</button>')
-   +(b.djenOk?'':'<button onclick="lexOab()">Ligar Diário (DJEN)</button>')
-   +'<button onclick="lexChat()">Conversar com o LEX</button></div>';
+// ---------- Início ----------
+// Na frente, os três trabalhos do LEX: auditar a peça, contar o prazo e calcular a dívida. Depois, o
+// que chegou (publicações, WhatsApp e Telegram), os prazos e o que falta resolver.
+const ico=(nome,t)=>typeof lexIcone==='function'?lexIcone(nome,t):'';
+const SP={timeZone:'America/Sao_Paulo'};
+function saudacao(agora=new Date()){
+ const h=Number(new Intl.DateTimeFormat('pt-BR',{...SP,hour:'2-digit',hourCycle:'h23'}).format(agora)),ola=h<5?'Boa noite':h<12?'Bom dia':h<18?'Boa tarde':'Boa noite';
+ const nome=typeof window.lexNomeDaConta==='function'?window.lexNomeDaConta():'';
+ return ola+(nome?', '+nome:'');
 }
-function patch(){window.lexHome=today;window.renderPainel=today;const previous=window.ir;if(typeof previous==='function'&&!previous.__lexToday){const route=function(page){if(page==='painel')return today();return previous.apply(this,arguments)};route.__lexToday=true;window.ir=route}}
+function hojePorExtenso(agora=new Date()){const t=new Intl.DateTimeFormat('pt-BR',{...SP,weekday:'long',day:'numeric',month:'long',year:'numeric'}).format(agora);return t.charAt(0).toUpperCase()+t.slice(1)}
+const TRABALHOS=[['peticao','Auditar uma peça','Fatos, pedidos e citações conferidos antes do protocolo','lexAuditarInicio()'],['prazos','Calcular um prazo','A data final, com a conta à mostra','lexContaPrazo()'],['pericia','Calcular uma dívida','Índices oficiais e memorial de cálculo','abrirPlanilhaDividaModal()']];
+function diaMes(v){const m=String(v||'').match(/^(\d{4})-(\d{2})-(\d{2})/);return m?m[3]+'/'+m[2]:String(v||'').slice(0,5)}
+function restaHtml(d){return d<0?'<span class="lex-vencido">vencido</span>':'<span class="lex-resta'+(d<=2?' perto':'')+'">'+(d===0?'hoje':d===1?'falta 1 dia':'faltam '+d+' dias')+'</span>'}
+function prazosDoInicio(trabalho){
+ // "todos" são os prazos confirmados; "correndo" traz só os de até 5 dias (servidor antigo).
+ const desk=trabalho?.prazos||{},linhas=list(Array.isArray(desk.todos)?desk.todos:desk.correndo).map(x=>({...x,dias:Number(x?.days_to_due)})).filter(x=>Number.isFinite(x.dias)).sort((a,b)=>a.dias-b.dias);
+ const venceu=linhas.filter(x=>x.dias<0).length,resumo=linhas.length?[linhas.length-venceu?(linhas.length-venceu)+' correndo':'',venceu?venceu+(venceu===1?' vencido':' vencidos'):''].filter(Boolean).join(', '):'';
+ const html=linhas.slice(0,4).map(x=>{const p=procs().find(y=>String(y.id)===String(x.case_id));return'<button type="button" class="lex-pz" onclick="lexOpenProc(\''+esc(String(x.case_id))+'\')"><span class="dia">'+esc(diaMes(x.prazo))+'</span><span class="ato">'+esc(p?safeCaseLabel(p):x.nome||x.numero||'Processo')+'</span><span class="caso">'+esc([p?.numero||x.numero,p?.tribunal].filter(Boolean).join(' · '))+'</span>'+restaHtml(x.dias)+'</button>'}).join('');
+ return{resumo,html:html||'<p class="lex-vazio">Nenhum prazo confirmado.</p>'};
+}
+async function inicio(){
+ const host=document.getElementById('content');if(!host)return;
+ window.lexNavMarca?.('home');
+ document.body.classList.add('lex-commercial','lex2-core');
+ const titulo=document.getElementById('page-title');if(titulo)titulo.textContent='Início';
+ host.innerHTML='<main class="lex-screen lex-inicio">'+(typeof lexTopo==='function'?lexTopo():'')
+  +'<div class="lex-page-head"><div><h1>'+esc(saudacao())+'</h1><p>'+esc(hojePorExtenso())+'</p></div><form class="lex-busca-lado" onsubmit="event.preventDefault();lexBuscar(this.querySelector(\'input\').value)">'+ico('buscar',18)+'<input type="search" placeholder="Processo, cliente ou OAB" aria-label="Buscar processo, cliente ou OAB"></form></div>'
+  +'<form class="lex-pedir" onsubmit="event.preventDefault();lexPedir(this.querySelector(\'input\').value)"><input type="text" autocomplete="off" placeholder="Peça ao LEX" aria-label="Peça ao LEX"><div class="acoes"><button type="button" class="lex-btn" onclick="lexAnexarInicio()">Anexar documento</button><button type="submit" class="lex-btn principal" aria-label="Enviar">'+ico('enviar',19)+'</button></div></form>'
+  +'<div class="lex-trabalhos">'+TRABALHOS.map(([ic,t,d,a])=>'<button type="button" onclick="'+a+'">'+ico(ic,22)+'<span><b>'+t+'</b><small>'+d+'</small></span></button>').join('')+'</div>'
+  +'<div class="lex-numeros"><button type="button" onclick="lexPublicacoes()"><b data-n="publicacoes">…</b><span>publicações</span></button><button type="button" onclick="lexChannel(\'whatsapp\')"><b data-n="whatsapp">…</b><span>WhatsApp</span></button><button type="button" onclick="lexChannel(\'telegram\')"><b data-n="telegram">…</b><span>Telegram</span></button></div>'
+  +'<div class="lex-inicio-falha" role="status"></div>'
+  +'<section class="lex-secao"><header><h2>Prazos</h2><button type="button" onclick="lexPrazos()"><span data-r="prazos">Ver todos</span></button></header><div data-l="prazos"><p class="lex-vazio">Lendo os prazos…</p></div></section>'
+  +'<div class="lex-duas"><section class="lex-secao lex-so-largo"><header><h2>Publicações</h2><button type="button" onclick="lexPublicacoes()">Ver todas</button></header><div data-l="publicacoes"><p class="lex-vazio">Lendo as publicações…</p></div></section>'
+  +'<section class="lex-secao lex-so-largo"><header><h2>Conversas</h2><button type="button" onclick="lexChannel(\'all\')">Ver todas</button></header><div data-l="conversas"><p class="lex-vazio">Lendo as conversas…</p></div></section></div>'
+  +'<section class="lex-secao" data-s="avisos" hidden><header><h2>Falta resolver</h2></header><div data-l="avisos"></div></section>'
+  +dock()+'</main>';
+ const tela=host.firstElementChild,q=x=>tela.querySelector(x),por=(x,h)=>{const e=q(x);if(e)e.innerHTML=h};
+ const vaga='<p class="lex-vazio">Não consegui ler agora. Isso não quer dizer que não há nada.</p>';
+ const [b,pub]=await Promise.all([briefing(),lexApi('/api/escritorio/intimacoes').catch(()=>null)]);
+ if(!tela.isConnected)return;
+ if(b.failures.length)por('.lex-inicio-falha','<div class="lex-pub-estado falta"><span>Não consegui ler '+esc(b.failures.join(', '))+'. Falta de dado não quer dizer falta de pendência.</span><button type="button" class="lex-btn" onclick="lexHome()">Tentar de novo</button></div>');
+ const pz=b.trabalho&&!b.trabalho.prazos?.erro?prazosDoInicio(b.trabalho):{resumo:'',html:vaga};
+ por('[data-l="prazos"]',pz.html);if(pz.resumo)por('[data-r="prazos"]',esc(pz.resumo));
+ // Publicações: a contagem só aparece quando o servidor respondeu.
+ por('[data-n="publicacoes"]',pub?String(Number(pub.total)||0):'?');
+ const lida=pub?.leitura,emDia=!!lida&&!lida.erro&&list(lida.oabs).length>0&&lida.oabs.every(o=>o.lida_hoje);
+ por('[data-l="publicacoes"]',!pub?vaga:list(pub.pendentes).slice(0,3).map(i=>'<button type="button" class="lex-linha" onclick="lexPublicacoes()"><div class="cima"><b>'+esc(i.processo||i.cnj_formatado||'Processo não cadastrado')+'</b><span class="lado">'+(i.prazo_proposto?'vence '+esc(diaMes(i.prazo_proposto)):'sem data')+'</span></div><small>'+esc([i.tipo,i.tribunal,i.oab?'OAB '+i.oab:null].filter(Boolean).join(' · '))+'</small></button>').join('')
+  ||'<p class="lex-vazio">'+(emDia?'Diário lido hoje. Nenhuma publicação espera você.':'Nenhuma publicação gravada, mas o Diário ainda não foi lido hoje.')+'</p>');
+ const conv=b.conversas;
+ for(const canal of ['whatsapp','telegram'])por('[data-n="'+canal+'"]',conv?String(conv.filter(r=>(r.origem||'whatsapp')===canal).length):'?');
+ por('[data-l="conversas"]',!conv?vaga:conv.slice(0,3).map(r=>'<button type="button" class="lex-linha" onclick="lexAbrirConversa(\''+esc(String(r.origem||'whatsapp'))+'\',\''+esc(String(r.id||r.numero||''))+'\')"><div class="cima"><b>'+esc(r.nome||'Contato')+'</b><span class="lado">'+ico(r.origem==='telegram'?'telegram':'whatsapp',15)+'</span></div><small>'+esc(r.ultima_mensagem||'Sem mensagem')+'</small></button>').join('')||'<p class="lex-vazio">Nenhuma conversa espera resposta.</p>');
+ // O que falta resolver, sem repetir o que já está acima. O resto está na conversa com o LEX.
+ const falta=b.messages.filter(m=>m.needsYou&&m.actions.length&&!['publicacao','conversa'].includes(m.tema)),s=q('[data-s="avisos"]');
+ if(s&&falta.length){s.hidden=false;por('[data-l="avisos"]',falta.slice(0,4).map(m=>'<div class="lex-linha lex-falta"><span>'+esc(m.text)+'</span><button type="button" class="lex-btn" onclick="'+esc(m.actions[0].onclick)+'">'+esc(m.actions[0].label)+'</button></div>').join('')+(falta.length>4?'<button type="button" class="lex-linha" onclick="lexChat(\'\')"><small>Mais '+(falta.length-4)+' na conversa com o LEX</small></button>':''))}
+ window.lexContas?.({publicacoes:pub?Number(pub.total)||0:null,conversas:conv?conv.length:null,prazos:Array.isArray(b.trabalho?.prazos?.todos)?b.trabalho.prazos.todos.length:null});
+}
+function patch(){window.lexHome=inicio;window.renderPainel=inicio}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>setTimeout(patch,0),{once:true});else setTimeout(patch,0);
 })();
