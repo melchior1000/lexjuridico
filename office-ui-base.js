@@ -54,7 +54,7 @@ window.lexConferirCanais=lexConferirCanais;window.lexAvisoOnde=lexAvisoOnde;
 function lexTaskCard(t) {
   const done=['concluida','aguardando_revisao'].includes(t.status);
   return `<article class="work-task"><div class="work-task-head"><strong>${lexEscape(t.processo_nome||t.instrucao||t.tipo)}</strong><span class="work-state ${done?'ready':''}">${lexEscape(lexTaskStatus[t.status]||t.status)}</span></div>
-    <p>${lexEscape(t.agente)} · ${lexEscape(t.tipo)} · ${lexEscape(t.id.slice(0,8))}</p>
+    <p>${lexEscape(t.agente)} · ${lexEscape(({analise:'análise',decisao_adversa:'análise de decisão',auditoria_peca:'auditoria da peça contrária',auditoria_protocolo:'auditoria antes do protocolo',peticao:'petição',contestacao:'contestação',pericia:'perícia',revisao:'revisão'})[t.tipo]||t.tipo)}</p>
     ${t.pendencia?`<p>${lexEscape(t.pendencia)}</p>`:''}<div class="work-actions">
     ${t.tem_documento||t.resultado?`<button class="btn-outline" onclick="lexDownloadTask('${t.id}')">Baixar Word</button>`:''}
     ${t.status==='aguardando_revisao'?`<button class="btn-outline" onclick="lexReviewTask('${t.id}')">Conferi a minuta</button>`:''}
