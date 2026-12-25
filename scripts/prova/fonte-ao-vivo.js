@@ -15,9 +15,11 @@ const CASOS=[
   ['julgado inventado','(STJ, Terceira Turma, REsp 9.111.111/MG, Rel. Min. Nancy Andrighi, julgado em 05/11/2024)','nao_confirmado']
 ];
 async function main(){
+  const S=require('../../lib/stj-dados-abertos'),{extractPdfText}=require('../../lib/document-reader');
   const stj=criarLeitorSTJ(),t0=Date.now(),seg=()=>((Date.now()-t0)/1000).toFixed(1)+' s';let falhas=0;
   const passo=async(nome,f)=>{try{console.log('· '+nome+': '+await f()+' ('+seg()+', memória '+Math.round(process.memoryUsage().rss/1048576)+' MB)')}catch(e){falhas++;console.log('✗ '+nome+': '+e.message)}};
   await passo('temas',async()=>{const m=await stj.temas();if(m.size<1000)throw new Error('só '+m.size);return m.size+' temas; com processo e relator: '+[...m.values()].filter(t=>t.processos.some(p=>p.relator)).length});
+  for(const k of ['sumulas','sumulas2'])await passo('arquivo '+k,async()=>{const b=await S.baixar(S.URLS[k]),r=await extractPdfText(b),m=S.lerSumulas(r.text),i=r.text.search(/S[ÚU]MULA/);return b.length+' bytes, '+r.text.length+' letras ('+r.reason+'), '+m.size+' lidas; começo: '+JSON.stringify(r.text.slice(Math.max(0,i-20),i+400))});
   await passo('súmulas',async()=>{const m=await stj.sumulas();const u=Math.max(...[...m.keys()].map(Number)),faltam=Array.from({length:u},(_,i)=>String(i+1)).filter(n=>!m.has(n));if(u<676)throw new Error('lista atrasada: última '+u);return m.size+' súmulas, última '+u+', não lidas: '+(faltam.join(' ')||'nenhuma')+', canceladas '+[...m.values()].filter(s=>s.cancelada).length});
   await passo('arquivos da Terceira Turma',async()=>{const a=await stj.arquivos('terceira-turma');return a.length+' meses, último '+a[0].mes});
   await passo('mês inteiro da Terceira Turma',async()=>{const a=(await stj.arquivos('terceira-turma'))[0],meses={};const n=await stj.percorrerMes('terceira-turma',a.mes,x=>{const k=String(x.data_julgamento).slice(0,7);meses[k]=(meses[k]||0)+1});if(!n)throw new Error('nenhum acórdão lido');return n+' acórdãos; meses de julgamento '+JSON.stringify(meses)});
