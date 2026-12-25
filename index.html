@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <script src="lib/workflow.js"></script>
-<script src="office-ui.js?v=20261225a"></script>
+<script src="office-ui.js?v=20261225b"></script>
 <link rel="stylesheet" href="office-ui.css">
   <!-- LEX v2 - Build 2026-04-22 21:20 -->
 <meta charset="UTF-8">
@@ -728,9 +728,9 @@ table{max-width:100%;}
       </div>
       <div style="margin-bottom:14px;">
         <label class="login-label" for="login-email" style="font-size:10px;letter-spacing:2px;display:block;margin-bottom:6px;">E-MAIL</label>
-        <input class="login-input" type="email" id="login-email" autocomplete="username" placeholder="seu e-mail" style="width:100%;border-radius:8px;padding:11px 13px;font-family:Arial,Helvetica,sans-serif;font-size:14px;outline:none;" oninput="var p=document.getElementById('login-perfil-box');if(p)p.style.display=this.value.trim()?'none':'block';var d=document.getElementById('login-modo-dica');if(d)d.textContent=this.value.trim()?'Entrando com o seu e-mail e a sua senha.':'Entrando pelo perfil abaixo (Administrador ou Secretária).'" onkeydown="if(event.key==='Enter')fazerLogin()">
+        <input class="login-input" type="email" id="login-email" autocomplete="username" placeholder="seu e-mail (ou deixe vazio e escolha o perfil)" style="width:100%;border-radius:8px;padding:11px 13px;font-family:Arial,Helvetica,sans-serif;font-size:14px;outline:none;" oninput="var p=document.getElementById('login-perfil-box');if(p)p.style.display=this.value.trim()?'none':'block';var d=document.getElementById('login-modo-dica');if(d)d.textContent=this.value.trim()?'Entrando com o seu e-mail e a sua senha.':'Entrando pelo perfil abaixo (Administrador ou Secretária).'" onkeydown="if(event.key==='Enter')fazerLogin()">
       
-        <div id="login-modo-dica" style="font-size:12px;margin-top:6px;opacity:.85;line-height:1.35;">Digite o seu e-mail, ou deixe vazio e escolha o perfil abaixo.</div>
+        <div id="login-modo-dica" style="font-size:11px;margin-top:6px;opacity:.8;line-height:1.35;">Entrando pelo perfil abaixo (Administrador ou Secretária).</div>
       </div>
       <div id="login-perfil-box" style="margin-bottom:14px;">
         <label class="login-label" style="font-size:10px;letter-spacing:2px;display:block;margin-bottom:6px;">PERFIL</label>

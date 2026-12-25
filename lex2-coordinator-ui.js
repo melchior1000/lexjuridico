@@ -103,7 +103,8 @@ function processPickerHtml(id){
     +'</div>'
     +'<input id="lex-chat-process" type="hidden" value="'+esc(String(id||''))+'">';
 }
-function dock(on){return '<nav class="lex-dock"><button onclick="lexHome()"><b>⌂</b><span>Início</span></button><button onclick="lexProcessos()"><b>▣</b><span>Processos</span></button><button class="lex-main'+(on?'':' on')+'" onclick="lexChat()"><b>◉</b><span>LEX</span></button><button onclick="lexPrazos()"><b>◷</b><span>Prazos</span></button><button '+(on==='mais'?'class="on" ':'')+'onclick="lexMais()"><b>☰</b><span>Mais</span></button></nav>'}
+function dock(on='lex'){return typeof lexDock==='function'?lexDock(on):''}
+const topo=op=>typeof lexTopo==='function'?lexTopo(op):'';
 function chips(id){
   if(!id)return '<nav class="lex2-context-chips" aria-label="Ações do escritório"><button type="button" class="pick" onclick="lexToggleProcessPicker()">⚖ Escolher processo</button><button type="button" onclick="lex2Prefill(\'O que precisa de mim agora?\')">O que precisa de mim</button><button type="button" onclick="lexProcessos()">Processos</button><button type="button" onclick="lexPrazos()">Prazos</button><button type="button" onclick="lexChannel(\'all\')">Mensagens</button><button type="button" onclick="lex2Prefill(\'Quero cadastrar cliente, caso ou processo. Diga o que falta e encaminhe ao Cadastro.\')">Cadastros</button></nav>';
   const c=[
@@ -134,7 +135,7 @@ function render(selectedId){
   window.lexSelectChatProcess?.(id);if(id)rememberProcess(id);
   document.body.classList.add('lex-commercial','lex2-core','lex2-coordinator');
   host.innerHTML='<main class="lex-screen lex2-lex">'
-    +'<header class="lex-top"><div class="lex-brand-stack" style="display:flex;flex-direction:column;align-items:flex-start"><div><strong>LEX</strong><small>COORDENADOR DO ESCRITÓRIO</small></div>'+(typeof lexAvisoHtml==='function'?lexAvisoHtml():'')+'</div><div class="lex-top-actions"><span class="lex2-autonomy" title="O LEX executa as tarefas; atos externos e protocolo dependem da sua aprovação">EXECUTA · APROVA</span><button onclick="lexToggleTheme()" aria-label="Tema">◐</button><button onclick="lexMais()" aria-label="Mais opções">☰</button></div></header>'
+    +topo()
     // Uma linha de estado; com processo, o nome dele e o × para voltar à conversa geral.
     +(p?'<section class="lex2-lex-head com-processo"><span><small>PROCESSO EM CONTEXTO</small><h1>'+esc(safeLabel(p))+'</h1><p>'+esc([p.numero,p.cliente].filter(Boolean).join(' · ')||'sem número')+'</p></span><button type="button" onclick="lexClearProcessContext()" aria-label="Tirar o processo da conversa">×</button></section>'
       :'<section class="lex2-lex-head"><div id="lex2-operational-status" class="lex2-operational-status" role="status">Conferindo o estado do escritório…</div></section>')
@@ -234,7 +235,7 @@ function maisHtml(){
 }
 function settings(){
   const host=document.getElementById('content');if(!host)return;
-  host.innerHTML='<main class="lex-screen lex2-settings"><header class="lex-top"><div><strong>Mais</strong><small>TODAS AS TELAS</small>'+(typeof lexAvisoHtml==='function'?lexAvisoHtml():'')+'</div><div class="lex-top-actions"><button onclick="lexChat()" aria-label="Voltar ao LEX">‹</button></div></header>'
+  host.innerHTML='<main class="lex-screen lex2-settings">'+topo({voltar:'lexHome()'})+'<div class="lex-page-head"><div><h1>Todas as telas</h1></div></div>'
     +maisHtml()
     // Mapa de setores e agentes: consulta, não menu. Fica aqui, fora da conversa.
     +'<section class="lex2-office-tools"><details class="lex2-tools-details"><summary>Setores e especialistas do escritório</summary>'+officeMap()+specialistMap()+'</details></section>'
