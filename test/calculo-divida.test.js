@@ -163,7 +163,8 @@ test('na tela: Banco Central fora do ar não gera número e apaga o cálculo ant
   assert.match(els['divida-resultado'].innerHTML, /Cálculo não feito/);
 });
 
-test('as tabelas aproximadas não voltam', () => {
+test('as tabelas aproximadas não voltam e a página carrega a conta', () => {
   const html = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
+  assert.match(html, /<script src="lib\/calculo-divida\.js/);
   assert.doesNotMatch(html, /SELIC_HISTORICA|IPCA_ANUAL|\* 1\.05; \/\/ IGP-M|\* 0\.98; \/\/ INPC/);
 });
