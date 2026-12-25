@@ -14,11 +14,18 @@ async function notaPrazo(caso,raiz){
     aiAnalyze:async({candidates})=>({candidate_index:candidates.length===1?0:null,regime:caso.regime,confidence:1})
   });
   const dias=(r.candidates||[]).map(c=>c.dias);
+  // Aviso é parte da nota: o esperado tem de aparecer, e o que ninguém pediu é alarme falso.
+  const avisos=r.alertas||[r.alerta].filter(Boolean),querido=e.alertas||[];
+  const calou=querido.filter(a=>!avisos.includes(a)),sobrou=avisos.filter(a=>!querido.includes(a));
+  if(calou.length)return{ok:false,porque:'calou: devia avisar "'+calou.join('", "')+'"'};
+  if((!e.tipo||e.alertas)&&sobrou.length)return{ok:false,porque:'aviso sem motivo: '+sobrou.join(', ')};
+  if(e.data&&r.data_marcada!==e.data)return{ok:false,porque:'data marcada '+(r.data_marcada||'não lida')+'; o certo é '+e.data};
   if(!e.tipo){
     if(r.dias!==e.dias)return{ok:false,porque:'não achou o prazo de '+e.dias+' dias (achou: '+(dias.join(', ')||'nada')+')'};
     return r.due_at_proposto===e.vence?{ok:true}:{ok:false,porque:'data '+r.due_at_proposto+'; o certo é '+e.vence};
   }
   if(r.due_at_proposto)return{ok:false,porque:'calculou '+r.due_at_proposto+' onde não podia'};
+  if(e.tipo==='avisa')return{ok:true};
   if(e.tipo==='nenhum_prazo')return dias.length||r.alerta?{ok:false,porque:'viu prazo onde não há: '+(dias.join(', ')||r.alerta)}:{ok:true};
   if(e.tipo==='dois_prazos')return e.dias.every(d=>dias.includes(d))?{ok:true}:{ok:false,porque:'achou '+(dias.join(', ')||'nada')+'; são dois: '+e.dias.join(' e ')};
   if(e.tipo==='sem_data_calculada')return r.dias===e.dias&&r.modo===e.modo?{ok:true}:{ok:false,porque:'não reconheceu '+e.dias+' dias '+e.modo};

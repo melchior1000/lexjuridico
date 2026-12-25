@@ -1,5 +1,5 @@
 {
- "descricao": "PROVA DE RESERVA. Escrita antes das correções de 25/12/2026 e rodada só depois, para medir se a correção vale fora dos casos conhecidos.",
+ "descricao": "PROVA DE RESERVA. Escrita antes das correções de 25/12/2026 e rodada só depois, para medir se a correção vale fora dos casos conhecidos. Os casos reserva-p13 a reserva-p23 (hora, data marcada, em dobro, imediato) seguiram a mesma regra, também em 25/12/2026.",
  "casos": [
   {
    "area": "prazos",
@@ -716,6 +716,178 @@
    "espera": {
     "processos": []
    }
+  },
+  {
+   "area": "prazos",
+   "id": "reserva-p13",
+   "tribunal": "TJMG",
+   "data_disponibilizacao": "2026-08-03",
+   "regime": "cpc",
+   "texto": "No prazo de 72h, preste a autoridade impetrada as informações.",
+   "espera": {
+    "tipo": "avisa",
+    "alertas": [
+     "prazo_em_horas"
+    ]
+   },
+   "fonte": "INVENTADO",
+   "grave": true
+  },
+  {
+   "area": "prazos",
+   "id": "reserva-p14",
+   "tribunal": "TJMG",
+   "data_disponibilizacao": "2027-01-25",
+   "regime": "cpc",
+   "texto": "Manifeste-se o exequente até 05/03/2027, sob pena de extinção.",
+   "espera": {
+    "tipo": "avisa",
+    "alertas": [
+     "prazo_com_data"
+    ],
+    "data": "2027-03-05"
+   },
+   "fonte": "INVENTADO",
+   "grave": true
+  },
+  {
+   "area": "prazos",
+   "id": "reserva-p15",
+   "tribunal": "TJMG",
+   "data_disponibilizacao": "2026-08-03",
+   "regime": "cpc",
+   "texto": "Proceda a ré, de imediato, à baixa da negativação.",
+   "espera": {
+    "tipo": "avisa",
+    "alertas": [
+     "cumprir_ja"
+    ]
+   },
+   "fonte": "INVENTADO",
+   "grave": true
+  },
+  {
+   "area": "prazos",
+   "id": "reserva-p16",
+   "tribunal": "TJMG",
+   "data_disponibilizacao": "2026-08-03",
+   "regime": "cpc",
+   "texto": "A Fazenda Pública dispõe de prazo em dobro. Intime-se para impugnar em 30 (trinta) dias.",
+   "espera": {
+    "dias": 30,
+    "vence": "2026-09-16",
+    "alertas": [
+     "prazo_em_dobro"
+    ]
+   },
+   "fonte": "CPC-PRAZO",
+   "grave": true
+  },
+  {
+   "area": "prazos",
+   "id": "reserva-p17",
+   "tribunal": "TJMG",
+   "data_disponibilizacao": "2027-01-25",
+   "regime": "cpc",
+   "texto": "Redesigno a audiência de conciliação para o dia 18 de março de 2027, às 15h30.",
+   "espera": {
+    "tipo": "avisa",
+    "alertas": [
+     "ato_com_data"
+    ],
+    "data": "2027-03-18"
+   },
+   "fonte": "INVENTADO",
+   "grave": true
+  },
+  {
+   "area": "prazos",
+   "id": "reserva-p18",
+   "tribunal": "TJMG",
+   "data_disponibilizacao": "2027-01-25",
+   "regime": "cpc",
+   "texto": "Aguarde-se em arquivo até 31/12/2027.",
+   "espera": {
+    "tipo": "nenhum_prazo"
+   },
+   "fonte": "INVENTADO",
+   "grave": true
+  },
+  {
+   "area": "prazos",
+   "id": "reserva-p19",
+   "tribunal": "TJMG",
+   "data_disponibilizacao": "2026-08-03",
+   "regime": "cpc",
+   "texto": "O imóvel deveria ser entregue até 30/06/2019, o que não ocorreu.",
+   "espera": {
+    "tipo": "nenhum_prazo"
+   },
+   "fonte": "INVENTADO",
+   "grave": true
+  },
+  {
+   "area": "prazos",
+   "id": "reserva-p20",
+   "tribunal": "TJMG",
+   "data_disponibilizacao": "2026-08-03",
+   "regime": "cpc",
+   "texto": "Apresente o curador as contas em três meses.",
+   "espera": {
+    "tipo": "avisa",
+    "alertas": [
+     "prazo_em_meses"
+    ]
+   },
+   "fonte": "INVENTADO",
+   "grave": true
+  },
+  {
+   "area": "prazos",
+   "id": "reserva-p21",
+   "tribunal": "TJMG",
+   "data_disponibilizacao": "2026-08-03",
+   "regime": "cpc",
+   "texto": "Vista às partes pelo prazo sucessivo de 5 (cinco) dias, a começar pelo embargante.",
+   "espera": {
+    "dias": 5,
+    "vence": "2026-08-11",
+    "alertas": [
+     "prazo_sucessivo"
+    ]
+   },
+   "fonte": "CPC-PRAZO",
+   "grave": true
+  },
+  {
+   "area": "prazos",
+   "id": "reserva-p22",
+   "tribunal": "TJMG",
+   "data_disponibilizacao": "2026-08-03",
+   "regime": "cpc",
+   "texto": "Comprove-se o cumprimento da ordem incontinenti.",
+   "espera": {
+    "tipo": "avisa",
+    "alertas": [
+     "cumprir_ja"
+    ]
+   },
+   "fonte": "INVENTADO",
+   "grave": true
+  },
+  {
+   "area": "prazos",
+   "id": "reserva-p23",
+   "tribunal": "TJMG",
+   "data_disponibilizacao": "2026-08-03",
+   "regime": "cpc",
+   "texto": "Defiro a repetição em dobro do indébito. Intimem-se as partes para recorrer em 15 dias.",
+   "espera": {
+    "dias": 15,
+    "vence": "2026-08-25"
+   },
+   "fonte": "CPC-PRAZO",
+   "grave": true
   }
  ]
 }

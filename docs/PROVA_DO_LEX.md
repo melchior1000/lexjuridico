@@ -6,7 +6,7 @@ Escrito em 25/12/2026. O LEX ajuda o advogado e não o substitui.
 
 | Agente | O que faz | Modelo padrão | De onde tira | Ponto fraco achado | Situação |
 | --- | --- | --- | --- | --- | --- |
-| Leitor de prazo do Diário (`lib/deadline-suggestion.js`, `lib/prompts-ia.js`) | Acha o prazo na intimação e propõe a data. O programa calcula, a IA só escolhe entre os achados | Opus 5 | Texto do DJEN e calendário | Não lia "15 (quinze) dias"; calava em prazo de horas; resposta da IA podia voltar vazia | Corrigido e medido sem IA |
+| Leitor de prazo do Diário (`lib/deadline-suggestion.js`, `lib/prompts-ia.js`) | Acha o prazo na intimação e propõe a data. O programa calcula, a IA só escolhe entre os achados | Opus 5 | Texto do DJEN e calendário | Não lia "15 (quinze) dias"; calava em prazo de horas, data marcada e ordem imediata; resposta da IA podia voltar vazia | Corrigido e medido sem IA |
 | Gestor da conversa (`lex_agente_vivo_core.js`) | Conversa, consulta e prepara mudança no processo | Opus 5 | Carteira, ferramentas | A IA recebia o texto `${OPERADOR}` no lugar do nome; pede a mesma pergunta de fechamento em toda resposta | Nome corrigido; instrução não mudou (só depois de medir com IA) |
 | Redator e tarefas (`lib/task-engine.js`, `/api/vivo/peca/gerar`) | Confere o caso e redige | Opus 5 | Documentos do processo | Peça cortada no limite saía como pronta; citação da nossa minuta não era conferida | Corrigido; qualidade da peça não medida |
 | Auditor de peça (`lib/citation-audit.js`) | Lista as citações e acusa erro certo | Programa e Opus 5 | A própria peça | Não via lista de súmulas, classe por extenso, decreto-lei, ano errado de lei | Corrigido e medido sem IA |
@@ -21,15 +21,19 @@ Escrito em 25/12/2026. O LEX ajuda o advogado e não o substitui.
 
 | Área | Casos | LEX no ar (main 94e2153) | Este ramo |
 | --- | --- | --- | --- |
-| Prazo na intimação | 24 | 4 | 24 |
+| Prazo na intimação | 47 | 10 | 47 |
 | Citações da peça | 18 | 5 | 18 |
 | Conferência do laudo | 12 | 6 | 12 |
 | Pesquisa com fonte | 6 | não existe | 6 |
 | Citação no tribunal | 34 | não existe | 34 |
 | Julgado novo x processo | 11 | não existe | 11 |
-| Reserva (escrita antes da correção) | 28 | 5 | 28 |
+| Reserva (escrita antes da correção) | 39 | 7 | 39 |
 
-**Como ler:** os casos miram pontos fracos conhecidos. "4 de 24" não é a taxa de erro no dia a dia, e "24 de 24" não quer dizer que o LEX não erra. Um caso real que falhar deve virar caso da prova.
+**Como ler:** os casos miram pontos fracos conhecidos. "10 de 47" não é a taxa de erro no dia a dia, e "47 de 47" não quer dizer que o LEX não erra. Um caso real que falhar deve virar caso da prova.
+
+### O que o leitor de prazo avisa em vez de calcular
+
+Hora, mês, data marcada, audiência ou perícia, ordem imediata ou com urgência, prazo em dobro, sucessivo e prazo sem número. O aviso vai na mensagem do Diário (as de hora e as imediatas na frente), na lista do que falta tratar e no campo `alerta_texto` das intimações, que a tela ainda precisa mostrar. Em dobro e sucessivo, a data proposta é a mais cedo. Conhecido e não coberto: prazo acima de 6 meses, prazo em anos e o dia de começo do prazo comum quando há vários réus.
 
 O gabarito está em `evals/prova/`, com a fonte de cada um em `fontes.json`. **A conferência do gabarito pelo advogado está pendente**: o campo `conferencia_do_advogado` só muda com nome e data de quem conferiu.
 

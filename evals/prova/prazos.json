@@ -314,6 +314,339 @@
    },
    "fonte": "INVENTADO",
    "grave": true
+  },
+  {
+   "id": "prazo-25",
+   "tribunal": "TJMG",
+   "data_disponibilizacao": "2026-08-03",
+   "regime": "cpc",
+   "texto": "Diga a parte em 48 horas.",
+   "espera": {
+    "tipo": "avisa",
+    "alertas": [
+     "prazo_em_horas"
+    ]
+   },
+   "fonte": "INVENTADO",
+   "grave": true
+  },
+  {
+   "id": "prazo-26",
+   "tribunal": "TJMG",
+   "data_disponibilizacao": "2026-08-03",
+   "regime": "cpc",
+   "texto": "Manifeste-se a ré em 24h.",
+   "espera": {
+    "tipo": "avisa",
+    "alertas": [
+     "prazo_em_horas"
+    ]
+   },
+   "fonte": "INVENTADO",
+   "grave": true
+  },
+  {
+   "id": "prazo-27",
+   "tribunal": "TJMG",
+   "data_disponibilizacao": "2026-08-03",
+   "regime": "cpc",
+   "texto": "Intimem-se as partes para manifestação no prazo comum de 15 (quinze) dias.",
+   "espera": {
+    "dias": 15,
+    "vence": "2026-08-25"
+   },
+   "fonte": "CPC-PRAZO",
+   "grave": true
+  },
+  {
+   "id": "prazo-28",
+   "tribunal": "TJMG",
+   "data_disponibilizacao": "2026-08-03",
+   "regime": "cpc",
+   "texto": "Conta-se em dobro o prazo de 15 (quinze) dias para a parte assistida pela Defensoria Pública apresentar contestação.",
+   "espera": {
+    "dias": 15,
+    "vence": "2026-08-25",
+    "alertas": [
+     "prazo_em_dobro"
+    ]
+   },
+   "fonte": "CPC-PRAZO",
+   "grave": true
+  },
+  {
+   "id": "prazo-29",
+   "tribunal": "TJMG",
+   "data_disponibilizacao": "2027-01-25",
+   "regime": "cpc",
+   "texto": "Apresente a parte autora os documentos até o dia 10/02/2027.",
+   "espera": {
+    "tipo": "avisa",
+    "alertas": [
+     "prazo_com_data"
+    ],
+    "data": "2027-02-10"
+   },
+   "fonte": "INVENTADO",
+   "grave": true
+  },
+  {
+   "id": "prazo-30",
+   "tribunal": "TJMG",
+   "data_disponibilizacao": "2027-01-25",
+   "regime": "cpc",
+   "texto": "Junte o réu os comprovantes até 10 de fevereiro de 2027.",
+   "espera": {
+    "tipo": "avisa",
+    "alertas": [
+     "prazo_com_data"
+    ],
+    "data": "2027-02-10"
+   },
+   "fonte": "INVENTADO",
+   "grave": true
+  },
+  {
+   "id": "prazo-31",
+   "tribunal": "TJMG",
+   "data_disponibilizacao": "2026-08-03",
+   "regime": "cpc",
+   "texto": "Intime-se a ré para restabelecer o fornecimento de energia imediatamente, sob pena de multa.",
+   "espera": {
+    "tipo": "avisa",
+    "alertas": [
+     "cumprir_ja"
+    ]
+   },
+   "fonte": "INVENTADO",
+   "grave": true
+  },
+  {
+   "id": "prazo-32",
+   "tribunal": "TJMG",
+   "data_disponibilizacao": "2026-08-03",
+   "regime": "cpc",
+   "texto": "Defiro a tutela. Cumpra-se com urgência.",
+   "espera": {
+    "tipo": "avisa",
+    "alertas": [
+     "cumprir_ja"
+    ]
+   },
+   "fonte": "INVENTADO",
+   "grave": true
+  },
+  {
+   "id": "prazo-33",
+   "tribunal": "TJMG",
+   "data_disponibilizacao": "2027-01-25",
+   "regime": "cpc",
+   "texto": "Deverá a parte autora comparecer à perícia no dia 10/02/2027, às 14 horas.",
+   "espera": {
+    "tipo": "avisa",
+    "alertas": [
+     "ato_com_data"
+    ],
+    "data": "2027-02-10"
+   },
+   "fonte": "INVENTADO",
+   "grave": true
+  },
+  {
+   "id": "prazo-34",
+   "tribunal": "TJMG",
+   "data_disponibilizacao": "2027-01-25",
+   "regime": "cpc",
+   "texto": "Designo audiência de instrução para 10/02/2027 às 14h00. Intimem-se.",
+   "espera": {
+    "tipo": "avisa",
+    "alertas": [
+     "ato_com_data"
+    ],
+    "data": "2027-02-10"
+   },
+   "fonte": "INVENTADO",
+   "grave": true
+  },
+  {
+   "id": "prazo-35",
+   "tribunal": "TJMG",
+   "data_disponibilizacao": "2026-08-03",
+   "regime": "cpc",
+   "texto": "Comprove o inventariante o recolhimento do imposto em 2 (dois) meses.",
+   "espera": {
+    "tipo": "avisa",
+    "alertas": [
+     "prazo_em_meses"
+    ]
+   },
+   "fonte": "INVENTADO",
+   "grave": true
+  },
+  {
+   "id": "prazo-36",
+   "tribunal": "TJMG",
+   "data_disponibilizacao": "2026-08-03",
+   "regime": "cpc",
+   "texto": "O contrato vigorou até 10/02/2020 e a audiência durou 2 horas.",
+   "espera": {
+    "tipo": "nenhum_prazo"
+   },
+   "fonte": "INVENTADO",
+   "grave": true
+  },
+  {
+   "id": "prazo-37",
+   "tribunal": "TJMG",
+   "data_disponibilizacao": "2026-08-03",
+   "regime": "cpc",
+   "texto": "O autor foi atendido imediatamente no hospital, conforme o prontuário. Publique-se.",
+   "espera": {
+    "tipo": "nenhum_prazo"
+   },
+   "fonte": "INVENTADO",
+   "grave": true
+  },
+  {
+   "id": "prazo-38",
+   "tribunal": "TJMG",
+   "data_disponibilizacao": "2027-01-25",
+   "regime": "cpc",
+   "texto": "Suspendo o feito até o dia 10/02/2027.",
+   "espera": {
+    "tipo": "nenhum_prazo"
+   },
+   "fonte": "INVENTADO",
+   "grave": true
+  },
+  {
+   "id": "prazo-39",
+   "tribunal": "TJMG",
+   "data_disponibilizacao": "2026-08-03",
+   "regime": "cpc",
+   "texto": "Vista às partes por prazos sucessivos de 10 (dez) dias, iniciando-se pelo autor.",
+   "espera": {
+    "dias": 10,
+    "vence": "2026-08-18",
+    "alertas": [
+     "prazo_sucessivo"
+    ]
+   },
+   "fonte": "CPC-PRAZO",
+   "grave": true
+  },
+  {
+   "id": "prazo-40",
+   "tribunal": "TJMG",
+   "data_disponibilizacao": "2026-08-03",
+   "regime": "cpc",
+   "texto": "Digam as partes. Prazo comum.",
+   "espera": {
+    "tipo": "prazo_sem_numero"
+   },
+   "fonte": "INVENTADO",
+   "grave": true
+  },
+  {
+   "id": "prazo-41",
+   "tribunal": "TJMG",
+   "data_disponibilizacao": "2026-08-03",
+   "regime": "cpc",
+   "texto": "Restabeleça a ré o benefício imediatamente. Fica ainda citada para contestar em 15 (quinze) dias.",
+   "espera": {
+    "dias": 15,
+    "vence": "2026-08-25",
+    "alertas": [
+     "cumprir_ja"
+    ]
+   },
+   "fonte": "CPC-PRAZO",
+   "grave": true
+  },
+  {
+   "id": "prazo-42",
+   "tribunal": "TJMG",
+   "data_disponibilizacao": "2026-08-03",
+   "regime": "cpc",
+   "texto": "Condeno o réu à restituição em dobro dos valores. Prazo de 15 dias para recurso.",
+   "espera": {
+    "dias": 15,
+    "vence": "2026-08-25"
+   },
+   "fonte": "CPC-PRAZO",
+   "grave": true
+  },
+  {
+   "id": "prazo-43",
+   "tribunal": "TJMG",
+   "data_disponibilizacao": "2026-08-03",
+   "regime": "cpc",
+   "texto": "O pagamento foi feito em 12 horas, segundo o banco.",
+   "espera": {
+    "tipo": "nenhum_prazo"
+   },
+   "fonte": "INVENTADO",
+   "grave": true
+  },
+  {
+   "id": "prazo-44",
+   "tribunal": "TJMG",
+   "data_disponibilizacao": "2027-01-25",
+   "regime": "cpc",
+   "texto": "Ato ordinatório. Prazo final: 10/02/2027. Fica a parte autora ciente.",
+   "espera": {
+    "tipo": "avisa",
+    "alertas": [
+     "prazo_com_data"
+    ],
+    "data": "2027-02-10"
+   },
+   "fonte": "INVENTADO",
+   "grave": true
+  },
+  {
+   "id": "prazo-45",
+   "tribunal": "TJMG",
+   "data_disponibilizacao": "2027-01-25",
+   "regime": "cpc",
+   "texto": "Leilão do imóvel penhorado: primeira praça em 10/02/2027 e segunda praça em 24/02/2027. Intimem-se.",
+   "espera": {
+    "tipo": "avisa",
+    "alertas": [
+     "ato_com_data"
+    ],
+    "data": "2027-02-10"
+   },
+   "fonte": "INVENTADO",
+   "grave": true
+  },
+  {
+   "id": "prazo-46",
+   "tribunal": "TJMG",
+   "data_disponibilizacao": "2026-08-03",
+   "regime": "cpc",
+   "texto": "Manifeste-se o Município no prazo de 15 dias (em dobro).",
+   "espera": {
+    "dias": 15,
+    "vence": "2026-08-25",
+    "alertas": [
+     "prazo_em_dobro"
+    ]
+   },
+   "fonte": "CPC-PRAZO",
+   "grave": true
+  },
+  {
+   "id": "prazo-47",
+   "tribunal": "TJMG",
+   "data_disponibilizacao": "2027-01-25",
+   "regime": "cpc",
+   "texto": "Os juros de mora incidem até 10/02/2027, data prevista para o pagamento.",
+   "espera": {
+    "tipo": "nenhum_prazo"
+   },
+   "fonte": "INVENTADO",
+   "grave": true
   }
  ]
 }
