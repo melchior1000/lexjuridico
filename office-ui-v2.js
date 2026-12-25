@@ -377,11 +377,16 @@ const DIARIO_ATOS={
   nao_e_nosso:{titulo:'Não é nosso',botao:'Marcar: não é nosso',pergunta:'Use quando a intimação não é de processo do escritório.'},
   tratada_fora:{titulo:'Já tratei',botao:'Marcar: já tratei',pergunta:'Use quando o prazo já está anotado e a providência já foi tomada.'}
 };
+// Prazo processual do CPC ou da CLT não vence entre 20/12 e 20/01. Se a data cair ali, a tela avisa e
+// pede um segundo toque: há prazo que corre no recesso (réu preso, prazo de direito material).
+function diarioNoRecesso(iso){const md=String(iso||'').slice(5,10);return /^\d{2}-\d{2}$/.test(md)&&(md>='12-20'||md<='01-20')}
+const DIARIO_AVISO_RECESSO='Esta data cai na suspensão de 20/12 a 20/01 (CPC, art. 220; CLT, art. 775-A), quando prazo processual não vence. Confira a conta.';
 function diarioFolhaHtml(i,ato){
   const a=DIARIO_ATOS[ato],confirmar=ato==='confirmar',iso=/^\d{4}-\d{2}-\d{2}/.test(String(i.prazo_proposto||''))?String(i.prazo_proposto).slice(0,10):'';
   const segura=i.prazo_seguro?String(i.prazo_seguro).slice(0,10):'';
   const campo=confirmar
     ?'<label class="lex-diario-campo">Último dia do prazo<input type="date" data-diario-data value="'+esc(iso)+'"></label>'
+      +'<p class="lex-diario-alerta" role="alert" data-diario-recesso'+(diarioNoRecesso(iso)?'':' hidden')+'>'+DIARIO_AVISO_RECESSO+'</p>'
       +'<p class="lex-sheet-lead">'+(iso?'Proposta do LEX: <b>'+diarioData(iso)+'</b>'+(i.dias_prazo?', '+esc(i.dias_prazo)+' dias':'')+(['cpc','clt'].includes(i.regime)?', contados pela regra do '+i.regime.toUpperCase():'')+'. Confira no texto antes de confirmar.':'O LEX não achou prazo no texto. Leia e escolha a data.')+'</p>'
       +(segura&&segura!==iso?'<button type="button" class="lex-diario-segura" data-diario-segura="'+esc(segura)+'">Usar a data segura: '+diarioData(segura)+'<small>Sem contar as suspensões do tribunal. Na dúvida, fique com esta.</small></button>':'')
     :'<p class="lex-sheet-lead">'+esc(a.pergunta)+' Ela sai do que falta tratar, fica registrada com o seu nome e pode ser reaberta.</p><label class="lex-diario-campo">Motivo (se quiser)<input type="text" data-diario-motivo maxlength="300" placeholder="Ex.: publicação só para ciência"></label>';
@@ -392,11 +397,17 @@ function diarioAbrirFolha(id,ato,gravar){
   const i=diarioLista.find(x=>x.djen_id===id);if(!i||!DIARIO_ATOS[ato]||typeof window.lexSheet!=='function')return;
   const s=window.lexSheet(DIARIO_ATOS[ato].titulo);s.el.classList.add('larga');s.body.innerHTML=diarioFolhaHtml(i,ato);
   const q=x=>s.body.querySelector(x),msg=q('.lex-sheet-msg'),ok=q('[data-diario-ok]');
-  q('[data-diario-segura]')?.addEventListener('click',e=>{const alvo=q('[data-diario-data]');alvo.value=e.currentTarget.getAttribute('data-diario-segura');msg.textContent='Data segura escolhida. Falta confirmar.'});
+  q('[data-diario-segura]')?.addEventListener('click',e=>{const alvo=q('[data-diario-data]');alvo.value=e.currentTarget.getAttribute('data-diario-segura');msg.textContent='Data segura escolhida. Falta confirmar.';conferirRecesso()});
+  // Mudou a data, o aviso é refeito e a confirmação volta ao começo.
+  let avisada='';
+  const conferirRecesso=()=>{const campo=q('[data-diario-data]'),aviso=q('[data-diario-recesso]');avisada='';if(aviso)aviso.hidden=!diarioNoRecesso(campo.value);ok.textContent=DIARIO_ATOS[ato].botao};
+  q('[data-diario-data]')?.addEventListener('input',conferirRecesso);
+  q('[data-diario-data]')?.addEventListener('change',conferirRecesso);
   ok.addEventListener('click',async()=>{
     msg.className='lex-sheet-msg';
     const valor=(q('[data-diario-data]')||q('[data-diario-motivo]')).value;
     if(ato==='confirmar'&&!/^\d{4}-\d{2}-\d{2}$/.test(valor)){msg.className='lex-sheet-msg lex-sheet-err';msg.textContent='Escolha a data do último dia do prazo.';return}
+    if(ato==='confirmar'&&diarioNoRecesso(valor)&&avisada!==valor){avisada=valor;q('[data-diario-recesso]').hidden=false;ok.textContent='Confirmar mesmo assim';msg.className='lex-sheet-msg lex-sheet-err';msg.textContent='Nada foi gravado ainda. Se o prazo corre no recesso, toque de novo para confirmar.';return}
     ok.disabled=true;msg.textContent='Gravando…';
     try{await gravar(i,valor);s.close();window.lexPrazos()}
     catch(err){ok.disabled=false;msg.className='lex-sheet-msg lex-sheet-err';msg.textContent=(err?.message||'O servidor não confirmou')+'. Nada foi gravado.'}

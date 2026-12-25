@@ -253,3 +253,6 @@ body.lex-commercial .lex2-lex .lex2-command{grid-template-columns:minmax(0,1fr)}
 body.lex-commercial .lex2-lex .lex2-operational-status b{margin-right:6px}
 body.lex-commercial .lex2-lex .lex-conversation>*,.lex2-briefing>*{flex-shrink:0}
 body.lex-commercial .lex2-says.late .lex2-says-actions button:first-child{color:#fff}
+
+.lex-diario-alerta{margin:8px 0;padding:10px 12px;border:1px solid var(--orange,#a55a00);border-radius:10px;background:var(--orange-soft,#fff5e6);color:var(--text,#172333);font-size:14px;line-height:1.45}
+.lex-diario-alerta[hidden]{display:none}

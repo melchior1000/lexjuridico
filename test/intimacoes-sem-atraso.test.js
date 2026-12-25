@@ -159,6 +159,7 @@ test('pelo canal, com a frase exata do titular: SEM PRAZO, NÃO É NOSSO, CONFIR
   const semData=await say('CONFIRMO PRAZO 111');
   assert.equal(semData.needs_input,true);assert.match(semData.message,/CONFIRMO PRAZO 111 20\/10\/2026/);assert.match(semData.message,/Nada foi confirmado/);
   const ok=await say('CONFIRMO PRAZO 111 21/10/2026');
+  assert.doesNotMatch(ok.message,/suspensão de 20\/12/);
   assert.match(ok.message,/Prazo confirmado: .* vence em 21\/10\/2026/);assert.match(ok.message,/O LEX tinha proposto 20\/10\/2026; valeu a sua data/);
   assert.ok(releituras.length>0,'leitura de 4 dias atrás: o LEX releu a intimação no Diário antes de confirmar');
   assert.equal(store.rows[0].prazoReal,'2026-10-21');assert.equal(store.rows[0].deadline_truth.legal_truth,true);
@@ -170,6 +171,8 @@ test('pelo canal, com a frase exata do titular: SEM PRAZO, NÃO É NOSSO, CONFIR
   // Data que não existe no calendário (31/02): pede de novo, sem confirmar — CodeRabbit #165.
   const invalida=await say('CONFIRMO PRAZO 113 31/02/2026');
   assert.equal(invalida.needs_input,true);assert.match(invalida.message,/31\/02\/2026 não existe[\s\S]*CONFIRMO PRAZO 113 dd\/mm\/aaaa[\s\S]*Nada foi confirmado/);
+  // Data dentro do recesso: grava, porque a frase é ordem expressa, mas avisa.
+  assert.match((await say('CONFIRMO PRAZO 113 14/01/2027')).message,/vence em 14\/01\/2027[\s\S]*suspensão de 20\/12 a 20\/01/);
   // A órfã não tem processo: confirmar prazo pede o cadastro antes, sem confirmar nada.
   await say('reabrir intimação 112');
   assert.match((await say('CONFIRMO PRAZO 112 30/10/2026')).message,/não está cadastrado no LEX[\s\S]*Nada foi confirmado/);

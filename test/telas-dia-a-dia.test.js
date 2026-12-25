@@ -85,6 +85,24 @@ test('prazo do Diário: folha com o texto da intimação ao lado da data; nada d
   const s=ctx.f({djen_id:'111',texto:'x'},'nao_e_nosso');assert.match(s,/data-diario-motivo/);assert.doesNotMatch(s,/type="date"/);
   const vazio=ctx.f({djen_id:'9'},'confirmar');assert.match(vazio,/value=""/);assert.match(vazio,/não achou prazo no texto/);
 });
+test('data dentro do recesso: a folha avisa e só grava no segundo toque; fora dele grava direto',async()=>{
+  const i=V2.indexOf('const DIARIO_ATOS='),j=V2.indexOf('window.lexDiarioConfirmar=');
+  const el=()=>({value:'',hidden:false,textContent:'',className:'',ouve:{},addEventListener(t,f){this.ouve[t]=f},getAttribute(){return''}});
+  const campo=el(),aviso=el(),ok=el(),msg=el(),gravados=[];
+  const mapa={'[data-diario-data]':campo,'[data-diario-recesso]':aviso,'[data-diario-ok]':ok,'.lex-sheet-msg':msg};
+  const corpo={set innerHTML(h){campo.value=/data-diario-data value="([^"]*)"/.exec(h)[1];aviso.hidden=/data-diario-recesso hidden/.test(h)},querySelector:x=>mapa[x]||null};
+  const ctx={esc:s=>String(s??''),diarioData:String,diarioLista:[{djen_id:'1',texto:'x',prazo_proposto:'2027-01-14'}]};
+  ctx.window={lexSheet:()=>({el:{classList:{add(){}}},body:corpo,close(){}}),lexPrazos(){}};
+  vm.createContext(ctx);vm.runInContext(V2.slice(i,j)+';globalThis.abrir=diarioAbrirFolha;globalThis.r=diarioNoRecesso;',ctx);
+  for(const [d,v] of [['2026-12-19',false],['2026-12-20',true],['2027-01-01',true],['2027-01-20',true],['2027-01-21',false],['',false]])assert.equal(ctx.r(d),v,d);
+  ctx.abrir('1','confirmar',async(_,v)=>{gravados.push(v)});
+  assert.equal(aviso.hidden,false,'o aviso já aparece ao abrir');
+  await ok.ouve.click();assert.deepEqual(gravados,[]);assert.match(msg.textContent,/Nada foi gravado/);assert.equal(ok.textContent,'Confirmar mesmo assim');
+  campo.value='2027-01-15';campo.ouve.input();await ok.ouve.click();assert.deepEqual(gravados,[],'outra data no recesso pede novo aviso');
+  await ok.ouve.click();assert.deepEqual(gravados,['2027-01-15']);
+  campo.value='2027-02-10';campo.ouve.input();assert.equal(aviso.hidden,true);assert.equal(ok.textContent,'Confirmar prazo');
+  await ok.ouve.click();assert.deepEqual(gravados,['2027-01-15','2027-02-10']);
+});
 test('listas contínuas: busca fixa também em Prazos',()=>{
   assert.match(V2,/buscaHtml\('lex-prazo-q'/);assert.match(V2,/window\.lexFilterPrazo=/);
   assert.match(CSS,/\.lex-busca-fixa\{position:sticky;top:0/);
