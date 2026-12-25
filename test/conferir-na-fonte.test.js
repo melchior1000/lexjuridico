@@ -10,6 +10,10 @@ test('CSV do STJ: aspas, vírgula e quebra de linha dentro do campo; controvérs
   assert.deepEqual([...S.lerTemas(cab+'1,Controvérsia,24,x\n2,,25,y\n','').keys()],['25']);
   assert.throws(()=>S.lerTemas('outra,coisa\n1,2\n',''),e=>e.code==='FORMATO_MUDOU');
 });
+test('súmula: todo verbete é lido, com data de um dígito, sem número no parêntese ou sem parêntese',()=>{
+  const m=S.lerSumulas('l\nSÚMULA 901\nVEJA MAIS\nTexto inventado (com parêntese) um. (PRIMEIRA SEÇÃO, julgado em 3/8/2023, DJe de 8/8/2023)\nl\nSÚMULA 902\nVEJA MAIS\nTexto inventado dois.\nl\nSÚMULA 903 (SÚMULA CANCELADA)\nVEJA MAIS\nTexto três. (SÚMULA 903, CORTE ESPECIAL, julgado em 01/02/2000, DJ 02/03/2000)');
+  assert.deepEqual([...m.values()].map(x=>[x.numero,x.texto,x.orgao,x.data_julgamento,x.cancelada]),[['901','Texto inventado (com parêntese) um.','Primeira Seção','2023-08-03',false],['902','Texto inventado dois. l',null,null,false],['903','Texto três.','Corte Especial','2000-02-01',true]]);
+});
 test('só lê o site do STJ, por https, e recusa desvio',async()=>{
   for(const u of ['http://www.stj.jus.br/x','https://stj.jus.br.exemplo.com/x','file:///etc/passwd'])await assert.rejects(S.baixar(u,{fetchImpl:async()=>{throw new Error('não devia chamar')}}),e=>e.code==='ENDERECO_RECUSADO');
   await assert.rejects(S.baixar('https://www.stj.jus.br/x',{fetchImpl:async()=>({ok:true,url:'https://outro.com/',headers:{get:()=>null}})}),e=>e.code==='ENDERECO_RECUSADO');
