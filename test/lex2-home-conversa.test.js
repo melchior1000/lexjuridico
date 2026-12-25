@@ -45,7 +45,7 @@ test('lexHome e lexChat abrem a mesma conversa; avisos do LEX entram no topo com
   assert.match(b.host.innerHTML,/id="lex2-briefing"/);
   assert.doesNotMatch(b.host.innerHTML,/Setores e especialistas/,'o mapa de setores saiu da conversa: fica em Mais');
   assert.match(b.host.innerHTML,/Dê uma ordem ao LEX/);
-  await b.flush(); // renderBriefing + refreshOperationalStatus
+  await b.flush(); // renderBriefing
   const briefing=b.byId('lex2-briefing').innerHTML;
   assert.match(briefing,/1 prazo oficial venceu[\s\S]*onclick="lexPrazosVencidos\(\)">Resolver agora/);
   // Intimação do Diário sem decisão leva para Prazos › Diário (antes ia para "Revisar", que lista outra coisa).

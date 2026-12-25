@@ -138,13 +138,13 @@ function render(selectedId){
     // Uma linha de estado; com processo, o nome dele e o × para voltar à conversa geral.
     +(p?'<section class="lex2-lex-head com-processo"><span><small>PROCESSO EM CONTEXTO</small><h1>'+esc(safeLabel(p))+'</h1><p>'+esc([p.numero,p.cliente].filter(Boolean).join(' · ')||'sem número')+'</p></span><button type="button" onclick="lexClearProcessContext()" aria-label="Tirar o processo da conversa">×</button></section>'
       :'<section class="lex2-lex-head"><div id="lex2-operational-status" class="lex2-operational-status" role="status">Conferindo o estado do escritório…</div></section>')
-    +'<section id="lex-conversation" class="lex-conversation" role="log" aria-label="Conversa com o LEX" aria-live="polite">'+(id?'':'<div id="lex2-briefing" class="lex2-briefing"><div class="lex-msg bot lex2-briefing-wait">Um instante. Estou lendo o estado do escritório.</div></div>')+history(id)+'</section>'
+    +'<section id="lex-conversation" class="lex-conversation" role="log" aria-label="Conversa com o LEX" aria-live="polite">'+(id?'<div id="lex2-ia-aviso"></div>':'<div id="lex2-briefing" class="lex2-briefing"><div class="lex-msg bot lex2-briefing-wait">Um instante. Estou lendo o estado do escritório.</div></div>')+history(id)+'</section>'
     +'<form class="lex2-command" onsubmit="return lexSendChat(event)">'
     +chips(id)+processPickerHtml(id)
     +'<div class="lex2-command-row"><button class="lex2-attach" data-lex-attachment type="button" aria-label="Anexar documento ou planilha">＋</button><textarea id="lex-chat-input" aria-label="Sua ordem ao LEX" rows="2" onkeydown="lexChatTecla(event)" placeholder="Dê uma ordem ao LEX…"></textarea><button class="lex2-send" type="submit" aria-label="Enviar">↑</button></div></form>'
     +dock()+'</main>';
   // Conversa já começada: abre no fim. Sem conversa: abre no alto, onde estão os avisos do LEX.
-  setTimeout(()=>{const conv=document.getElementById('lex-conversation');if(conv)conv.scrollTop=conversou(id)?conv.scrollHeight:0;if(!id)renderBriefing();window.lexRetomarTarefa?.(id)},40)
+  setTimeout(()=>{const conv=document.getElementById('lex-conversation');if(conv)conv.scrollTop=conversou(id)?conv.scrollHeight:0;if(id)avisarIaParada();else renderBriefing();window.lexRetomarTarefa?.(id)},40)
 }
 // O LEX fala primeiro: cada aviso é uma mensagem com o botão que executa a ação
 // (mesmo caminho das ordens do WhatsApp/Telegram). Só prazo confirmado vira urgência.
@@ -180,6 +180,16 @@ async function conferirCanais(){
   box.innerHTML='<div class="lex-msg bot lex2-says warn"><p>'+esc(nomes)+(fora.length>1?' estão desligados':' está desligado')+': por '+(fora.length>1?'eles':'ele')+' eu não consigo avisar você nem falar com cliente.</p><div class="lex2-says-actions">'+fora.map(x=>'<button type="button" onclick="ir(\''+x[1]+'\')">Ver '+esc(x[0])+'</button>').join('')+'</div></div>';
 }
 window.lex2Prefill=function(text){const i=document.getElementById('lex-chat-input');if(!i)return;i.value=text;i.focus()};
+// Com processo aberto: só fala da IA quando ela está parada (o escritório inteiro está no Início).
+async function avisarIaParada(){
+  const box=document.getElementById('lex2-ia-aviso');if(!box)return;
+  try{
+    const d=await lexApi('/api/trabalho');
+    const ai=d?.ia_estado||(d?.ia_configurada===false?'sem_chave':'disponivel');
+    const motivo={teto_atingido:'o escritório atingiu o teto de gasto deste mês',sem_credito:'o provedor está sem crédito',sem_chave:'falta a chave no servidor'}[ai];
+    box.innerHTML=motivo?'<div class="lex-msg bot lex2-says warn"><p>A IA jurídica está parada: '+esc(motivo)+'. Análise, redação e pesquisa esperam. Prazos, cadastro e a conferência automática da peça continuam.</p></div>':'';
+  }catch{box.innerHTML=''}
+}
 window.lexSearchProcessContext=function(query){
   const box=document.getElementById('lex-process-results');if(!box)return;
   const rows=searchProcesses(query,12);

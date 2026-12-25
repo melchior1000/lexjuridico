@@ -42,6 +42,11 @@ test('avisos: o que venceu vem primeiro, quatro à vista e o resto recolhido com
   assert.match(h,/<summary>Mais \d+ avisos?<\/summary>/);
   assert.equal(b.byId('lex-conversation').scrollTop,0,'sem conversa anterior, abre nos avisos e não no fim');
 });
+test('com processo aberto, IA parada é dita na conversa; IA funcionando não vira aviso',async()=>{
+  const com=async estado=>{const b=conversa({procs:[{id:'p1',nome:'Caso Modelo',status:'ATIVO'}],api:async p=>p==='/api/trabalho'?{ia_estado:estado,tarefas:[]}:{}});await b.flush();b.ctx.lexChat('p1');await b.flush();return b.byId('lex2-ia-aviso').innerHTML};
+  assert.match(await com('sem_credito'),/IA jurídica está parada: o provedor está sem crédito/);
+  assert.equal(await com('disponivel'),'');
+});
 test('Mais: todas as telas do roteador, sem repetição; as de administrador só para ele',async()=>{
   const rodar=async admin=>{
     const b=conversa({extra:{podeConfig:()=>admin}});

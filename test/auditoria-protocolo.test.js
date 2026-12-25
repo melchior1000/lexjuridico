@@ -156,8 +156,18 @@ test('Word e PDF de verdade: lê o texto, junta palavra partida e acusa trecho e
   assert.equal((await Documentos.lerTexto({nome:'quebrado.docx',buffer:Buffer.from('nada')})).ok,false);
   const pdf=await PDFDocument.create(),fonte=await pdf.embedFont(StandardFonts.Helvetica),pg=pdf.addPage();
   for(let i=0;i<8;i++)pg.drawText('Linha '+i+' da replica ficticia, processo '+NUMERO,{x:40,y:760-i*18,size:11,font:fonte});
-  const nova=await Documentos.lerTexto({nome:'compacta.pdf',buffer:Buffer.from(await pdf.save())});
-  assert.equal(nova.ok,true,'PDF no formato compacto, como o do Word atual: '+nova.motivo);
+  const {extractPdfText}=require('../lib/document-reader'),erros=[];
+  for(const [nome,o] of [['compacto',{}],['comum',{useObjectStreams:false}]]){const r=await extractPdfText(Buffer.from(await pdf.save(o)));if(!r.ok)erros.push(nome+': '+r.reason+' '+(r.error||''))}
+  assert.deepEqual(erros,[]);
   const p=await Documentos.lerTexto({nome:'peca.pdf',buffer:Buffer.from(await pdf.save({useObjectStreams:false}))});
-  assert.equal(p.ok,true,(p.motivo||'')+' | '+JSON.stringify(await require('../lib/document-reader').extractPdfText(Buffer.from(await pdf.save({useObjectStreams:false})))).slice(0,300));assert.equal(p.paginas,1);assert.match(p.texto,/replica ficticia/);
+  assert.equal(p.ok,true,p.motivo||'');assert.equal(p.paginas,1);assert.match(p.texto,/replica ficticia/);
+});
+
+test('IA sem crédito: a ordem de auditar não é recusada, sai a conferência do programa',async()=>{
+  const {engine,records,pedidos}=motor();await guarda(records);
+  const antes=process.env.LEX_AI_NO_CREDIT;process.env.LEX_AI_NO_CREDIT='1';
+  try{
+    const r=await executeNaturalOfficeCommand({records,engine,processStore:carteira([structuredClone(PROC)])},{text:'Audite esta peça antes do protocolo',processo_id:'p1',profile:'advogado'});
+    assert.equal(r.result.status,'aguardando_configuracao');assert.match(r.result.resultado,/CONFERÊNCIA DO LEX/);assert.equal(pedidos.length,0);
+  }finally{if(antes===undefined)delete process.env.LEX_AI_NO_CREDIT;else process.env.LEX_AI_NO_CREDIT=antes}
 });
