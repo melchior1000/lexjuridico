@@ -8,8 +8,11 @@ function deferred(){let resolve,reject;const promise=new Promise((res,rej)=>{res
 
 test('sem token fica desabilitado e nao chama Telegram',async()=>{let calls=0;const t=timers();const p=createTelegramPoller({token:'',requestJson:async()=>{calls++;},adapter:async()=>{},records:store(),setTimer:t.set,clearTimer:t.clear});assert.deepEqual(await p.start(),{ok:false,disabled:true,reason:'token_ausente'});assert.equal(calls,0);assert.equal(t.q.length,0);});
 test('webhook ativo impede getUpdates',async()=>{const urls=[];const t=timers();const p=createTelegramPoller({token:'x',requestJson:async url=>{urls.push(url);return {ok:true,result:{url:'https://example.test/hook'}};},adapter:async()=>{},records:store(),setTimer:t.set,clearTimer:t.clear});assert.deepEqual(await p.start(),{ok:false,webhook:true});assert.equal(urls.length,1);assert.match(urls[0],/getWebhookInfo/);assert.equal(t.q.length,0);});
-test('primeiro boot descarta backlog e persiste cursor antes de polling',async()=>{const t=timers();const s=store();const p=createTelegramPoller({token:'x',requestJson:async url=>url.includes('getWebhookInfo')?{ok:true,result:{url:''}}:{ok:true,result:[{update_id:41,message:{message_id:1,chat:{id:1}}}]},adapter:async()=>{},records:s,setTimer:t.set,clearTimer:t.clear});assert.equal((await p.start()).ok,true);assert.equal(s.value().update_id,41);assert.equal(t.q.length,1);assert.equal(t.q[0].delay,0);});
-test('processa update uma vez e avanca cursor antes do adapter',async()=>{const t=timers();const s=store({update_id:10});const seen=[];const requestJson=async url=>url.includes('getWebhookInfo')?{ok:true,result:{url:''}}:{ok:true,result:[{update_id:11,message:{message_id:7,chat:{id:2}}},{update_id:11,message:{message_id:7,chat:{id:2}}}]};const p=createTelegramPoller({token:'x',requestJson,adapter:async msg=>seen.push([msg.message_id,s.value().update_id]),records:s,setTimer:t.set,clearTimer:t.clear,baseDelayMs:5});await p.start();await t.q.shift().fn();assert.deepEqual(seen,[[7,11]]);assert.equal(s.value().update_id,11);});
+// Regra mudou em 23/12/2026 (lote de rotinas, item 7): sem cursor, a fila não é mais descartada
+// inteira — as antigas (> 24 h) ficam de fora e as recentes são atendidas no primeiro ciclo.
+test('primeiro boot descarta só o backlog antigo, persiste o cursor e atende o recente',async()=>{const t=timers();const s=store();const agora=Math.floor(Date.now()/1000);const seen=[];const p=createTelegramPoller({token:'x',requestJson:async url=>url.includes('getWebhookInfo')?{ok:true,result:{url:''}}:{ok:true,result:[{update_id:41,message:{message_id:1,date:agora-2*86400,chat:{id:1}}},{update_id:42,message:{message_id:2,date:agora-30,chat:{id:1}}}]},adapter:async m=>seen.push(m.message_id),records:s,setTimer:t.set,clearTimer:t.clear,logger:{warn(){}}});assert.equal((await p.start()).ok,true);assert.equal(s.value().update_id,41,'a antiga é descartada antes do polling');assert.equal(t.q.length,1);assert.equal(t.q[0].delay,0);await t.q.shift().fn();assert.deepEqual(seen,[2]);assert.equal(s.value().update_id,42);});
+// Regra mudou em 23/12/2026 (item 8): o cursor só anda depois de atender (deploy no meio não perde a mensagem).
+test('processa update uma vez e avanca cursor depois do adapter',async()=>{const t=timers();const s=store({update_id:10});const seen=[];const requestJson=async url=>url.includes('getWebhookInfo')?{ok:true,result:{url:''}}:{ok:true,result:[{update_id:11,message:{message_id:7,chat:{id:2}}},{update_id:11,message:{message_id:7,chat:{id:2}}}]};const p=createTelegramPoller({token:'x',requestJson,adapter:async msg=>seen.push([msg.message_id,s.value().update_id]),records:s,setTimer:t.set,clearTimer:t.clear,baseDelayMs:5});await p.start();await t.q.shift().fn();assert.deepEqual(seen,[[7,10]]);assert.equal(s.value().update_id,11);});
 test('falha de adapter nao bloqueia update seguinte',async()=>{const t=timers();const s=store({update_id:10});const seen=[];const requestJson=async url=>url.includes('getWebhookInfo')?{ok:true,result:{url:''}}:{ok:true,result:[{update_id:11,message:{message_id:1}},{update_id:12,message:{message_id:2}}]};const p=createTelegramPoller({token:'x',requestJson,adapter:async msg=>{seen.push(msg.message_id);if(msg.message_id===1)throw new Error('boom');},records:s,setTimer:t.set,clearTimer:t.clear,logger:{warn(){}},baseDelayMs:5});await p.start();await t.q.shift().fn();assert.deepEqual(seen,[1,2]);assert.equal(s.value().update_id,12);});
 test('409 usa backoff e continua tentando',async()=>{const t=timers();const s=store({update_id:3});let n=0;const p=createTelegramPoller({token:'x',requestJson:async url=>{if(url.includes('getWebhookInfo'))return {ok:true,result:{url:''}};n++;const e=new Error('HTTP 409 Conflict');e.status=409;throw e;},adapter:async()=>{},records:s,setTimer:t.set,clearTimer:t.clear,baseDelayMs:100,maxDelayMs:1000,logger:{warn(){}}});await p.start();await t.q.shift().fn();assert.equal(n,1);assert.equal(t.q.length,1);assert.ok(t.q[0].delay>=200);assert.equal(p.state().running,true);});
 test('401 403 e 404 sao terminais e nao agendam loop infinito',async()=>{for(const status of [401,403,404]){const t=timers();const s=store({update_id:3});const p=createTelegramPoller({token:'x',requestJson:async url=>{if(url.includes('getWebhookInfo'))return {ok:true,result:{url:''}};const e=new Error('HTTP '+status);e.status=status;throw e;},adapter:async()=>{},records:s,setTimer:t.set,clearTimer:t.clear,logger:{warn(){}}});await p.start();await t.q.shift().fn();assert.equal(p.state().running,false);assert.equal(t.q.length,0);}});
@@ -118,4 +121,48 @@ test('requestJson anexa o retry_after da resposta de erro',async()=>{
   const transport={request(_url,_opts,cb){const req=new EventEmitter();req.setTimeout=()=>{};req.write=()=>{};req.destroy=()=>{};
     req.end=()=>{const res=new EventEmitter();res.statusCode=429;cb(res);res.emit('data',Buffer.from('{"ok":false,"error_code":429,"parameters":{"retry_after":37}}'));res.emit('end');};return req;}};
   await assert.rejects(requestJson('https://api.telegram.org/botx/getUpdates',{transport}),e=>e.status===429&&e.retryAfter===37);
+});
+
+// 25/12/2026: o cursor do banco parou em 28/09 e o Telegram trocou a numeração (documentação do
+// objeto Update: depois de uma semana sem avisos o número seguinte é sorteado). O LEX ficou surdo.
+test('cursor parado há mais de seis dias não descarta mensagem nova com número menor',async()=>{
+  const t=timers();const agora=Date.parse('2026-12-25T22:00:00Z');
+  const s=store({update_id:590044648,atualizado_em:'2026-09-28T15:31:00.000Z'});const vistos=[],urls=[];
+  const nova={update_id:120000001,message:{message_id:90,date:agora/1000-60,chat:{id:1},text:'oi'}};
+  let entregue=false;
+  const p=createTelegramPoller({token:'x',now:()=>agora,requestJson:async url=>{
+    if(url.includes('getWebhookInfo'))return {ok:true,result:{url:''}};
+    urls.push(url);if(entregue)return {ok:true,result:[]};entregue=true;return {ok:true,result:[nova]};
+  },adapter:async m=>vistos.push(m.text),records:s,setTimer:t.set,clearTimer:t.clear,logger:{warn(){}}});
+  await p.start();await t.q.shift().fn();
+  assert.deepEqual(vistos,['oi']);
+  assert.equal(s.value().update_id,120000001,'o número antigo e maior não volta');
+  assert.doesNotMatch(urls[0],/offset=590044649/);
+  await t.q.shift().fn();
+  assert.match(urls.at(-1),/offset=120000002&/,'segue da numeração nova');
+});
+test('silêncio de uma semana com o servidor ligado também recomeça sem o número antigo',async()=>{
+  const t=timers();let agora=Date.parse('2026-12-01T12:00:00Z');
+  const s=store({update_id:500,atualizado_em:'2026-12-01T11:00:00.000Z'});const vistos=[];let fila=[];
+  const p=createTelegramPoller({token:'x',now:()=>agora,requestJson:async url=>{
+    if(url.includes('getWebhookInfo'))return {ok:true,result:{url:''}};
+    const offset=Number(new URL(url).searchParams.get('offset'))||0;
+    return {ok:true,result:fila.filter(u=>u.update_id>=offset)}; // como o Telegram: só de offset em diante
+  },adapter:async m=>vistos.push(m.text),records:s,setTimer:t.set,clearTimer:t.clear,logger:{warn(){}}});
+  await p.start();await t.q.shift().fn();assert.deepEqual(vistos,[]);
+  agora+=8*24*3600*1000;fila=[{update_id:40,message:{message_id:2,date:agora/1000,text:'voltei'}}];
+  await t.q.shift().fn();
+  assert.deepEqual(vistos,['voltei']);assert.equal(s.value().update_id,40);
+});
+test('cursor recente continua barrando repetição',async()=>{
+  const t=timers();const agora=Date.parse('2026-12-25T22:00:00Z');const s=store({update_id:50,atualizado_em:'2026-12-25T21:00:00.000Z'});const vistos=[];
+  const p=createTelegramPoller({token:'x',now:()=>agora,requestJson:async url=>url.includes('getWebhookInfo')?{ok:true,result:{url:''}}:{ok:true,result:[{update_id:49,message:{text:'velha',date:agora/1000}},{update_id:51,message:{text:'nova',date:agora/1000}}]},
+    adapter:async m=>vistos.push(m.text),records:s,setTimer:t.set,clearTimer:t.clear,logger:{warn(){}}});
+  await p.start();await t.q.shift().fn();assert.deepEqual(vistos,['nova']);
+});
+test('toque em botão chega ao adaptador',async()=>{
+  const t=timers();const s=store({update_id:50,atualizado_em:new Date().toISOString()});const vistos=[];const urls=[];
+  const p=createTelegramPoller({token:'x',requestJson:async url=>{urls.push(url);return url.includes('getWebhookInfo')?{ok:true,result:{url:''}}:{ok:true,result:[{update_id:51,callback_query:{id:'q1',data:'lx:a:1'}}]}},
+    adapter:async m=>vistos.push(m.callback_query?.data),records:s,setTimer:t.set,clearTimer:t.clear,logger:{warn(){}}});
+  await p.start();await t.q.shift().fn();assert.deepEqual(vistos,['lx:a:1']);assert.match(decodeURIComponent(urls.at(-1)),/callback_query/);
 });
