@@ -19,7 +19,7 @@ export async function abrirChrome(){
   const cmd=(method,params={},sessionId)=>new Promise((ok,no)=>{const id=++n;pend.set(id,{ok,no});sock.send(JSON.stringify({id,method,params,sessionId}))});
   return{cmd,ouvir:f=>ouvintes.push(f),fechar(){sock.close();proc.kill()}};
 }
-export async function novaPagina(chrome,{largura,altura,celular=false,servidor,semMovimento=true}){
+export async function novaPagina(chrome,{largura,altura,celular=false,servidor,externos=null,semMovimento=true}){
   const {browserContextId}=await chrome.cmd('Target.createBrowserContext');
   const {targetId}=await chrome.cmd('Target.createTarget',{url:'about:blank',browserContextId});
   const {sessionId}=await chrome.cmd('Target.attachToTarget',{targetId,flatten:true});
@@ -31,7 +31,7 @@ export async function novaPagina(chrome,{largura,altura,celular=false,servidor,s
     if(m.method==='Fetch.requestPaused'){
       const {requestId,request:q}=m.params;
       try{
-        if(q.url.startsWith('http://127.0.0.1')||q.url.startsWith('data:')||q.url.startsWith('blob:'))return await c('Fetch.continueRequest',{requestId});
+        if(externos?.test(q.url)||q.url.startsWith('http://127.0.0.1')||q.url.startsWith('data:')||q.url.startsWith('blob:'))return await c('Fetch.continueRequest',{requestId});
         const cab=[['Access-Control-Allow-Origin','*'],['Access-Control-Allow-Headers','*'],['Access-Control-Allow-Methods','*']].map(([name,value])=>({name,value}));
         if(!q.url.startsWith('https://lex-juridico.onrender.com/'))return await c('Fetch.failRequest',{requestId,errorReason:'BlockedByClient'}); // nada sai do teste
         if(q.method==='OPTIONS')return await c('Fetch.fulfillRequest',{requestId,responseCode:204,responseHeaders:cab});

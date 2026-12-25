@@ -77,19 +77,10 @@ test('Supabase: erro HTTP não se transforma em lista vazia ou sucesso', () => {
   assert.throws(() => rowsFromResult({ok:false,status:403,body:[]}), /recusada/);
   assert.throws(() => rowsFromResult({ok:true,status:200,body:{}}), /formato/);
 });
-test('busca de documentos lê registros e permite filtrar texto', async () => {
-  const app = setup({sbRows:async () => [{id:'d1', titulo:'Laudo', texto_extraido:'Teste'}]});
-  const response = await app.request('/api/documentos/buscar?q=laudo',app.token('admin'));
-  assert.equal(response.status, 200);
-  assert.equal(JSON.parse(response.body).documentos[0].id, 'd1');
-});
-test('upload de documento rejeitado não informa sucesso', async () => {
-  const app = setup({_extrairTextoPdf:() => 'documento',
-    sbReq:async () => ({ok:false,status:403})});
-  const result = await app.request('/api/documentos/upload',app.token('admin'),{pdf_base64:'test'},'POST');
-  // Banco recusou: erro de upstream (502, e.status do requireSuccess), nunca 2xx.
-  assert.equal(result.status, 502);
-  assert.match(result.body, /banco/);
+// As rotas /api/documentos/* gravavam numa tabela que não existe no banco e nenhuma tela as chamava.
+// O texto do documento agora entra por /api/entrada-processual (test/documentos-processo).
+test('rotas antigas de documento saíram: nenhuma promete guardar numa tabela que não existe', () => {
+  assert.doesNotMatch(source, /documentos_processo'|\/api\/documentos\//);
 });
 test('troca de senha respeita perfilAlvo enviado pelo frontend', async () => {
   let saved;

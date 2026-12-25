@@ -34,8 +34,8 @@ test('encaminhada entra como conteúdo; terceiro cai na recepção',async()=>{
 });
 test('acima de 20 MB e formato que não abre recebem resposta clara',async()=>{
   const v=porta();
-  await v.manda({document:{file_id:'a',file_name:'autos.pdf',mime_type:'application/pdf',file_size:50*1048576}});assert.match(v.avisos.at(-1),/50 MB.*20 MB/);
-  await v.manda({document:{file_id:'a',file_name:'x.exe'}});assert.match(v.avisos.at(-1),/Formato não suportado/);
+  await v.manda({document:{file_id:'a',file_name:'autos.pdf',mime_type:'application/pdf',file_size:50*1048576}});assert.match(v.avisos.at(-1),/50 MB[\s\S]*20 MB/);
+  await v.manda({document:{file_id:'a',file_name:'x.exe'}});assert.match(v.avisos.at(-1),/Não leio x\.exe/);
   assert.equal(v.recebidos.length,0);
 });
 test('texto do titular é ordem e leva a mensagem que ele respondeu',async()=>{

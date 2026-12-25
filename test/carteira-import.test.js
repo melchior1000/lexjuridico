@@ -274,7 +274,7 @@ test('Telegram do titular entrega planilha e modelo .md ao LEX (antes recusava c
   for(const n of ['carteira.xlsx','carteira.csv','modelo contestação.md','velha.xls'])await c.adapterTelegram(msg(n));
   assert.deepEqual(recebidos,['carteira.xlsx','carteira.csv','modelo contestação.md','velha.xls']);
   await c.adapterTelegram(msg('foto.heic'));
-  assert.match(avisos.at(-1),/Formato não suportado/);
+  assert.match(avisos.at(-1),/Não leio foto\.heic/);
 });
 
 // ---------- Auditoria de segurança da fase 2 (achados 3, 4, 5 e 7) ----------

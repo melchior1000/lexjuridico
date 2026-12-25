@@ -30,7 +30,7 @@ export function novoServidor(){
   s.responder=(metodo,url,corpo)=>{
     const u=new URL(url),p=u.pathname,b=corpo?JSON.parse(corpo):{};s.ped.push([metodo,p,b]);
     if([...s.falhar].some(x=>p.startsWith(x)))return[503,{error:'servidor em manutenção'}];
-    if(p==='/api/login')return b.senha==='senha-inventada'?[200,{ok:true,token:'token-inventado',perfil:'admin',label:'Administrador',podeEditar:true,podeConfig:true,podeExcluir:true,conta:{nome:'Ana Modelo'}}]:[401,{error:'Senha incorreta.'}];
+    if(p==='/api/login')return b.senha==='senha-inventada'?[200,{ok:true,token:'token-inventado',perfil:'admin',label:'Administrador',podeEditar:true,podeConfig:true,podeExcluir:true,podeRelatorio:true,podePeticao:true,podeDocumentos:true,conta:{nome:'Ana Modelo'}}]:[401,{error:'Senha incorreta.'}];
     if(p==='/api/sync-status')return[200,{precisa_baixar:Number(u.searchParams.get('clientVersao')||0)<5,versao:5}];
     if(p==='/api/processos')return[200,{processos,versao:5}];
     if(p==='/api/trabalho')return[200,{ok:true,tarefas:tarefas(),contagens:{setores:{recepcao:3,cadastro:0,iniciais:0,processos:6,prazos:5,pecas:0,pericia:0,revisao:1,concluidos:0}},ia_configurada:true,ia_estado:'disponivel',prazos:{cunhar:[],correndo:prazos.filter(x=>x.days_to_due<=5),todos:prazos,intimacoes:{total:pend().length,orfas:pend().filter(x=>x.situacao==='processo_nao_cadastrado').length,urgentes:0}}}];
