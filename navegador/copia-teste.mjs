@@ -8,7 +8,7 @@ const p=await novaPagina(chrome,{largura:390,altura:844,celular:true,servidor:{r
 const passo=async(nome,f)=>{try{await f();console.log('PASSOU cópia | '+nome)}catch(e){falhas++;console.log('FALHOU cópia | '+nome+' | '+e.message)}const b=await p.foto();writeFileSync(join(fotos,nome.replace(/\W+/g,'-')+'.png'),Buffer.from(b,'base64'));console.log('FOTO copia-'+nome.normalize('NFD').replace(/[^\w ]/g,'').replace(/ +/g,'-')+'.png '+b)};
 const inicio=async()=>{await p.js('scrollTo(0,0)');await p.tocar('.lex-dock button','Início');await p.ver('Calcular um prazo')};
 await p.ir(site.url+'/index.html');
-await passo('entrar',async()=>{await p.espera(800);await p.tocar('#btn-login');await p.ver('Boa',15000);await p.ver('A IA está parada')});
+await passo('entrar',async()=>{await p.espera(800);await p.tocar('#btn-login');await p.ver('Boa',15000);await p.ate('!document.getElementById("lex-abertura")',15000,'abertura terminar');await p.ver('A IA está parada')});
 await passo('roteiro',async()=>{await p.tocar('#copia-aba');await p.ver('Roteiro de teste')});
 await passo('anexar e auditar',async()=>{await p.tocar('#copia-rot button','Usar petição de exemplo');await p.ver('Li replica-de-exemplo.docx',15000);await p.tocar('.lex2-says-actions button','Auditar antes do protocolo');await p.ver('Campos por preencher',15000);await p.ver('art. 1.500')});
 await passo('foto sem leitura',async()=>{writeFileSync('/tmp/foto.jpg',Buffer.from('/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q==','base64'));await p.arquivo('#lex-chat-file','/tmp/foto.jpg');await p.ver('não li o que está escrito nela',15000)});
