@@ -147,3 +147,15 @@ test('conferir se há anexo não baixa o texto do banco',async()=>{
   assert.deepEqual(await Documentos.nomes(records,'p1'),[{nome:'a.pdf',recebido_em:'2026-12-25',caracteres:900}]);
   assert.ok(!pedidos[0].includes('texto'));
 });
+test('Word e PDF de verdade: lê o texto, junta palavra partida e acusa trecho excluído no controle de alterações',async()=>{
+  const JSZip=require('jszip'),{PDFDocument,StandardFonts}=require('pdf-lib');
+  const zip=new JSZip();
+  zip.file('word/document.xml','<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Nos termos do art. 4</w:t></w:r><w:r><w:t>22 do Código Civil.</w:t></w:r><w:del w:id="1"><w:r><w:delText>frase que era para sair</w:delText></w:r></w:del></w:p></w:body></w:document>');
+  const w=await Documentos.lerTexto({nome:'peca.docx',buffer:await zip.generateAsync({type:'nodebuffer'})});
+  assert.equal(w.ok,true,w.motivo||'');assert.match(w.texto,/art\. 422 do Código Civil/);assert.doesNotMatch(w.texto,/era para sair/);assert.equal(w.ocultos,1);
+  assert.equal((await Documentos.lerTexto({nome:'quebrado.docx',buffer:Buffer.from('nada')})).ok,false);
+  const pdf=await PDFDocument.create(),fonte=await pdf.embedFont(StandardFonts.Helvetica),pg=pdf.addPage();
+  for(let i=0;i<8;i++)pg.drawText('Linha '+i+' da replica ficticia, processo '+NUMERO,{x:40,y:760-i*18,size:11,font:fonte});
+  const p=await Documentos.lerTexto({nome:'peca.pdf',buffer:Buffer.from(await pdf.save({useObjectStreams:false}))});
+  assert.equal(p.ok,true,p.motivo||'');assert.equal(p.paginas,1);assert.match(p.texto,/replica ficticia/);
+});
