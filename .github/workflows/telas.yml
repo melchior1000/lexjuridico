@@ -19,6 +19,7 @@ jobs:
       - run: node navegador/telas.mjs fotos /tmp/no-ar
         env:
           FOTOS_NO_LOG: '1'
+      - run: node navegador/copia.mjs /tmp/copia && node navegador/copia-teste.mjs /tmp/copia fotos-copia
       - uses: actions/upload-artifact@v4
         if: always()
         with:

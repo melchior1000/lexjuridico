@@ -236,6 +236,9 @@ async function inicio(){
  const lida=pub?.leitura,emDia=!!lida&&!lida.erro&&list(lida.oabs).length>0&&lida.oabs.every(o=>o.lida_hoje);
  por('[data-l="publicacoes"]',!pub?vaga:list(pub.pendentes).slice(0,3).map(i=>'<button type="button" class="lex-linha" onclick="lexPublicacoes()"><div class="cima"><b>'+esc(i.processo||i.cnj_formatado||'Processo não cadastrado')+'</b><span class="lado">'+(i.prazo_proposto?'vence '+esc(diaMes(i.prazo_proposto)):'sem data')+'</span></div><small>'+esc([i.tipo,i.tribunal,i.oab?'OAB '+i.oab:null].filter(Boolean).join(' · '))+'</small></button>').join('')
   ||'<p class="lex-vazio">'+(emDia?'Diário lido hoje. Nenhuma publicação espera você.':'Nenhuma publicação gravada, mas o Diário ainda não foi lido hoje.')+'</p>');
+ // IA parada: diz o que espera e o que continua, na primeira tela.
+ const ia=b.trabalho?.ia_estado||(b.trabalho?.ia_configurada===false?'sem_chave':'disponivel'),porque={teto_atingido:'o gasto do mês chegou ao limite',sem_credito:'acabou o crédito',sem_chave:'não está ligada no servidor'}[ia];
+ if(porque&&!b.failures.length)por('.lex-inicio-falha','<div class="lex-pub-estado falta"><span>A IA está parada: '+esc(porque)+'. Análise e redação esperam. Conferência da peça, prazos, dívida, publicações e mensagens funcionam.</span></div>');
  const conv=b.conversas;
  for(const canal of ['whatsapp','telegram'])por('[data-n="'+canal+'"]',conv?String(conv.filter(r=>(r.origem||'whatsapp')===canal).length):'?');
  por('[data-l="conversas"]',!conv?vaga:conv.slice(0,3).map(r=>'<button type="button" class="lex-linha" onclick="lexAbrirConversa(\''+esc(String(r.origem||'whatsapp'))+'\',\''+esc(String(r.id||r.numero||''))+'\')"><div class="cima"><b>'+esc(r.nome||'Contato')+'</b><span class="lado">'+ico(r.origem==='telegram'?'telegram':'whatsapp',15)+'</span></div><small>'+esc(r.ultima_mensagem||'Sem mensagem')+'</small></button>').join('')||'<p class="lex-vazio">Nenhuma conversa espera resposta.</p>');

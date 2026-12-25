@@ -47,7 +47,7 @@ test('sem crédito, tarefa de IA não é criada nem altera o processo',async()=>
     assert.equal(eng.submitted.length,0);
     assert.equal(db.snapshot()[0].office_stage,'processos');
     assert.match(out.message,/sem crédito/i);
-    assert.match(out.message,/não alterei o processo/i);
+    assert.match(out.message,/nada mudou no processo/i);
   }finally{if(old===undefined)delete process.env.LEX_AI_NO_CREDIT;else process.env.LEX_AI_NO_CREDIT=old}
 });
 
@@ -79,7 +79,7 @@ test('perfil do magistrado e jurisprudência explicam pausa por crédito sem err
       assert.equal(out.status,200);
       assert.equal(out.body.ia_estado,'sem_credito');
       assert.match(out.body.texto,/sem crédito/i);
-      assert.match(out.body.texto,/processo permanece intacto/i);
+      assert.match(out.body.texto,/nada mudou no processo/i);
     }
   }finally{if(old===undefined)delete process.env.LEX_AI_NO_CREDIT;else process.env.LEX_AI_NO_CREDIT=old}
 });
