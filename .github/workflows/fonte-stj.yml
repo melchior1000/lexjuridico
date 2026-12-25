@@ -19,4 +19,4 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci --ignore-scripts
-      - run: node scripts/prova/fonte-ao-vivo.js
+      - run: node --max-old-space-size=200 scripts/prova/fonte-ao-vivo.js

@@ -18,7 +18,7 @@ async function main(){
   const stj=criarLeitorSTJ(),t0=Date.now(),seg=()=>((Date.now()-t0)/1000).toFixed(1)+' s';let falhas=0;
   const passo=async(nome,f)=>{try{console.log('· '+nome+': '+await f()+' ('+seg()+', memória '+Math.round(process.memoryUsage().rss/1048576)+' MB)')}catch(e){falhas++;console.log('✗ '+nome+': '+e.message)}};
   await passo('temas',async()=>{const m=await stj.temas();if(m.size<1000)throw new Error('só '+m.size);return m.size+' temas; com processo e relator: '+[...m.values()].filter(t=>t.processos.some(p=>p.relator)).length});
-  await passo('súmulas',async()=>{const m=await stj.sumulas();if(m.size<600)throw new Error('só '+m.size);return m.size+' súmulas, última '+Math.max(...[...m.keys()].map(Number))+', canceladas '+[...m.values()].filter(s=>s.cancelada).length});
+  await passo('súmulas',async()=>{const m=await stj.sumulas();const u=Math.max(...[...m.keys()].map(Number)),faltam=Array.from({length:u},(_,i)=>String(i+1)).filter(n=>!m.has(n));if(u<676)throw new Error('lista atrasada: última '+u);return m.size+' súmulas, última '+u+', não lidas: '+(faltam.join(' ')||'nenhuma')+', canceladas '+[...m.values()].filter(s=>s.cancelada).length});
   await passo('arquivos da Terceira Turma',async()=>{const a=await stj.arquivos('terceira-turma');return a.length+' meses, último '+a[0].mes});
   await passo('mês inteiro da Terceira Turma',async()=>{const a=(await stj.arquivos('terceira-turma'))[0],meses={};const n=await stj.percorrerMes('terceira-turma',a.mes,x=>{const k=String(x.data_julgamento).slice(0,7);meses[k]=(meses[k]||0)+1});if(!n)throw new Error('nenhum acórdão lido');return n+' acórdãos; meses de julgamento '+JSON.stringify(meses)});
   for(const[nome,texto,certo]of CASOS){

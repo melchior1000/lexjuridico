@@ -403,6 +403,32 @@
    ],
    "grave": true,
    "nota": "peça de dívida rural toda certa"
+  },
+  {
+   "id": "fonte-32",
+   "texto": "(STJ, Corte Especial, REsp 2.080.023/MG, Rel. Min. Og Fernandes, julgado em 06/11/2024)",
+   "espera": [
+    {
+     "chave": "REsp 2080023/MG",
+     "resultado": "difere",
+     "campo": "relator"
+    }
+   ],
+   "grave": true,
+   "plantado": "relator trocado por ministro que só votou; achado na leitura ao vivo de 25/12/2026"
+  },
+  {
+   "id": "fonte-33",
+   "texto": "Aplica-se a Súmula 390 do STJ.",
+   "espera": [
+    {
+     "chave": "Súmula 390 STJ",
+     "resultado": "nao_confirmado",
+     "codigo": "nao_achado"
+    }
+   ],
+   "grave": true,
+   "nota": "a lista do tribunal pode estar atrasada: número pouco acima do último não é acusado; achado na leitura ao vivo"
   }
  ]
 }
