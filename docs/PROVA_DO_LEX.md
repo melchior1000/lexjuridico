@@ -25,7 +25,7 @@ Escrito em 25/12/2026. O LEX ajuda o advogado e não o substitui.
 | Citações da peça | 18 | 5 | 18 |
 | Conferência do laudo | 12 | 6 | 12 |
 | Pesquisa com fonte | 6 | não existe | 6 |
-| Citação no tribunal | 33 | não existe | 33 |
+| Citação no tribunal | 34 | não existe | 34 |
 | Julgado novo x processo | 11 | não existe | 11 |
 | Reserva (escrita antes da correção) | 28 | 5 | 28 |
 
@@ -53,7 +53,7 @@ O consumo por caso é suposição até a primeira rodada. O programa para antes 
 
 O que **não** alcança: STF, TJs e TRFs (sem base aberta que o LEX leia); decisão de um ministro só; acórdão do STJ anterior a maio de 2022 que não seja repetitivo; trecho do voto; texto dos artigos de lei. A paráfrase não é comparada: o sentido do uso é com o advogado.
 
-Entra sozinha na auditoria antes do protocolo e nas minutas do LEX. `LEX_CONFERIR_FONTE=0` desliga. `scripts/prova/fonte-ao-vivo.js` lê o site de verdade; roda no GitHub, separado, uma vez por semana. Na primeira leitura de verdade ela achou duas falhas que a amostra não mostrava (lista de súmulas atrasada e relator trocado por quem só votou); as duas viraram casos da prova.
+Entra sozinha na auditoria antes do protocolo e nas minutas do LEX. `LEX_CONFERIR_FONTE=0` desliga. `scripts/prova/fonte-ao-vivo.js` lê o site de verdade; roda no GitHub, separado, uma vez por semana. Na primeira leitura de verdade ela achou duas falhas que a amostra não mostrava (súmulas novas escritas em outro formato e relator trocado por ministro que só votou); as duas viraram casos da prova.
 
 ## 5. Julgados novos
 

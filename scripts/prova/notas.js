@@ -74,7 +74,7 @@ function stjDeAmostra(S,{foraDoAr=false}={}){
   const fetchImpl=async url=>{
     if(foraDoAr)throw new Error('sem rede');
     let corpo;
-    if(url===S.URLS.temas)corpo=ler('temas.csv');else if(url===S.URLS.processos)corpo=ler('processos.csv');else if([S.URLS.sumulas,S.URLS.sumulas2].includes(url))corpo=ler('sumulas.txt');
+    if(url===S.URLS.temas)corpo=ler('temas.csv');else if(url===S.URLS.processos)corpo=ler('processos.csv');else if(url===S.URLS.sumulas)corpo=ler('sumulas.txt');
     else if(/espelhos-de-acordaos-/.test(url))corpo=Buffer.from(pagina(url.split('espelhos-de-acordaos-')[1]));
     else{const m=url.match(/dataset\/[0-9a-f-]*?(\d{12})\/resource\/.*\/download\/(\d{6})\d{2}\.json$/),f=m&&Object.keys(S.ORGAOS)[Number(m[1])]+'-'+m[2]+'.json';corpo=f&&fs.existsSync(path.join(AMOSTRA,f))?ler(f):Buffer.from('[]')}
     return{ok:true,url,headers:{get:()=>null},arrayBuffer:async()=>corpo};

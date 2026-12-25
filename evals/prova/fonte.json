@@ -419,16 +419,28 @@
   },
   {
    "id": "fonte-33",
-   "texto": "Aplica-se a Súmula 390 do STJ.",
+   "texto": "Aplica-se a Súmula 690 do STJ.",
    "espera": [
     {
-     "chave": "Súmula 390 STJ",
+     "chave": "Súmula 690 STJ",
      "resultado": "nao_confirmado",
      "codigo": "nao_achado"
     }
    ],
    "grave": true,
    "nota": "a lista do tribunal pode estar atrasada: número pouco acima do último não é acusado; achado na leitura ao vivo"
+  },
+  {
+   "id": "fonte-34",
+   "texto": "Súmula 676 do STJ: \"Em razão da Lei n. 13.964/2019, não é mais possível ao juiz, de ofício, decretar ou converter prisão em flagrante em prisão preventiva.\"",
+   "espera": [
+    {
+     "chave": "Súmula 676 STJ",
+     "resultado": "confere"
+    }
+   ],
+   "grave": true,
+   "nota": "formato das súmulas novas, achado na leitura ao vivo"
   }
  ]
 }
