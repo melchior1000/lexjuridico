@@ -23,7 +23,7 @@ test('aviso legal com pelo menos 11 px no celular',()=>{
 
 test('aviso legal nos Ajustes e no menu lateral',()=>{
   const aj=ler('lex2-coordinator-ui.js');
-  const i=aj.indexOf('<strong>Ajustes do escritório</strong>');
+  const i=aj.indexOf('<strong>Mais</strong>');
   assert.match(aj.slice(i,i+200),/lexAvisoHtml\(\)/);
   const idx=ler('index.html');
   const s=idx.indexOf('<div id="sidebar">');

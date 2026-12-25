@@ -10,7 +10,7 @@ const openProc=id=>{if(typeof abrirProc==='function')abrirProc(id)};
 const days=p=>{const raw=p?.prazoReal||p?.prazo||p?.dataPrazo;if(!raw)return 9999;let d;if(/^\d{2}\/\d{2}\/\d{4}$/.test(raw)){const[a,b,c]=raw.split('/');d=new Date(+c,+b-1,+a)}else if(/^\d{4}-\d{2}-\d{2}$/.test(raw)){const[y,m,day]=raw.split('-');d=new Date(+y,+m-1,+day)}else d=new Date(raw);if(Number.isNaN(d.getTime()))return 9999;const n=new Date();n.setHours(0,0,0,0);d.setHours(0,0,0,0);return Math.round((d-n)/86400000)};
 const active=p=>!/CONCLU|ARQUIV|ENTREGUE|GANHO|PERDIDO/i.test(String(p.status||''));
 const CHAT_HISTORY_LIMIT=20;
-let procTab='ativos',procQuery='',procSort='recentes',procPage=1,procView='clientes',procOpen=new Set(),procGroupShow={},prazoTab='todos',prazoPage=1,deadlineServerState=[];
+let procTab='ativos',procQuery='',procSort='recentes',procPage=1,procView='clientes',procOpen=new Set(),procGroupShow={},prazoTab='todos',prazoPage=1,prazoQuery='',deadlineServerState=[];
 const PROC_PAGE_SIZE=40,DEADLINE_PAGE_SIZE=40;
 const PROC_GROUP_PAGE=25,PROC_GROUP_ROWS=30;
 let navCurrent=null,navTrail=[],navRestoring=false;
@@ -26,15 +26,27 @@ function navGo(view){
   (map[view]||map.home)();
 }
 window.lexBack=function(){const target=navTrail.pop()||'home';navRestoring=true;navGo(target)};
+// Lista contínua: "page" é quantas levas já estão na tela. Descer até o fim (ou tocar no botão)
+// traz a próxima leva embaixo, sem trocar de página e sem perder o lugar.
 function pageSlice(list,page,size){
-  const total=list.length,pages=Math.max(1,Math.ceil(total/size)),safe=Math.min(Math.max(1,page),pages),start=(safe-1)*size;
-  return{items:list.slice(start,start+size),page:safe,pages,total,start,end:Math.min(start+size,total)};
+  const total=list.length,pages=Math.max(1,Math.ceil(total/size)),safe=Math.min(Math.max(1,page),pages),end=Math.min(safe*size,total);
+  return{items:list.slice(0,end),page:safe,pages,total,start:0,end,size};
 }
-function pagerHtml(meta,kind){
-  if(meta.total<=meta.items.length&&meta.pages<=1)return '<div class="lex-list-meta"><span>'+meta.total+' resultado'+(meta.total===1?'':'s')+'</span></div>';
-  const prev=meta.page>1,next=meta.page<meta.pages;
-  return '<div class="lex-pager"><span>'+ (meta.total?meta.start+1:0)+'–'+meta.end+' de '+meta.total+'</span><div><button '+(prev?'':'disabled')+' onclick="'+kind+'('+(meta.page-1)+')">‹</button><b>Página '+meta.page+' de '+meta.pages+'</b><button '+(next?'':'disabled')+' onclick="'+kind+'('+(meta.page+1)+')">›</button></div></div>';
+function pagerHtml(meta,kind,nome=['resultado','resultados']){
+  const falta=meta.total-meta.end;
+  if(falta<=0)return '<div class="lex-list-meta"><span>'+meta.total+' '+nome[meta.total===1?0:1]+'</span></div>';
+  return '<div class="lex-mais-lista"><button type="button" data-lex-mais onclick="'+kind+'('+(meta.page+1)+')">Mostrar mais '+Math.min(meta.size,falta)+'</button><span>'+meta.end+' de '+meta.total+' '+nome[1]+'</span></div>';
 }
+// Chegou perto do fim da lista: puxa a próxima leva sozinho. Sem suporte no navegador, fica o botão.
+let maisVigia=null;
+function vigiarFimDaLista(){
+  maisVigia?.disconnect?.();maisVigia=null;
+  const b=document.querySelector?.('[data-lex-mais]');
+  if(!b||typeof IntersectionObserver!=='function')return;
+  maisVigia=new IntersectionObserver(es=>{if(es.some(e=>e.isIntersecting)&&b.isConnected){maisVigia?.disconnect?.();b.click()}},{rootMargin:'320px 0px'});
+  maisVigia.observe(b);
+}
+const buscaHtml=(id,valor,dica,acao)=>'<div class="lex-search lex-busca-fixa"><span>⌕</span><input id="'+id+'" type="search" autocomplete="off" value="'+esc(valor)+'" placeholder="'+dica+'" aria-label="'+dica+'" oninput="'+acao+'(this.value)"></div>';
 
 function chatHistoryKey(id){return 'lex_chat_history_'+(id?'process_'+String(id):'general')}
 function loadChatHistory(id){try{const raw=sessionStorage.getItem(chatHistoryKey(id));const items=raw?JSON.parse(raw):[];if(!Array.isArray(items))return[];return items.filter(m=>m&&(m.role==='user'||m.role==='assistant')&&typeof m.content==='string'&&m.content.trim()).slice(-CHAT_HISTORY_LIMIT)}catch{return[]}}
@@ -101,7 +113,7 @@ function procListHtml(list){
   }
   const meta=pageSlice(list,procPage,PROC_PAGE_SIZE);procPage=meta.page;
   return '<div class="lex-proc-flat">'+procRows(meta.items)+'</div>'+pagerHtml(meta,'lexSetProcPage')}
-function procGroupPager(list){if(procView!=='clientes'||procQuery||['vencidos','hoje','semana','semcnj'].includes(procTab))return'';const meta=pageSlice(procGroups(list),procPage,PROC_GROUP_PAGE);return meta.pages>1?pagerHtml({...meta,total:meta.total},'lexSetProcPage').replace(' de '+meta.total+'</span>',' de '+meta.total+' clientes</span>'):''}
+function procGroupPager(list){if(procView!=='clientes'||procQuery||['vencidos','hoje','semana','semcnj'].includes(procTab))return'';const meta=pageSlice(procGroups(list),procPage,PROC_GROUP_PAGE);return meta.pages>1?pagerHtml(meta,'lexSetProcPage',['cliente','clientes']):''}
 function processUpdatedAt(p){const raw=p?.atualizado_em||p?.ultima_atualizacao||p?.updated_at||p?.criado_em||'';const ms=Date.parse(raw);return Number.isFinite(ms)?ms:0}
 function filteredProcesses(){
   let list=procs();
@@ -125,6 +137,7 @@ function renderProcessList(){
   const list=filteredProcesses();
   h.innerHTML=procListHtml(list)+procGroupPager(list);
   const summary=$('#lex-proc-summary');if(summary)summary.innerHTML=procSummary(list,['vencidos','hoje','semana','semcnj'].includes(procTab));
+  vigiarFimDaLista();
 }
 function setDeadlineServerState(work){deadlineServerState=Array.isArray(work?.prazos?.todos)?work.prazos.todos.filter(x=>x?.deadline_legal_truth===true&&x?.case_id!=null):[]}
 // Prazos confirmados no servidor por processo (um processo pode ter vários: um por intimação).
@@ -134,6 +147,10 @@ function deadlineConfirmed(p){return deadlineTruthMap().has(String(p?.id))}
 function deadlineItems(){const trusted=deadlineTruthMap();return procs().flatMap(p=>{const ts=trusted.get(String(p.id));if(ts&&ts.length)return ts.map(t=>{const d=Number(t.days_to_due);return{p,d:Number.isFinite(d)?d:9999,confirmed:true,due:t.prazo||null,djen:t.djen_id_origem||null}});return[{p,d:days(p),confirmed:false,due:null}]}).filter(x=>x.d<9999).sort((a,b)=>a.d-b.d)}
 function deadlineBuckets(all=deadlineItems()){return{revisar:all.filter(x=>!x.confirmed),vencidos:all.filter(x=>x.confirmed&&x.d<0),hoje:all.filter(x=>x.confirmed&&x.d===0),dias7:all.filter(x=>x.confirmed&&x.d>0&&x.d<=7),todos:all}}
 function deadlineVisible(all=deadlineItems()){const b=deadlineBuckets(all);return prazoTab==='revisar'?b.revisar:prazoTab==='vencidos'?b.vencidos:prazoTab==='hoje'?b.hoje:prazoTab==='7dias'?b.dias7:b.todos}
+const prazoAchado=x=>{const q=simples(prazoQuery);return!q||simples([x.p.nome,x.p.nome_oficial,x.p.cliente,x.p.partes,x.p.numero,x.djen].join(' ')).includes(q)||(/\d{4,}/.test(q)&&String(x.p.numero||'').replace(/\D/g,'').includes(q.replace(/\D/g,'')))};
+function simples(t){return String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim()}
+function prazoListaHtml(){const page=pageSlice(deadlineVisible().filter(prazoAchado),prazoPage,DEADLINE_PAGE_SIZE);prazoPage=page.page;
+  return '<div class="lex-timeline">'+deadlineRows(page.items,prazoQuery?'Nenhum prazo com “'+prazoQuery+'” nesta aba.':undefined)+'</div>'+pagerHtml(page,'lexSetPrazoPage',['prazo','prazos'])}
 function deadlineEmptyMessage(){return prazoTab==='revisar'?'Nenhum prazo legado aguardando conferência.':prazoTab==='vencidos'?'Nenhum prazo confirmado está vencido.':prazoTab==='hoje'?'Nenhum prazo confirmado vence hoje.':prazoTab==='7dias'?'Nenhum prazo confirmado vence nos próximos 7 dias.':'Nenhum prazo cadastrado.'}
 function deadlineRows(list,emptyMessage=deadlineEmptyMessage()){return list.map(x=>{const legacy=!x.confirmed,label=legacy?'REVISAR':x.d<0?'vencido '+Math.abs(x.d)+'d':x.d===0?'hoje':x.d+'d',meta=legacy?'Anotado no LEX, ainda não conferido no tribunal · '+(x.p.prazoReal||x.p.prazo||'data não informada'):[x.p.numero,x.due?'vence '+x.due:null,x.djen?'intimação nº '+x.djen:null].filter(Boolean).join(' · ')||(x.p.tribunal||'');return'<button onclick="lexOpenProc(\''+esc(String(x.p.id))+'\')"><i class="'+(legacy?'amber':x.d<=0?'red':x.d<=2?'amber':'blue')+'"></i><span><strong>'+esc(x.p.nome||x.p.numero||'Processo')+'</strong><small>'+esc(meta)+'</small></span><em>'+esc(label)+'</em></button>'}).join('')||'<div class="lex-empty">'+esc(emptyMessage)+'</div>'}
 function deadlineOrganizeCommand(){
@@ -270,7 +287,7 @@ async function home(){
   const shown=talk.slice(0,3),more=talk.length-shown.length;
   const status=talk.length?'Tenho '+talk.length+' assunto'+(talk.length>1?'s':'')+' para resolver com você.':'Tudo em dia. Estou acompanhando '+act.length+' processo'+(act.length===1?'':'s')+'.';
   const cards=shown.length?shown.map(x=>'<div class="lex-says '+x.tone+'"><div><strong>'+x.t+'</strong><small>'+x.s+'</small></div><button onclick="'+x.a+'">'+x.b+'</button></div>').join('')+(more?'<button class="lex-says-more" onclick="lexEscritorio()">Ver os outros '+more+' ›</button>':'')
-    :'<div class="lex-says calm"><div><strong>Nada exige você agora.</strong><small>Aviso aqui e no WhatsApp quando chegar intimação, prazo ou mensagem de cliente.</small></div></div>';
+    :'<div class="lex-says calm"><div><strong>Nada exige você agora.</strong><small>'+(typeof lexAvisoOnde==='function'?lexAvisoOnde():'Aviso aqui')+' quando chegar intimação, prazo ou mensagem de cliente.</small></div></div>';
   const body='<section class="lex-home-hero lex-home-v3"><div class="lex-hello">'+bot()+'<div><h1>Olá, '+esc(first())+'!</h1><p>'+status+'</p></div></div>'
     +'<button class="lex-talk" onclick="lexChat()"><span>⌕</span><b>Fale com o LEX...</b><i>🎙</i><i>↑</i></button>'
     +'<div class="lex-quick"><button onclick="goLex(\'peticao\')">📄 Nova peça</button><button onclick="document.getElementById(\'pdf-upload-input\')?.click()">⇧ Enviar documento</button></div></section>'
@@ -300,12 +317,12 @@ window.lexProcessos=function(){
   // Tela enxuta: busca, grupos por cliente e a barra de ordem ao LEX. Urgências e conferências
   // são avisos na Conversa (Início); aqui só se consulta e se fala com o LEX sobre um processo.
   const body='<div class="lex-page-head"><div><small>Carteira jurídica</small><h1>Processos</h1></div><button onclick="goLex(\'autuacao\')" aria-label="Cadastrar processo">＋</button></div>'
-    +'<div class="lex-search"><span>⌕</span><input id="lex-q" value="'+esc(procQuery)+'" placeholder="Cliente, número, parte ou assunto" oninput="lexFilterProc(this.value)"></div>'
+    +buscaHtml('lex-q',procQuery,'Cliente, número, parte ou assunto','lexFilterProc')
     +'<div class="lex-list-summary" id="lex-proc-summary">'+procSummary(filtered,urgentTab)+'</div>'
     +'<div id="lex-proc-list">'+procListHtml(filtered)+procGroupPager(filtered)+'</div>'
     +(procTab!=='arquivados'&&closed?'<section class="lex-proc-group lex-proc-closed"><button class="head" aria-expanded="false" onclick="lexSetProcFilter(\'arquivados\')"><span class="ava">▣</span><span class="who"><strong>Encerrados</strong><small>'+closed+' processo'+(closed>1?'s':'')+' · toque para ver</small></span><b>⌄</b></button></section>':'')
     +'<form class="lex-proc-order" onsubmit="event.preventDefault();var q=this.querySelector(\'input\');if(q.value.trim())lexAskLex(q.value.trim())"><input type="text" placeholder="Diga ao LEX o que fazer… ex.: cadastre o processo do PDF" aria-label="Ordem ao LEX"><button type="submit" aria-label="Enviar ordem">↑</button></form>';
-  shell('Processos',body,'processos')
+  shell('Processos',body,'processos');vigiarFimDaLista()
 };
 function procSummary(list,urgentTab){const label={vencidos:'com prazo vencido',hoje:'com prazo hoje',semana:'com prazo nos próximos 7 dias',semcnj:'com número CNJ faltando ou errado — o LEX acha o número certo: toque em Resolver'}[procTab];
   if(label)return list.length+' processo'+(list.length===1?'':'s')+' '+label+' · <button class="link" onclick="lexSetProcFilter(\'todos\')">ver todos</button>';
@@ -317,13 +334,12 @@ window.lexSetProcView=view=>{procView=view==='lista'?'lista':'clientes';procPage
 window.lexToggleProcGroup=key=>{const k=String(key);if(procOpen.has(k))procOpen.delete(k);else procOpen.add(k);renderProcessList()};
 window.lexMoreProcGroup=key=>{const k=String(key);procGroupShow[k]=(procGroupShow[k]||PROC_GROUP_ROWS)+PROC_GROUP_ROWS;renderProcessList()};
 window.lexSetProcSort=value=>{procSort=['recentes','nome','numero'].includes(value)?value:'recentes';procPage=1;renderProcessList()};
-window.lexSetProcPage=page=>{procPage=Math.max(1,Number(page)||1);renderProcessList();window.scrollTo?.({top:0,behavior:'smooth'})};
+window.lexSetProcPage=page=>{procPage=Math.max(1,Number(page)||1);renderProcessList()};
 window.lexFilterProc=q=>{procQuery=String(q||'').toLowerCase();procPage=1;renderProcessList()};
 // Prazos › Diário: intimações do DJEN a tratar (lib/djen-tratamento.js). Cada uma mostra QUEM,
 // O QUÊ, POR QUÊ e a AÇÃO; confirmar prazo e dar por tratada são atos do advogado (o servidor confere).
 let diarioResumo=null,diarioLista=[];
 function diarioData(ymd){const m=String(ymd||'').match(/^(\d{4})-(\d{2})-(\d{2})/);return m?m[3]+'/'+m[2]+'/'+m[1]:'—'}
-function diarioIsoDeBr(v){const m=String(v||'').trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);if(!m)return null;const iso=m[3]+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0');const d=new Date(iso+'T12:00:00Z');return Number.isNaN(d.getTime())||d.toISOString().slice(0,10)!==iso?null:iso}
 // O número vai dentro de onclick="...('nº')": só letras, números, - e _ (o resto não gera botão).
 function diarioId(v){const s=String(v??'');return /^[A-Za-z0-9_-]{1,40}$/.test(s)?s:null}
 function diarioCard(i){
@@ -353,24 +369,44 @@ async function diarioHtml(){
     +(diarioLista.length?diarioLista.map(diarioCard).join(''):'<div class="lex-empty">Nenhuma intimação do Diário esperando tratamento.</div>')
     +(tratadas.length?'<details class="lex-diario-tratadas"><summary>Tratadas recentemente ('+tratadas.length+')</summary>'+tratadas.map(t=>{const id=diarioId(t.djen_id);return'<p>nº '+esc(t.djen_id)+' · '+esc(t.processo||t.cnj_formatado||'')+' — '+esc(t.tratamento?.descricao||'')+(t.tratamento?.motivo?' ('+esc(t.tratamento.motivo)+')':'')+' · '+esc(t.tratamento?.por||'')+' em '+diarioData(String(t.tratamento?.em||'').slice(0,10))+(id?' <button class="ghost" onclick="lexDiarioReabrir(\''+id+'\')">Reabrir</button>':'')+'</p>'}).join('')+'</details>':'');
 }
+// Folha de tratamento: o texto da intimação fica ao lado da data. O LEX propõe; quem confirma é o
+// advogado, no botão. Erro do servidor aparece na própria folha, sem perder o que foi digitado.
+const DIARIO_ATOS={
+  confirmar:{titulo:'Confirmar prazo',botao:'Confirmar prazo'},
+  sem_prazo:{titulo:'Sem prazo para nós',botao:'Marcar: sem prazo',pergunta:'Use quando a intimação não pede nada do escritório.'},
+  nao_e_nosso:{titulo:'Não é nosso',botao:'Marcar: não é nosso',pergunta:'Use quando a intimação não é de processo do escritório.'},
+  tratada_fora:{titulo:'Já tratei',botao:'Marcar: já tratei',pergunta:'Use quando o prazo já está anotado e a providência já foi tomada.'}
+};
+function diarioFolhaHtml(i,ato){
+  const a=DIARIO_ATOS[ato],confirmar=ato==='confirmar',iso=/^\d{4}-\d{2}-\d{2}/.test(String(i.prazo_proposto||''))?String(i.prazo_proposto).slice(0,10):'';
+  const segura=i.prazo_seguro?String(i.prazo_seguro).slice(0,10):'';
+  const campo=confirmar
+    ?'<label class="lex-diario-campo">Último dia do prazo<input type="date" data-diario-data value="'+esc(iso)+'"></label>'
+      +'<p class="lex-sheet-lead">'+(iso?'Proposta do LEX: <b>'+diarioData(iso)+'</b>'+(i.dias_prazo?', '+esc(i.dias_prazo)+' dias':'')+(['cpc','clt'].includes(i.regime)?', contados pela regra do '+i.regime.toUpperCase():'')+'. Confira no texto antes de confirmar.':'O LEX não achou prazo no texto. Leia e escolha a data.')+'</p>'
+      +(segura&&segura!==iso?'<button type="button" class="lex-diario-segura" data-diario-segura="'+esc(segura)+'">Usar a data segura: '+diarioData(segura)+'<small>Sem contar as suspensões do tribunal. Na dúvida, fique com esta.</small></button>':'')
+    :'<p class="lex-sheet-lead">'+esc(a.pergunta)+' Ela sai do que falta tratar, fica registrada com o seu nome e pode ser reaberta.</p><label class="lex-diario-campo">Motivo (se quiser)<input type="text" data-diario-motivo maxlength="300" placeholder="Ex.: publicação só para ciência"></label>';
+  return '<div class="lex-diario-folha"><section class="lex-diario-texto" aria-label="Texto da intimação"><b>'+esc(i.processo||i.cnj_formatado||'Processo não identificado')+'</b><small>'+esc([i.processo?i.cnj_formatado:null,i.tribunal,'intimação nº '+i.djen_id,'publicada '+diarioData(i.publicada_em)].filter(Boolean).join(' · '))+'</small><p>'+esc(i.texto||i.trecho||'O Diário não trouxe o texto. Abra no site do tribunal antes de decidir.')+'</p></section>'
+    +'<section class="lex-diario-decisao">'+campo+'<p class="lex-sheet-msg" role="status" aria-live="polite"></p><button type="button" class="lex-sheet-main" data-diario-ok>'+a.botao+'</button></section></div>';
+}
+function diarioAbrirFolha(id,ato,gravar){
+  const i=diarioLista.find(x=>x.djen_id===id);if(!i||!DIARIO_ATOS[ato]||typeof window.lexSheet!=='function')return;
+  const s=window.lexSheet(DIARIO_ATOS[ato].titulo);s.el.classList.add('larga');s.body.innerHTML=diarioFolhaHtml(i,ato);
+  const q=x=>s.body.querySelector(x),msg=q('.lex-sheet-msg'),ok=q('[data-diario-ok]');
+  q('[data-diario-segura]')?.addEventListener('click',e=>{const alvo=q('[data-diario-data]');alvo.value=e.currentTarget.getAttribute('data-diario-segura');msg.textContent='Data segura escolhida. Falta confirmar.'});
+  ok.addEventListener('click',async()=>{
+    msg.className='lex-sheet-msg';
+    const valor=(q('[data-diario-data]')||q('[data-diario-motivo]')).value;
+    if(ato==='confirmar'&&!/^\d{4}-\d{2}-\d{2}$/.test(valor)){msg.className='lex-sheet-msg lex-sheet-err';msg.textContent='Escolha a data do último dia do prazo.';return}
+    ok.disabled=true;msg.textContent='Gravando…';
+    try{await gravar(i,valor);s.close();window.lexPrazos()}
+    catch(err){ok.disabled=false;msg.className='lex-sheet-msg lex-sheet-err';msg.textContent=(err?.message||'O servidor não confirmou')+'. Nada foi gravado.'}
+  });
+}
 window.lexDiarioConfirmar=async function(id){
-  const i=diarioLista.find(x=>x.djen_id===id);if(!i)return;
-  const v=window.prompt('Data final do prazo (dd/mm/aaaa) — '+(i.processo||i.cnj_formatado||'processo')+'.\nA data proposta é sugestão: confira no texto da intimação antes de confirmar.',i.prazo_proposto?diarioData(i.prazo_proposto):'');
-  if(v==null)return;
-  const iso=diarioIsoDeBr(v);
-  if(!iso){window.toast?.('Data inválida. Use dd/mm/aaaa.','erro');return}
-  try{await lexApi('/api/escritorio/prazos/cunhar',{method:'POST',body:JSON.stringify({djen_id:i.djen_id,due_at:iso,regime:i.regime||'manual',suggestion_source_hash:i.sugestao_hash||null,observacao:'Confirmado em Prazos › Diário'})});window.toast?.('Prazo confirmado: '+diarioData(iso)+'.','ok')}
-  catch(err){window.toast?.(err?.message||'Prazo não confirmado','erro')}
-  window.lexPrazos();
+  diarioAbrirFolha(id,'confirmar',async(i,iso)=>{await lexApi('/api/escritorio/prazos/cunhar',{method:'POST',body:JSON.stringify({djen_id:i.djen_id,due_at:iso,regime:i.regime||'manual',suggestion_source_hash:i.sugestao_hash||null,observacao:'Confirmado em Prazos › Diário'})});window.toast?.('Prazo confirmado: '+diarioData(iso)+'.','ok')});
 };
 window.lexDiarioTratar=async function(id,acao){
-  const i=diarioLista.find(x=>x.djen_id===id);if(!i)return;
-  const pergunta=acao==='nao_e_nosso'?'A intimação nº '+id+' NÃO é de processo do escritório?':acao==='tratada_fora'?'A intimação nº '+id+' já foi tratada (prazo anotado e providência tomada)?':'A intimação nº '+id+' NÃO tem prazo para o escritório?';
-  const motivo=window.prompt(pergunta+'\nEla sai da lista do que falta tratar, fica registrada com o seu nome e pode ser reaberta.\nMotivo (opcional):','');
-  if(motivo==null)return;
-  try{await lexApi('/api/escritorio/intimacoes/tratar',{method:'POST',body:JSON.stringify({djen_id:id,acao,motivo})});window.toast?.('Intimação marcada.','ok')}
-  catch(err){window.toast?.(err?.message||'Não marquei','erro')}
-  window.lexPrazos();
+  diarioAbrirFolha(id,acao,async(i,motivo)=>{await lexApi('/api/escritorio/intimacoes/tratar',{method:'POST',body:JSON.stringify({djen_id:id,acao,motivo})});window.toast?.('Intimação marcada.','ok')});
 };
 window.lexDiarioReabrir=async function(id){
   try{await lexApi('/api/escritorio/intimacoes/reabrir',{method:'POST',body:JSON.stringify({djen_id:id})});window.toast?.('Intimação voltou para a lista.','ok')}
@@ -378,9 +414,12 @@ window.lexDiarioReabrir=async function(id){
   window.lexPrazos();
 };
 window.lexDiarioCadastrar=function(id){const i=diarioLista.find(x=>x.djen_id===id);if(i?.cnj_formatado&&typeof window.lexAskLex==='function')window.lexAskLex('cadastre o processo '+i.cnj_formatado)};
-window.lexPrazos=async function(){navMark('prazos');let serverError=null;try{const d=await lexApi('/api/trabalho');setDeadlineServerState(d);diarioResumo=d?.prazos?.intimacoes&&!d.prazos.intimacoes.erro?d.prazos.intimacoes:diarioResumo}catch(err){deadlineServerState=[];serverError=err?.message||'Falha ao consultar o servidor'}const diario=prazoTab==='diario'?await diarioHtml():null;const all=deadlineItems(),b=deadlineBuckets(all),visible=deadlineVisible(all),page=pageSlice(visible,prazoPage,DEADLINE_PAGE_SIZE);prazoPage=page.page;const recommendation=b.revisar.length?'Há '+b.revisar.length+' prazo(s) anotado(s) no LEX ainda não conferido(s) no tribunal. Confira antes de contar com a data.':b.vencidos.length?'Há '+b.vencidos.length+' prazo(s) confirmado(s) vencido(s). Confira primeiro a situação jurídica e a ação pendente.':b.hoje.length?'Há '+b.hoje.length+' prazo(s) confirmado(s) vencendo hoje. Priorize a conferência agora.':b.dias7.length?'Há '+b.dias7.length+' prazo(s) confirmado(s) nos próximos 7 dias. Organize a ordem de trabalho.':'Nenhum prazo confirmado crítico nos próximos 7 dias.';const body='<div class="lex-page-head"><div><small>Controladoria</small><h1>Prazos</h1></div><button onclick="goLex(\'calendario\')" aria-label="Abrir calendário">▣</button></div>'+(serverError?'<div class="lex-warning">Não consegui confirmar os prazos auditáveis no servidor: '+esc(serverError)+'. Dados locais aparecem apenas para conferência.</div>':'')+'<div class="lex-tabs"><button class="'+(prazoTab==='diario'?'on':'')+'" onclick="lexSetPrazoTab(\'diario\')">Diário <b>'+(diarioResumo?(diarioResumo.urgentes?'🔴 ':'')+Number(diarioResumo.total||0):'?')+'</b></button><button class="'+(prazoTab==='revisar'?'on':'')+'" onclick="lexSetPrazoTab(\'revisar\')">Revisar <b>'+b.revisar.length+'</b></button><button class="'+(prazoTab==='vencidos'?'on':'')+'" onclick="lexSetPrazoTab(\'vencidos\')">Vencidos <b>'+b.vencidos.length+'</b></button><button class="'+(prazoTab==='hoje'?'on':'')+'" onclick="lexSetPrazoTab(\'hoje\')">Hoje <b>'+b.hoje.length+'</b></button><button class="'+(prazoTab==='7dias'?'on':'')+'" onclick="lexSetPrazoTab(\'7dias\')">7 dias <b>'+b.dias7.length+'</b></button><button class="'+(prazoTab==='todos'?'on':'')+'" onclick="lexSetPrazoTab(\'todos\')">Todos <b>'+b.todos.length+'</b></button></div><div class="lex-timeline">'+(diario??deadlineRows(page.items))+'</div>'+(diario?'':pagerHtml(page,'lexSetPrazoPage'))+'<div class="lex-recommend"><b>💡 LEX recomenda</b><p>'+esc(recommendation)+'</p><button onclick="lexOrganizeDeadlines()">Organizar com o LEX</button></div>';shell('Prazos',body,'prazos')};
+window.lexPrazos=async function(){navMark('prazos');let serverError=null;try{const d=await lexApi('/api/trabalho');setDeadlineServerState(d);diarioResumo=d?.prazos?.intimacoes&&!d.prazos.intimacoes.erro?d.prazos.intimacoes:diarioResumo}catch(err){deadlineServerState=[];serverError=err?.message||'Falha ao consultar o servidor'}const diario=prazoTab==='diario'?await diarioHtml():null;const all=deadlineItems(),b=deadlineBuckets(all);const recommendation=b.revisar.length?'Há '+b.revisar.length+' prazo(s) anotado(s) no LEX ainda não conferido(s) no tribunal. Confira antes de contar com a data.':b.vencidos.length?'Há '+b.vencidos.length+' prazo(s) confirmado(s) vencido(s). Confira primeiro a situação jurídica e a ação pendente.':b.hoje.length?'Há '+b.hoje.length+' prazo(s) confirmado(s) vencendo hoje. Priorize a conferência agora.':b.dias7.length?'Há '+b.dias7.length+' prazo(s) confirmado(s) nos próximos 7 dias. Organize a ordem de trabalho.':'Nenhum prazo confirmado crítico nos próximos 7 dias.';const body='<div class="lex-page-head"><div><small>Controladoria</small><h1>Prazos</h1></div><button onclick="goLex(\'calendario\')" aria-label="Abrir calendário">▣</button></div>'+(serverError?'<div class="lex-warning">Não consegui confirmar os prazos auditáveis no servidor: '+esc(serverError)+'. Dados locais aparecem apenas para conferência.</div>':'')+'<div class="lex-tabs"><button class="'+(prazoTab==='diario'?'on':'')+'" onclick="lexSetPrazoTab(\'diario\')">Diário <b>'+(diarioResumo?(diarioResumo.urgentes?'🔴 ':'')+Number(diarioResumo.total||0):'?')+'</b></button><button class="'+(prazoTab==='revisar'?'on':'')+'" onclick="lexSetPrazoTab(\'revisar\')">Revisar <b>'+b.revisar.length+'</b></button><button class="'+(prazoTab==='vencidos'?'on':'')+'" onclick="lexSetPrazoTab(\'vencidos\')">Vencidos <b>'+b.vencidos.length+'</b></button><button class="'+(prazoTab==='hoje'?'on':'')+'" onclick="lexSetPrazoTab(\'hoje\')">Hoje <b>'+b.hoje.length+'</b></button><button class="'+(prazoTab==='7dias'?'on':'')+'" onclick="lexSetPrazoTab(\'7dias\')">7 dias <b>'+b.dias7.length+'</b></button><button class="'+(prazoTab==='todos'?'on':'')+'" onclick="lexSetPrazoTab(\'todos\')">Todos <b>'+b.todos.length+'</b></button></div>'+buscaHtml('lex-prazo-q',prazoQuery,'Cliente, número ou intimação','lexFilterPrazo')+'<div id="lex-prazo-lista">'+(diario!=null?'<div class="lex-timeline">'+diario+'</div>':prazoListaHtml())+'</div><div class="lex-recommend"><b>💡 LEX recomenda</b><p>'+esc(recommendation)+'</p><button onclick="lexOrganizeDeadlines()">Organizar com o LEX</button></div>';shell('Prazos',body,'prazos');if(diario!=null)filtrarDiario();vigiarFimDaLista()};
 window.lexSetPrazoTab=tab=>{prazoTab=['diario','revisar','vencidos','hoje','7dias','todos'].includes(tab)?tab:'todos';prazoPage=1;window.lexPrazos()};
-window.lexSetPrazoPage=page=>{prazoPage=Math.max(1,Number(page)||1);window.lexPrazos();window.scrollTo?.({top:0,behavior:'smooth'})};
+window.lexSetPrazoPage=page=>{prazoPage=Math.max(1,Number(page)||1);const box=$('#lex-prazo-lista');if(!box)return window.lexPrazos();box.innerHTML=prazoListaHtml();vigiarFimDaLista()};
+window.lexFilterPrazo=q=>{prazoQuery=String(q||'');prazoPage=1;if(prazoTab==='diario')return filtrarDiario();const box=$('#lex-prazo-lista');if(box){box.innerHTML=prazoListaHtml();vigiarFimDaLista()}};
+// No Diário a busca só esconde os cartões que não batem: nada sai da lista do que falta tratar.
+function filtrarDiario(){const q=simples(prazoQuery);document.querySelectorAll?.('.lex-diario-item').forEach(el=>{el.hidden=!!q&&!simples(el.textContent).includes(q)})}
 let taskWatch=null;
 function stopTaskWatch(expected){if(taskWatch&&(!expected||taskWatch===expected)){clearInterval(taskWatch);taskWatch=null}}
 // Uma tarefa aberta é re-lida a cada 15 s enquanto ainda estiver em execução/fila
@@ -459,7 +498,7 @@ function lexPropostaLinhas(p,atual){const l=[];const st=p.status||p.novo_status;
 function lexPropostaHtml(proposta,process){const linhas=lexPropostaLinhas(proposta||{},process||{});if(!linhas.length)return'';const key='prop-'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);lexPropostas.set(key,{processo_id:process.id,proposta});return'<div class="lex-msg bot lex-proposta" id="'+key+'"><strong>Mudança preparada (ainda não gravada)</strong><ul>'+linhas.map(([k,v])=>'<li><b>'+esc(k)+':</b> '+esc(v)+'</li>').join('')+'</ul><div class="lex-proposta-acoes"><button type="button" onclick="lexConfirmarProposta(\''+key+'\')">Confirmar</button> <button type="button" onclick="lexCancelarProposta(\''+key+'\')">Cancelar</button></div></div>'}
 window.lexConfirmarProposta=async function(key){const item=lexPropostas.get(key),el=document.getElementById(key);if(!item||!el)return;const acoes=el.querySelector('.lex-proposta-acoes');if(acoes)acoes.textContent='Gravando…';try{await lexApi('/api/vivo/aplicar',{method:'POST',body:JSON.stringify({processo_id:item.processo_id,proposta:item.proposta})});lexPropostas.delete(key);if(acoes)acoes.textContent='Gravado no processo. ✓';try{if(typeof carregarDoServidor==='function')await carregarDoServidor()}catch{}}catch(err){if(acoes)acoes.innerHTML='Não gravei: '+esc(err.message||'falha no servidor')+' <button type="button" onclick="lexConfirmarProposta(\''+key+'\')">Tentar de novo</button>'}};
 window.lexCancelarProposta=function(key){lexPropostas.delete(key);const acoes=document.getElementById(key)?.querySelector('.lex-proposta-acoes');if(acoes)acoes.textContent='Descartada. Nada mudou no processo.'};
-window.lexSendChat=async function(e){e?.preventDefault();const input=$('#lex-chat-input'),box=$('#lex-conversation');const text=input?.value.trim();if(!text||!box)return;const selected=String($('#lex-chat-process')?.value||'');const process=procs().find(p=>String(p.id)===selected)||null;if(selected&&!process){box.insertAdjacentHTML('beforeend','<div class="lex-msg bot error">O processo selecionado não está mais disponível. Atualize a carteira e selecione novamente.</div>');return}window.lexSelectChatProcess(selected);const historico=loadChatHistory(selected);box.insertAdjacentHTML('beforeend','<div class="lex-msg me">'+esc(text)+'</div>');input.value='';box.insertAdjacentHTML('beforeend','<div class="lex-msg bot pending" id="lex-pending">LEX está analisando…</div>');box.scrollTop=box.scrollHeight;try{const payload={mensagem:text,historico};if(process){payload.processo_id=process.id;payload.numero_processo=process.numero||null;payload.processo_nome=process.nome||process.partes||null;payload.setor=process.setor||null}const d=await lexApi('/api/vivo/conversar',{method:'POST',body:JSON.stringify(payload)});const ans=d?.resposta||d?.reply||d?.mensagem||d?.texto||d?.resultado||d?.content||'Não executei nada desta vez e a IA não devolveu resposta. Pode repetir o pedido?';const answer=typeof ans==='string'?ans:JSON.stringify(ans);$('#lex-pending')?.remove();box.insertAdjacentHTML('beforeend','<div class="lex-msg bot">'+esc(answer)+'</div>');if(d?.proposta&&process)box.insertAdjacentHTML('beforeend',lexPropostaHtml(d.proposta,process));saveChatHistory(selected,[...historico,{role:'user',content:text},{role:'assistant',content:answer}])}catch(err){$('#lex-pending')?.remove();box.insertAdjacentHTML('beforeend','<div class="lex-msg bot error">Não consegui concluir a conversa agora: '+esc(err.message||'falha no servidor')+'.</div>')}box.scrollTop=box.scrollHeight};
+window.lexSendChat=async function(e){e?.preventDefault();const input=$('#lex-chat-input'),box=$('#lex-conversation');const text=input?.value.trim();if(!text||!box)return;const selected=String($('#lex-chat-process')?.value||'');const process=procs().find(p=>String(p.id)===selected)||null;if(selected&&!process){box.insertAdjacentHTML('beforeend','<div class="lex-msg bot error">O processo selecionado não está mais disponível. Atualize a carteira e selecione novamente.</div>');return}window.lexSelectChatProcess(selected);const historico=loadChatHistory(selected);box.insertAdjacentHTML('beforeend','<div class="lex-msg me">'+esc(text)+'</div>');input.value='';box.insertAdjacentHTML('beforeend','<div class="lex-msg bot pending" id="lex-pending">LEX está analisando…</div>');box.scrollTop=box.scrollHeight;try{const payload={mensagem:text,historico};if(process){payload.processo_id=process.id;payload.numero_processo=process.numero||null;payload.processo_nome=process.nome||process.partes||null;payload.setor=process.setor||null}const d=await lexApi('/api/vivo/conversar',{method:'POST',body:JSON.stringify(payload)});const ans=d?.resposta||d?.reply||d?.mensagem||d?.texto||d?.resultado||d?.content||'Não executei nada desta vez e a IA não devolveu resposta. Pode repetir o pedido?';const answer=typeof ans==='string'?ans:JSON.stringify(ans);$('#lex-pending')?.remove();box.insertAdjacentHTML('beforeend','<div class="lex-msg bot">'+esc(answer)+'</div>');if(d?.proposta&&process)box.insertAdjacentHTML('beforeend',lexPropostaHtml(d.proposta,process));saveChatHistory(selected,[...historico,{role:'user',content:text},{role:'assistant',content:answer}]);if(d?.tarefa?.id&&typeof window.lexAcompanharTarefa==='function')window.lexAcompanharTarefa(d.tarefa.id,selected);else if(d?.precisa_anexo&&typeof window.lexPedirPeca==='function')box.insertAdjacentHTML('beforeend','<div class="lex2-says-actions"><button type="button" class="principal" onclick="lexAuditarPeca()">＋ Anexar a peça</button></div>')}catch(err){$('#lex-pending')?.remove();box.insertAdjacentHTML('beforeend','<div class="lex-msg bot error">Não consegui concluir a conversa agora: '+esc(err.message||'falha no servidor')+'.</div>')}box.scrollTop=box.scrollHeight};
 
 const channelDesk={channel:'all',rows:[],selected:null,query:'',historyGeneration:0};
 function channelName(channel){return channel==='telegram'?'Telegram':channel==='whatsapp'?'WhatsApp':'Mensagens'}

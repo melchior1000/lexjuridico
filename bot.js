@@ -112,6 +112,7 @@ const { createCodigoRecuperacao } = require('./lib/codigo-recuperacao');
 const { createRecuperacaoSenha } = require('./lib/recuperar-senha');
 const { modelsFor, channelModelsFor, legalModelFor, admission: aiAdmission } = require('./lib/ai-runtime');
 const {readDocument,mustBlockReading,unreadMessage} = require('./lib/document-reader');
+const agendaContatos = require('./lib/contatos');
 const http = require('http');
 const {intakeDecision} = require('./lib/intake-door');
 const {createTelegramReception,isTelegramOwner} = require('./lib/telegram-reception');
@@ -964,7 +965,8 @@ const telegramPoller = createTelegramPoller({token:TK,requestJson,adapter:adapte
 let officeProfile={...ESCRITORIO};
 const taskEngine=new TaskEngine({store:recordStore,processes:async()=>(await processStore.read()).processes,
   ai:(messages,system,tokens)=>runWithAiPonto(currentAiPonto()||'tarefa',()=>ia(messages,system,tokens,MODELO_TOP)),available:aiAvailable,office:()=>officeProfile,
-  models:tipo=>require('./lib/office-models').current()?.paraTarefa(tipo)??null});
+  models:tipo=>require('./lib/office-models').current()?.paraTarefa(tipo)??null,
+  documentos:p=>require('./lib/documentos-processo').listar(recordStore,p.id)});
 
 function _historicoCanalParaPrompt(rows){
   return [...(Array.isArray(rows)?rows:[])]
@@ -1045,7 +1047,7 @@ async function _entregarAoTitularNaConversa(texto){
 const andamentoConversa=require('./lib/andamento-conversa').configureAndamentoConversa({
   records:recordStore,processStore,outbox:channelOutbox,
   podeReceber:numero=>whatsappAutomaticAllowed(numero),
-  contatosDoProcesso:async pid=>{try{return (await sbGet('contatos',{processo_id:String(pid)},{limit:5}))||[];}catch(e){return [];}},
+  contatosDoProcesso:async pid=>{try{return (await agendaContatos.doProcesso(recordStore,pid)).slice(0,5);}catch(e){return [];}},
   contatoLegado:async chat=>{try{const r=((await sbGet('clientes_pendentes',{chat_id:String(chat)},{limit:1}))||[])[0];return r?{origem:r.canal==='whatsapp'?'whatsapp':'telegram',id:String(r.chat_id||''),nome:r.nome||null}:null;}catch(e){return null;}},
   iaDisponivel:()=>aiAvailable()&&process.env.LEX_AI_NO_CREDIT!=='1',
   compor:({system,mensagem})=>runWithAiPonto('andamento_conversa',()=>ia([{role:'user',content:mensagem}],system,700,MODELO_RAPIDO)),
@@ -1197,6 +1199,7 @@ function _fraseDoTitular(texto) {
   const rx = new RegExp('^\\s*(CONFIRMO\\s+CI[ÊE]NCIA\\b|(CONFIRMO\\s+(O\\s+)?PRAZO|SEM\\s+PRAZO|N[ÃA]O\\s+[ÉE]\\s+NOSS[OA]|J[ÁA]\\s+TRATEI|TRATADA\\s+FORA)'+num+'|REABR(IR|A|E)\\s+(A\\s+)?INTIMA[ÇC][ÃA]O\\s+(N[ºO°]?\\.?\\s*|#\\s*)?\\d{3,})', 'i');
   return rx.test(String(texto||''));
 }
+function _pedidoDeAuditoria(texto) { return require('./lib/office-command').parseOfficeCommand(String(texto||''))?.tipo==='auditoria_protocolo'; }
 async function _buscarAndamentosDatajud(processoNumero) {
   let tribunal = null;
   try { tribunal = Datajud.aliasForCnj(primaryCnj(processoNumero) || processoNumero); }
@@ -5159,7 +5162,7 @@ async function _conversarWhatsAppCliente(numero, mensagem, sessao) {
   try {
     const telCliente = _normalizarNumeroWhats(numero);
     if(telCliente && sessao.dados_informados?.nome_completo) {
-      await sbReq('POST', 'contatos', {
+      await agendaContatos.salvar(recordStore, {
         nome: sessao.dados_informados.nome_completo,
         telefone: telCliente,
         cpf: sessao.dados_informados.cpf || '',
@@ -5167,7 +5170,7 @@ async function _conversarWhatsAppCliente(numero, mensagem, sessao) {
         processo_nome: sessao.processo?.nome || '',
         obs: 'Auto-cadastrado via WhatsApp em ' + _agoraBrasilia(),
         criado_em: _agoraIso()
-      }, {}, { onConflict: 'telefone', merge: 'nome,cpf,processo_id,processo_nome' }).catch(()=>{});
+      }, {por:'whatsapp'}).catch(e=>console.warn('[Agenda] contato não gravado:',e.message));
     }
   } catch(e) {}
 
@@ -6904,8 +6907,7 @@ REGRAS:
             obs: 'Cadastrado via /novocaso em ' + _agoraBrasilia(),
             criado_em: _agoraIso()
           };
-          // Salva no Supabase tabela contatos
-          await sbReq('POST', 'contatos', contatoAgenda, {}, { onConflict: 'telefone', merge: 'nome,cpf,email,processo_id,processo_nome,obs' }).catch(()=>{});
+          await agendaContatos.salvar(recordStore, contatoAgenda, {por:'novocaso'}).catch(e=>console.warn('[Agenda] contato não gravado:',e.message));
         } catch(e) { console.warn('[Agenda] Erro ao salvar contato:', e.message); }
 
         // 5. Mensagem de confirmação completa
@@ -11077,7 +11079,7 @@ const server = http.createServer(async (req, res) => {
   }
   if(url.startsWith('/api/escritorio')||url.startsWith('/api/tarefas')||url==='/api/trabalho'||url==='/api/entrada-processual') {
     await officeRoutes(req,res,{headers:CORS,authenticate:r=>validarToken(getToken(r)),records:recordStore,pje:typeof pjeMonitor==='undefined'?null:pjeMonitor,oab:typeof lexOab==='undefined'?null:lexOab,
-      engine:taskEngine,processStore,body:lerBody,docx:_gerarDocxBufferPeca,aiAvailable,channelOutbox:typeof channelOutbox==='undefined'?null:channelOutbox,onTaskResult:notice=>avisarTitular(notice),
+      engine:taskEngine,processStore,body:lerBody,docx:_gerarDocxBufferPeca,carteiraImport:typeof carteiraImport==='undefined'?null:carteiraImport,aiAvailable,channelOutbox:typeof channelOutbox==='undefined'?null:channelOutbox,onTaskResult:notice=>avisarTitular(notice),
       conta:r=>{const id=contaDoToken(getToken(r));return id?{id,nome:equipeLex.nome(id)||id}:null},
       setOffice:o=>{officeProfile=o;ESCRITORIO={...ESCRITORIO,...o};officeIdentity.setOfficeProfile(ESCRITORIO);},log:msg=>console.warn('[Tarefa]',msg)});
     return;
@@ -11811,11 +11813,13 @@ const server = http.createServer(async (req, res) => {
       }
       // Frase do titular (confirmar prazo/ciência, dar intimação por tratada): executor direto,
       // como no WhatsApp — a IA não pratica esses atos.
-      if(vivoUrl==='/api/vivo/conversar' && req.method==='POST' && _fraseDoTitular(bodyAgv?.mensagem)){
+      // "Audite esta peça antes do protocolo" também vai direto: a tarefa abre sem depender de a IA
+      // da conversa escolher a ferramenta certa, e o relatório volta para a própria conversa.
+      if((vivoUrl==='/api/vivo/conversar' && req.method==='POST' && _fraseDoTitular(bodyAgv?.mensagem)) || (vivoUrl==='/api/vivo/conversar' && req.method==='POST' && _pedidoDeAuditoria(bodyAgv?.mensagem))){
         const exec=await executeNaturalOfficeCommand({records:recordStore,engine:taskEngine,processStore,pje:pjeMonitor,oab:lexOab,onTaskResult:notice=>avisarTitular(notice),log:msg=>console.warn('[LEX Core]',msg)},
-          {text:String(bodyAgv.mensagem).trim(),processo_id:bodyAgv?.processo_id||null,profile:pfAgv,request_id:CRYPTO.randomUUID()}).catch(e=>({handled:true,message:'Não concluí a ordem: '+e.message}));
+          {text:String(bodyAgv.mensagem).trim(),processo_id:bodyAgv?.processo_id||null,profile:pfAgv,request_id:CRYPTO.randomUUID(),defer_task:true}).catch(e=>({handled:true,message:'Não concluí a ordem: '+e.message}));
         res.writeHead(200,corsHeaders(req));
-        res.end(JSON.stringify({ok:true,texto:exec?.message||'Não reconheci a frase. Confira o número da intimação e a data (dd/mm/aaaa).',proposta:null,propostas:[],processo_id:bodyAgv?.processo_id||null,modelo:null,ferramentas:[],executor:true,aviso:require('./lib/lex-aviso').AVISO}));
+        res.end(JSON.stringify({ok:true,texto:exec?.message||'Não reconheci a frase. Confira o número da intimação e a data (dd/mm/aaaa).',proposta:null,propostas:[],processo_id:bodyAgv?.processo_id||null,modelo:null,ferramentas:[],executor:true,tarefa:exec?.task?{id:exec.task.id,tipo:exec.task.tipo,status:'na_fila'}:null,precisa_anexo:exec?.precisa_anexo===true,aviso:require('./lib/lex-aviso').AVISO}));
         return;
       }
       const out = await lex_agente_vivo.tratarRota(req, res, vivoUrl, {
@@ -12270,10 +12274,11 @@ if(url==='/api/memoria' && req.method==='GET') {
     try {
       const pf = validarToken(getToken(req));
       if(!pf) { res.writeHead(401,corsHeaders(req)); res.end(JSON.stringify({error:'Nao autorizado'})); return; }
-      const r = await sbReq('GET', 'contatos', null, { order: 'nome.asc' });
+      const lista = await agendaContatos.listar(recordStore);
       res.writeHead(200,{...corsHeaders(req),'Content-Type':'application/json'});
-      res.end(JSON.stringify(r.body||[]));
-    } catch(e) { res.writeHead(200,{...corsHeaders(req),'Content-Type':'application/json'}); res.end('[]'); }
+      res.end(JSON.stringify(lista));
+      // Falha de leitura é falha (não é agenda vazia): o aparelho mantém a cópia dele.
+    } catch(e) { res.writeHead(_statusErroLex(e)||503,corsHeaders(req)); res.end(JSON.stringify({error:'Não consegui ler a agenda agora.'})); }
     return;
   }
 
@@ -12283,9 +12288,20 @@ if(url==='/api/memoria' && req.method==='GET') {
       const pf = validarToken(getToken(req));
       if(!pf) { res.writeHead(401,corsHeaders(req)); res.end(JSON.stringify({error:'Nao autorizado'})); return; }
       const b = await lerBody(req);
-      const r = await sbReq('POST', 'contatos', b, {}, { onConflict: 'telefone', merge: 'nome,cpf,email,processo_id,processo_nome,obs' });
+      const salvos = await agendaContatos.salvar(recordStore, Array.isArray(b?.contatos) ? b.contatos.slice(0,500) : b, {por:pf});
       res.writeHead(200,{...corsHeaders(req),'Content-Type':'application/json'});
-      res.end(JSON.stringify({ok:true}));
+      res.end(JSON.stringify({ok:true,contatos:salvos}));
+    } catch(e) { res.writeHead(_statusErroLex(e),corsHeaders(req)); res.end(JSON.stringify({error:e.message})); }
+    return;
+  }
+
+  if(url==='/api/contatos/remover' && req.method==='POST') {
+    try {
+      const pf = validarToken(getToken(req));
+      if(!pf) { res.writeHead(401,corsHeaders(req)); res.end(JSON.stringify({error:'Nao autorizado'})); return; }
+      const achou = await agendaContatos.remover(recordStore, (await lerBody(req))?.id);
+      res.writeHead(achou?200:404,{...corsHeaders(req),'Content-Type':'application/json'});
+      res.end(JSON.stringify(achou?{ok:true}:{error:'Contato não encontrado no servidor.'}));
     } catch(e) { res.writeHead(_statusErroLex(e),corsHeaders(req)); res.end(JSON.stringify({error:e.message})); }
     return;
   }

@@ -78,8 +78,10 @@ test('quadro de urgência filtra; busca e modo lista saem dos grupos',()=>{
   assert.equal((ui.list().match(/class="lex-proc-line"/g)||[]).length,1);
   ui.ctx.lexFilterProc('');
   ui.ctx.lexSetProcView('lista');
-  assert.equal((ui.html().match(/class="lex-proc-line"/g)||[]).length,40,'lista paginada');
-  assert.match(ui.html(),/Página 1 de 13/);
+  assert.equal((ui.html().match(/class="lex-proc-line"/g)||[]).length,40,'primeira leva');
+  assert.match(ui.html(),/Mostrar mais 40/);assert.match(ui.html(),/40 de \d+ resultados/);
+  ui.ctx.lexSetProcPage(2);
+  assert.equal((ui.list().match(/class="lex-proc-line"/g)||[]).length,80,'a leva nova entra embaixo, sem tirar a primeira');
 });
 
 test('cliente vem do campo cliente ou do nome, e carteira pequena sem grupos abre direto',()=>{

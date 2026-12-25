@@ -180,3 +180,76 @@ body.lex-commercial .lex-eq-row small{overflow-wrap:anywhere}
 .lex-reception-forward{display:block;width:100%;margin-top:8px}
 #login-screen{overflow-y:auto}
 @media(max-height:640px){#login-screen{align-items:flex-start!important}}
+
+/* ===== 25/12/2026: a conversa no centro da tela =====
+   Uma linha de estado, a conversa ocupando tudo o que sobra e, embaixo, atalhos + campo de ordem. */
+body.lex-commercial #content .lex-screen.lex2-lex{grid-template-rows:auto auto minmax(0,1fr) auto}
+body.lex-commercial .lex2-lex .lex2-lex-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0;border:0;background:none;box-shadow:none}
+body.lex-commercial .lex2-lex .lex2-operational-status{display:block;width:100%;padding:0 2px;border:0;background:none;font-size:13px;line-height:1.35;color:var(--muted)}
+body.lex-commercial .lex2-lex .lex2-operational-status b{font-size:13px;color:var(--text)}
+body.lex-commercial .lex2-lex .lex2-operational-status span{font-size:13px}
+body.lex-commercial .lex2-lex .lex2-lex-head.com-processo{padding:8px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+body.lex-commercial .lex2-lex .com-processo>span{display:grid;gap:1px;min-width:0}
+body.lex-commercial .lex2-lex .com-processo small{font-size:10px;margin:0}
+body.lex-commercial .lex2-lex .com-processo h1{font-size:15px!important;line-height:1.3;letter-spacing:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body.lex-commercial .lex2-lex .com-processo p{display:block!important;margin:0!important;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body.lex-commercial .lex2-lex .com-processo button{flex:none;width:44px;height:44px;border:1px solid var(--line);border-radius:50%;background:transparent;color:var(--text);font-size:20px}
+body.lex-commercial .lex2-lex .lex2-command{padding:9px;gap:8px}
+body.lex-commercial .lex2-lex .lex2-command .lex2-context-chips{padding:0}
+body.lex-commercial .lex2-lex .lex2-context-chips button{min-height:40px;padding:8px 13px;font-size:13px;border-radius:999px}
+body.lex-commercial .lex2-lex .lex2-context-chips button.pick{border-color:var(--accent)}
+body.lex-commercial .lex2-lex .lex2-process-picker[hidden]{display:none}
+body.lex-commercial .lex2-lex .lex2-process-picker>label{font-size:11px}
+body.lex-commercial .lex2-lex .lex2-process-search input{font-size:16px}
+body.lex-commercial .lex2-lex .lex2-process-search button{min-width:40px;min-height:40px;border:0;background:transparent;color:var(--muted);font-size:20px}
+body.lex-commercial .lex2-lex .lex2-process-results button b{font-size:14px}
+body.lex-commercial .lex2-lex .lex2-process-results button small,body.lex-commercial .lex2-lex .lex2-process-result-note{font-size:12px}
+.lex2-mais-avisos>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-size:14px;font-weight:700;color:var(--accent)}
+.lex2-mais-avisos[open]{display:flex;flex-direction:column;gap:8px}
+.lex2-says-actions button.principal,.lex2-context-chips button.principal{background:var(--accent);border-color:var(--accent);color:#fff}
+/* Relatório da auditoria dentro da conversa */
+.lex2-relatorio{max-width:none!important;width:100%}
+.lex2-relatorio-estado{margin:0}
+.lex2-relatorio-titulo{display:block;font-size:16px;margin-bottom:8px}
+.lex2-relatorio-itens{list-style:none;margin:0;padding:0;display:grid;gap:7px}
+.lex2-relatorio-itens li{display:grid;grid-template-columns:20px minmax(0,1fr);gap:6px;line-height:1.45}
+.lex2-relatorio-itens li i{font-style:normal;font-weight:800;color:var(--muted)}
+.lex2-relatorio-itens li.ok i{color:var(--green,#1a7f5a)}
+.lex2-relatorio-itens li.atencao i,.lex2-relatorio-itens li.atencao b{color:var(--red,#b3261e)}
+.lex2-relatorio-texto{margin-top:12px;padding-top:12px;border-top:1px solid var(--line);white-space:pre-wrap;line-height:1.5}
+.lex2-relatorio-nota{margin:12px 0 0!important;font-size:12px;color:var(--muted)}
+/* "Mais": todas as telas, em grupos, com letra que se lê */
+body.lex-commercial .lex2-settings .lex2-mais-titulo{margin:18px 2px 7px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+body.lex-commercial .lex2-settings .lex2-mais{display:grid;grid-template-columns:1fr;gap:0;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--card);margin:0}
+body.lex-commercial .lex2-settings .lex2-mais button{display:grid;grid-template-columns:28px minmax(0,1fr) 16px;align-items:center;gap:12px;width:100%;min-height:58px;padding:9px 14px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;color:var(--text);font-size:18px;text-align:left}
+body.lex-commercial .lex2-settings .lex2-mais button:last-child{border-bottom:0}
+body.lex-commercial .lex2-settings .lex2-mais span{display:grid;gap:1px;min-width:0}
+body.lex-commercial .lex2-settings .lex2-mais strong{font-size:15px;font-weight:650}
+body.lex-commercial .lex2-settings .lex2-mais small{font-size:12.5px;line-height:1.35;color:var(--muted)}
+body.lex-commercial .lex2-settings .lex2-mais b{font-size:18px;font-weight:400;color:var(--muted)}
+@media(min-width:900px){body.lex-commercial .lex2-settings{max-width:760px}}
+/* Listas contínuas, com a busca sempre à mão */
+body.lex-commercial .lex-screen:has(.lex-busca-fixa) .lex-top{position:static}
+body.lex-commercial .lex-busca-fixa{position:sticky;top:0;z-index:15;margin:0 0 10px;box-shadow:0 0 0 8px var(--bg)!important}
+body.lex-commercial .lex-busca-fixa input{font-size:16px}
+.lex-mais-lista{display:grid;justify-items:center;gap:4px;padding:14px 0 6px}
+.lex-mais-lista button{min-height:46px;padding:0 22px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--text);font-size:14px;font-weight:650}
+.lex-mais-lista span{font-size:12px;color:var(--muted)}
+/* Prazo do Diário: texto da intimação ao lado da data */
+.lex-diario-item[hidden]{display:none}
+.lex-diario-folha{display:grid;gap:14px}
+.lex-diario-texto{max-height:38vh;overflow:auto;padding:12px 14px;border:1px solid var(--line,#253041);border-radius:12px;background:var(--card2,transparent)}
+.lex-diario-texto b{display:block;font-size:15px}
+.lex-diario-texto small{display:block;margin:3px 0 8px;font-size:12px;color:var(--muted)}
+.lex-diario-texto p{margin:0;font-size:14.5px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
+.lex-diario-decisao{display:grid;gap:10px;align-content:start}
+.lex-diario-campo{display:grid;gap:6px;font-size:13px;font-weight:700}
+.lex-diario-campo input{min-height:50px;padding:0 13px;border:1px solid var(--line,#253041);border-radius:11px;background:var(--card2,transparent);color:inherit;font-size:17px}
+.lex-diario-segura{display:grid;gap:2px;min-height:48px;padding:9px 13px;border:1px solid var(--line,#253041);border-radius:11px;background:transparent;color:inherit;font-size:14px;font-weight:650;text-align:left}
+.lex-diario-segura small{font-size:12px;font-weight:400;color:var(--muted)}
+@media(min-width:900px){.lex-sheet.larga .lex-sheet-card{max-width:920px}.lex-diario-folha{grid-template-columns:minmax(0,1.35fr) minmax(260px,1fr)}.lex-diario-texto{max-height:60vh}}
+body.lex-commercial .lex2-lex{grid-template-columns:minmax(0,1fr)}
+body.lex-commercial .lex2-lex .lex2-command{grid-template-columns:minmax(0,1fr)}
+body.lex-commercial .lex2-lex .lex2-operational-status b{margin-right:6px}
+body.lex-commercial .lex2-lex .lex-conversation>*,.lex2-briefing>*{flex-shrink:0}
+body.lex-commercial .lex2-says.late .lex2-says-actions button:first-child{color:#fff}

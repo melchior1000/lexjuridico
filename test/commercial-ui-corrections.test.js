@@ -69,12 +69,13 @@ test('navegação comercial possui voltar contextual em vez de forçar início',
   assert.match(js,/class="lex-shell-back" onclick="lexBack\(\)"/);
 });
 
-test('carteira grande usa paginação explícita e não corta silenciosamente em 30',()=>{
+test('carteira grande é lista contínua, com o total à vista, e não corta em silêncio',()=>{
   assert.match(js,/const PROC_PAGE_SIZE=40,DEADLINE_PAGE_SIZE=40/);
   assert.match(js,/function pageSlice\(list,page,size\)/);
-  assert.match(js,/function pagerHtml\(meta,kind\)/);
+  assert.match(js,/function pagerHtml\(meta,kind/);
   assert.match(js,/lexSetProcPage/);
-  assert.match(js,/Página /);
+  assert.match(js,/Mostrar mais /);
+  assert.doesNotMatch(js,/'<b>Página '/,'sem trocar de página (pedido do titular)');
   assert.doesNotMatch(js,/function procRows\(list\)\{return list\.slice\(0,30\)/);
 });
 
@@ -87,7 +88,7 @@ test('processos possuem busca global e acesso aos encerrados (tela enxuta, sem a
   assert.match(js,/responsavel/);
 });
 
-test('prazos também paginam e avisam quando servidor auditável falha',()=>{
+test('prazos também são lista contínua e avisam quando servidor auditável falha',()=>{
   assert.match(js,/lexSetPrazoPage/);
   assert.match(js,/DEADLINE_PAGE_SIZE/);
   assert.match(js,/Não consegui confirmar os prazos auditáveis no servidor/);

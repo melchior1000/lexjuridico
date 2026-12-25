@@ -22,6 +22,6 @@ test('tela do processo tem estilo para todos os blocos e a barra padrão',()=>{
 
 test('dados ausentes não viram "undefined" na tela',()=>{
   const html=read('index.html');
-  assert.match(html,/contatos = Array\.isArray\(lista\)/);
+  assert.match(html,/if\(!Array\.isArray\(lista\)\) throw/);
   assert.match(html,/'Área não informada'/);
 });

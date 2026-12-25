@@ -30,6 +30,7 @@ function sheet(title,onClose){
  setTimeout(()=>{(el.querySelector?.('.lex-sheet-x')||el.querySelector?.('.lex-sheet-card'))?.focus?.()},0);
  return{el,body:el.querySelector('.lex-sheet-body'),close};
 }
+window.lexSheet=sheet; // a mesma folha serve as outras telas (Prazos › Diário)
 async function pullProcs(){try{if(typeof verificarESincronizar==='function')await verificarESincronizar()}catch{/* a sincronização periódica traz depois */}}
 const onHome=()=>!!document.querySelector?.('.lex-today');
 const refreshHome=()=>{if(onHome())today()};

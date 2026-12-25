@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <script src="lib/workflow.js"></script>
-<script src="office-ui.js?v=20261218a"></script>
+<script src="office-ui.js?v=20261225a"></script>
 <link rel="stylesheet" href="office-ui.css">
   <!-- LEX v2 - Build 2026-04-22 21:20 -->
 <meta charset="UTF-8">
@@ -728,9 +728,9 @@ table{max-width:100%;}
       </div>
       <div style="margin-bottom:14px;">
         <label class="login-label" for="login-email" style="font-size:10px;letter-spacing:2px;display:block;margin-bottom:6px;">E-MAIL</label>
-        <input class="login-input" type="email" id="login-email" autocomplete="username" placeholder="seu e-mail (ou deixe vazio e escolha o perfil)" style="width:100%;border-radius:8px;padding:11px 13px;font-family:Arial,Helvetica,sans-serif;font-size:14px;outline:none;" oninput="var p=document.getElementById('login-perfil-box');if(p)p.style.display=this.value.trim()?'none':'block';var d=document.getElementById('login-modo-dica');if(d)d.textContent=this.value.trim()?'Entrando com o seu e-mail e a sua senha.':'Entrando pelo perfil abaixo (Administrador ou Secretária).'" onkeydown="if(event.key==='Enter')fazerLogin()">
+        <input class="login-input" type="email" id="login-email" autocomplete="username" placeholder="seu e-mail" style="width:100%;border-radius:8px;padding:11px 13px;font-family:Arial,Helvetica,sans-serif;font-size:14px;outline:none;" oninput="var p=document.getElementById('login-perfil-box');if(p)p.style.display=this.value.trim()?'none':'block';var d=document.getElementById('login-modo-dica');if(d)d.textContent=this.value.trim()?'Entrando com o seu e-mail e a sua senha.':'Entrando pelo perfil abaixo (Administrador ou Secretária).'" onkeydown="if(event.key==='Enter')fazerLogin()">
       
-        <div id="login-modo-dica" style="font-size:11px;margin-top:6px;opacity:.8;line-height:1.35;">Entrando pelo perfil abaixo (Administrador ou Secretária).</div>
+        <div id="login-modo-dica" style="font-size:12px;margin-top:6px;opacity:.85;line-height:1.35;">Digite o seu e-mail, ou deixe vazio e escolha o perfil abaixo.</div>
       </div>
       <div id="login-perfil-box" style="margin-bottom:14px;">
         <label class="login-label" style="font-size:10px;letter-spacing:2px;display:block;margin-bottom:6px;">PERFIL</label>
@@ -3133,7 +3133,7 @@ function ativarApp(perfil){
   try{ if(globalThis.lexFixText&&lexFixText.aprender){ lexFixText.aprender(getProcs(),'processos'); if(typeof getEscritorio==='function') lexFixText.aprender(getEscritorio(),'escritorio'); } }catch(e){}
   // Limpa a área antes da primeira tela: nada de tela antiga piscando enquanto a nova carrega.
   try{const _c=document.getElementById('content');if(_c){_c.innerHTML='<main class="lex-screen lex-abrindo" aria-busy="true"><p style="padding:48px 16px;text-align:center;color:var(--text3)">Abrindo o escritório…</p></main>';if(typeof lexLimparLegado==='function')lexLimparLegado();}}catch(e){}
-  try{ir(perfil==='admin'?'trabalho':'painel',null);}catch(e){document.getElementById('content').textContent='Não foi possível abrir a central. Recarregue a página.';}
+  try{ir('painel',null);}catch(e){document.getElementById('content').textContent='Não foi possível abrir a central. Recarregue a página.';}
   try{setTimeout(verificarNotificacoes,800);}catch(e){ console.warn('[Lex] Erro silenciado:', (e && e.message) ? e.message : e); }
   setTimeout(iniciarTgPolling,1500);
   setTimeout(verificarBackupAuto,800);
@@ -12327,20 +12327,27 @@ let _centralMsgsCache = [];
 // ═══════════════ AGENDA / CONTATOS ═══════════════
 function _getAgenda(){return JSON.parse(localStorage.getItem('lex_agenda')||'[]');}
 function _salvarAgenda(a){localStorage.setItem('lex_agenda',JSON.stringify(a));}
-function _addContato(c){const a=_getAgenda();const idx=a.findIndex(x=>x.telefone===c.telefone);if(idx>=0){Object.assign(a[idx],c);}else{a.push({...c,id:Date.now(),criado_em:new Date().toISOString()});}a.sort((x,y)=>(x.nome||'').localeCompare(y.nome||''));_salvarAgenda(a);}
+function _mesmoContato(a,b){const t=x=>{const d=String(x?.telefone||'').replace(/\D/g,'');return d.length>=12&&d.startsWith('55')?d.slice(2):d};return t(b)?t(a)===t(b):!!b?.telegram_id&&a?.telegram_id===b.telegram_id;}
+function _addContato(c){const a=_getAgenda();const idx=a.findIndex(x=>_mesmoContato(x,c));if(idx>=0){Object.assign(a[idx],c);}else{a.push({...c,id:Date.now(),criado_em:new Date().toISOString()});}a.sort((x,y)=>(x.nome||'').localeCompare(y.nome||''));_salvarAgenda(a);}
 
 async function renderAgenda(){
   const el = document.getElementById('content');
   el.innerHTML = '<div style="text-align:center;padding:40px;color:var(--text3);">Carregando contatos...</div>';
   
-  // Carrega do backend (Supabase) com fallback localStorage
-  let contatos = [];
+  // Servidor respondeu: a lista dele vale, e o que só existe neste aparelho fica marcado, nunca some.
+  // Servidor falhou: mostra a cópia do aparelho e diz isso.
+  let contatos = [], soAqui = [], semServidor = false;
   try {
     const tk = getAuthToken()||'';
     const r = await fetchComTimeout(SERVIDOR+'/api/contatos',{headers:{'Authorization':'Bearer '+tk}},10000);
-    if(r.ok) { const lista = await r.json(); contatos = Array.isArray(lista) ? lista : (Array.isArray(lista?.contatos) ? lista.contatos : _getAgenda()); _salvarAgenda(contatos); }
-    else { contatos = _getAgenda(); }
-  } catch(e) { contatos = _getAgenda(); }
+    if(!r.ok) throw new Error('HTTP '+r.status);
+    const lista = await r.json();
+    if(!Array.isArray(lista)) throw new Error('resposta inesperada');
+    const tem = c => lista.some(x=>_mesmoContato(x,c));
+    soAqui = _getAgenda().filter(c=>c.so_aqui!==false && !/^ct_/.test(String(c.id||'')) && !tem(c)).map(c=>({...c,so_aqui:true}));
+    contatos = [...lista.map(c=>({...c,so_aqui:false})),...soAqui];
+    _salvarAgenda(contatos);
+  } catch(e) { contatos = _getAgenda(); semServidor = true; }
   
 
   
@@ -12353,6 +12360,8 @@ async function renderAgenda(){
       <button class="btn-primary" onclick="abrirNovoContato()" style="font-size:12px;padding:9px 16px;">+ Novo Contato</button>
     </div>
     <div style="font-size:11px;color:var(--text3);margin-bottom:10px;">${contatos.length} contato${contatos.length!==1?'s':''} na agenda</div>
+    ${semServidor?'<div class="lex-warning">Não consegui falar com o servidor. Esta é a cópia deste aparelho.</div>':''}
+    ${soAqui.length?'<div class="lex-warning">'+soAqui.length+(soAqui.length===1?' contato está':' contatos estão')+' só neste aparelho. <button class="btn-primary" style="font-size:12px;padding:8px 14px;margin-left:6px" onclick="guardarContatosNoServidor()">Guardar no escritório</button></div>':''}
   </div>
   <div id="agenda-lista"></div>
   
@@ -12372,7 +12381,7 @@ async function renderAgenda(){
       <div class="fg" style="margin-bottom:10px;"><label class="fl">Processo vinculado</label>
         <select class="fi" id="ct-processo" style="font-size:13px;">
           <option value="">— Nenhum —</option>
-          ${procs.map(p=>'<option value="'+p.id+'">'+p.nome+' ('+p.numero+')</option>').join('')}
+          ${procs.map(p=>'<option value="'+lexEscape(p.id)+'">'+lexEscape(p.nome)+' ('+lexEscape(p.numero)+')</option>').join('')}
         </select>
       </div>
       <div class="fg" style="margin-bottom:14px;"><label class="fl">Observações</label><textarea class="fi" id="ct-obs" placeholder="Notas sobre o cliente..." rows="2" style="font-size:13px;resize:vertical;"></textarea></div>
@@ -12393,24 +12402,28 @@ function _renderListaAgenda(contatos, procs){
     box.innerHTML='<div style="text-align:center;padding:40px;color:var(--text3);">Nenhum contato cadastrado.<br><br>Contatos são adicionados automaticamente quando um cliente entra pelo WhatsApp (/novocaso) ou você pode adicionar manualmente.</div>';
     return;
   }
+  // Tudo que vem do contato entra escapado; os botões levam os dados em data-* e a função do
+  // clique lê de lá (nome com apóstrofo, "D'Ávila", quebrava o onclick montado com texto).
+  const e = _escHtml;
   box.innerHTML = contatos.map(c => {
     const proc = c.processo_id ? procs.find(p=>p.id==c.processo_id) : null;
-    const procTxt = proc ? '<span style="font-size:10px;background:color-mix(in srgb, var(--accent) 13%, transparent);color:var(--accent);padding:2px 8px;border-radius:10px;">📁 '+proc.nome+'</span>' : '';
-    return '<div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:14px 16px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;" data-nome="'+(c.nome||'').toLowerCase()+'">'
+    const procTxt = proc ? '<span style="font-size:10px;background:color-mix(in srgb, var(--accent) 13%, transparent);color:var(--accent);padding:2px 8px;border-radius:10px;">📁 '+e(proc.nome)+'</span>' : '';
+    const botao = (dest, canal, rotulo) => '<button class="btn-outline" style="font-size:11px;padding:6px 10px;" data-dest="'+e(dest)+'" data-nome="'+e(c.nome||'')+'" data-canal="'+canal+'" onclick="enviarMsgAgendaBotao(this)">'+rotulo+'</button>';
+    return '<div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:14px 16px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;" data-nome="'+e((c.nome||'').toLowerCase())+'">'
       +'<div style="min-width:0;flex:1;">'
-      +'<div style="font-size:14px;font-weight:600;color:var(--text);margin-bottom:2px;">'+( c.nome||'Sem nome')+'</div>'
+      +'<div style="font-size:14px;font-weight:600;color:var(--text);margin-bottom:2px;">'+e(c.nome||'Sem nome')+'</div>'
       +'<div style="font-size:12px;color:var(--text2);display:flex;gap:10px;flex-wrap:wrap;align-items:center;">'
-      +(c.telefone ? '<span>📱 '+c.telefone+'</span>' : '')
-      +(c.telegram_id ? '<span>✈️ '+c.telegram_id+'</span>' : '')
-      +(c.email ? '<span>📧 '+c.email+'</span>' : '')
+      +(c.telefone ? '<span>📱 '+e(c.telefone)+'</span>' : '')
+      +(c.telegram_id ? '<span>✈️ '+e(c.telegram_id)+'</span>' : '')
+      +(c.email ? '<span>📧 '+e(c.email)+'</span>' : '')
       +'</div>'
       +(procTxt ? '<div style="margin-top:4px;">'+procTxt+'</div>' : '')
-      +(c.obs ? '<div style="font-size:11px;color:var(--text3);margin-top:4px;">'+c.obs+'</div>' : '')
+      +(c.obs ? '<div style="font-size:11px;color:var(--text3);margin-top:4px;">'+e(c.obs)+'</div>' : '')
       +'</div>'
       +'<div style="display:flex;gap:6px;flex-shrink:0;">'
-      +(c.telefone ? '<button class="btn-outline" style="font-size:11px;padding:6px 10px;" onclick="enviarMsgAgenda(\''+c.telefone+'\',\''+( c.nome||'')+'\',\'whatsapp\')">💬 WhatsApp</button>' : '')
-      +(c.telegram_id ? '<button class="btn-outline" style="font-size:11px;padding:6px 10px;" onclick="enviarMsgAgenda(\''+c.telegram_id+'\',\''+(c.nome||'')+'\',\'telegram\')">✈️ Telegram</button>' : '')
-      +'<button class="btn-outline" style="font-size:11px;padding:6px 8px;color:var(--red);border-color:color-mix(in srgb, var(--red) 20%, transparent);" onclick="removerContato('+c.id+')">✕</button>'
+      +(c.telefone ? botao(c.telefone, 'whatsapp', '💬 WhatsApp') : '')
+      +(c.telegram_id ? botao(c.telegram_id, 'telegram', '✈️ Telegram') : '')
+      +'<button class="btn-outline" style="font-size:11px;padding:6px 8px;color:var(--red);border-color:color-mix(in srgb, var(--red) 20%, transparent);" data-id="'+e(c.id)+'" onclick="removerContato(this.dataset.id)">✕</button>'
       +'</div></div>';
   }).join('');
 }
@@ -12431,7 +12444,7 @@ function fecharModalContato(){
   if(m) m.style.display='none';
 }
 
-function salvarContato(){
+async function salvarContato(){
   const nome = document.getElementById('ct-nome')?.value?.trim()||'';
   const whatsapp = document.getElementById('ct-whatsapp')?.value?.trim()||'';
   const telegram = document.getElementById('ct-telegram')?.value?.trim()||'';
@@ -12441,20 +12454,55 @@ function salvarContato(){
   const obs = document.getElementById('ct-obs')?.value?.trim()||'';
   if(!nome){toast('Informe o nome do contato','erro');return;}
   if(!whatsapp && !telegram){toast('Informe WhatsApp ou Telegram','erro');return;}
-  _addContato({nome, telefone:whatsapp, telegram_id:telegram, cpf, email, processo_id:procId?parseInt(procId):null, obs});
-  fecharModalContato();
-  renderAgenda();
-  toast('✓ Contato salvo!','ok');
+  const proc=procId?getProcs().find(p=>String(p.id)===String(procId)):null;
+  const contato={nome, telefone:whatsapp, telegram_id:telegram, cpf, email, processo_id:procId||null, processo_nome:proc?.nome||null, obs};
+  try{
+    const r=await _apiContatos('',contato);
+    _addContato({...(r.contatos?.[0]||contato),so_aqui:false});
+    fecharModalContato();
+    await renderAgenda();
+    toast('✓ Contato salvo no escritório.','ok');
+  }catch(e){
+    // 4xx: o servidor recusou os dados, e a ficha fica aberta para corrigir. Sem servidor: guarda aqui e diz.
+    if(e.status>=400&&e.status<500){toast(e.message,'erro');return;}
+    _addContato({...contato,so_aqui:true});
+    fecharModalContato();
+    await renderAgenda();
+    toast('Guardei só neste aparelho: o servidor não confirmou. Abra Contatos mais tarde para enviar.','erro');
+  }
+}
+async function _apiContatos(rota,dados){
+  const r=await fetchComTimeout(SERVIDOR+'/api/contatos'+rota,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+(getAuthToken()||'')},body:JSON.stringify(dados)},15000);
+  const d=await r.json().catch(()=>({}));
+  if(!r.ok) throw Object.assign(new Error(d.error||'O servidor não confirmou.'),{status:r.status});
+  return d;
+}
+async function guardarContatosNoServidor(){
+  const pend=_getAgenda().filter(c=>c.so_aqui);
+  if(!pend.length) return;
+  try{
+    await _apiContatos('',{contatos:pend});
+    _salvarAgenda(_getAgenda().filter(c=>!c.so_aqui));
+    await renderAgenda();
+    toast('✓ '+pend.length+(pend.length===1?' contato guardado':' contatos guardados')+' no escritório.','ok');
+  }catch(e){toast(e.message+' Eles continuam neste aparelho.','erro');}
 }
 
-function removerContato(id){
+async function removerContato(id){
   if(!confirm('Remover contato?')) return;
-  const a = _getAgenda().filter(c=>String(c.id)!==String(id));
-  _salvarAgenda(a);
-  renderAgenda();
+  const alvo=_getAgenda().find(c=>String(c.id)===String(id));
+  try{ if(!alvo?.so_aqui) await _apiContatos('/remover',{id}); }
+  catch(e){ if(e.status!==404){ toast('Não removi: '+e.message,'erro'); return; } }
+  _salvarAgenda(_getAgenda().filter(c=>String(c.id)!==String(id)));
+  await renderAgenda();
   toast('Contato removido','ok');
 }
 
+// Clique nos botões da lista de contatos: os dados vêm dos data-* do próprio botão.
+function enviarMsgAgendaBotao(btn){
+  const d = btn?.dataset || {};
+  return enviarMsgAgenda(d.dest||'', d.nome||'', d.canal||'');
+}
 async function enviarMsgAgenda(dest, nome, canal){
   const msg = prompt('Mensagem para ' + nome + ':');
   if(!msg) return;

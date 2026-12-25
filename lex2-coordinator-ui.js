@@ -93,19 +93,19 @@ function searchProcesses(query,limit=12){
   }
   return rows.filter(p=>processSearchText(p).includes(q)).slice(0,limit);
 }
+// O processo da conversa: escolhido, aparece no alto com o ×; sem escolha, a busca só abre quando
+// a pessoa toca em "Escolher processo" (a tela é da conversa, não do formulário).
 function processPickerHtml(id){
-  const p=procs().find(x=>String(x.id)===String(id||''));
-  return '<div class="lex2-process-picker">'
+  return '<div class="lex2-process-picker" id="lex2-process-picker" hidden>'
     +'<label for="lex-process-search">Processo da conversa</label>'
-    +(p?'<div class="lex2-process-selected"><span><b>'+esc(safeLabel(p))+'</b><small>'+esc(p.numero||'sem número')+'</small></span><button type="button" onclick="lexClearProcessContext()" aria-label="Remover processo do contexto">×</button></div>':'')
-    +'<div class="lex2-process-search"><span>⌕</span><input id="lex-process-search" type="search" autocomplete="off" placeholder="'+(p?'Trocar processo…':'Buscar por CNJ, cliente, parte ou nome…')+'" oninput="lexSearchProcessContext(this.value)" onfocus="lexSearchProcessContext(this.value)"></div>'
-    +'<input id="lex-chat-process" type="hidden" value="'+esc(String(id||''))+'">'
+    +'<div class="lex2-process-search"><span>⌕</span><input id="lex-process-search" type="search" autocomplete="off" placeholder="'+(id?'Trocar processo…':'Buscar por CNJ, cliente, parte ou nome…')+'" oninput="lexSearchProcessContext(this.value)" onfocus="lexSearchProcessContext(this.value)"><button type="button" onclick="lexToggleProcessPicker(false)" aria-label="Fechar a busca">×</button></div>'
     +'<div id="lex-process-results" class="lex2-process-results" role="listbox" aria-label="Resultados da busca"></div>'
-    +'</div>';
+    +'</div>'
+    +'<input id="lex-chat-process" type="hidden" value="'+esc(String(id||''))+'">';
 }
-function dock(){return '<nav class="lex-dock"><button onclick="lexHome()"><b>⌂</b><span>Início</span></button><button onclick="lexProcessos()"><b>▣</b><span>Processos</span></button><button class="lex-main on" onclick="lexChat()"><b>◉</b><span>LEX</span></button><button onclick="lexPrazos()"><b>◷</b><span>Prazos</span></button><button onclick="lexMais()"><b>☰</b><span>Mais</span></button></nav>'}
+function dock(on){return '<nav class="lex-dock"><button onclick="lexHome()"><b>⌂</b><span>Início</span></button><button onclick="lexProcessos()"><b>▣</b><span>Processos</span></button><button class="lex-main'+(on?'':' on')+'" onclick="lexChat()"><b>◉</b><span>LEX</span></button><button onclick="lexPrazos()"><b>◷</b><span>Prazos</span></button><button '+(on==='mais'?'class="on" ':'')+'onclick="lexMais()"><b>☰</b><span>Mais</span></button></nav>'}
 function chips(id){
-  if(!id)return '<nav class="lex2-context-chips" aria-label="Ações do escritório"><button type="button" onclick="lex2Prefill(\'O que precisa de mim agora?\')">O que precisa de mim</button><button type="button" onclick="lexProcessos()">Processos</button><button type="button" onclick="lexPrazos()">Prazos</button><button type="button" onclick="lexChannel(\'all\')">Mensagens</button><button type="button" onclick="lex2Prefill(\'Quero cadastrar cliente, caso ou processo. Diga o que falta e encaminhe ao Cadastro.\')">Cadastros</button><button type="button" onclick="lex2Prefill(\'Explique os setores do escritório e o que cada um tem para fazer agora.\')">Setores</button></nav>';
+  if(!id)return '<nav class="lex2-context-chips" aria-label="Ações do escritório"><button type="button" class="pick" onclick="lexToggleProcessPicker()">⚖ Escolher processo</button><button type="button" onclick="lex2Prefill(\'O que precisa de mim agora?\')">O que precisa de mim</button><button type="button" onclick="lexProcessos()">Processos</button><button type="button" onclick="lexPrazos()">Prazos</button><button type="button" onclick="lexChannel(\'all\')">Mensagens</button><button type="button" onclick="lex2Prefill(\'Quero cadastrar cliente, caso ou processo. Diga o que falta e encaminhe ao Cadastro.\')">Cadastros</button></nav>';
   const c=[
     ['Análise do processo','Analise integralmente o processo selecionado: situação, últimos andamentos, pontos fortes e fracos, pendências, risco e próximos passos. Não invente fato nem prazo.'],
     ['Perfil do magistrado','Analise o perfil/padrão decisório do magistrado deste processo usando somente decisões identificadas e fontes verificáveis. Mostre fundamentos recorrentes, provas valorizadas, teses acolhidas/rejeitadas e os limites da amostra.'],
@@ -114,16 +114,20 @@ function chips(id){
     ['Jurisprudência','Pesquise jurisprudência atual e relevante para este caso.'],
     ['Levar para perícia','Levar para perícia este processo e dizer o que falta.']
   ];
-  return '<div class="lex2-context-chips">'+c.map(([label,prompt])=>'<button type="button" onclick="lex2Prefill(\''+esc(prompt)+'\')">'+esc(label)+'</button>').join('')+'</div>'
+  return '<div class="lex2-context-chips"><button type="button" class="pick" onclick="lexToggleProcessPicker()">⚖ Trocar processo</button><button type="button" class="principal" onclick="lexAuditarPeca()">📄 Auditar peça</button>'+c.map(([label,prompt])=>'<button type="button" onclick="lex2Prefill(\''+esc(prompt)+'\')">'+esc(label)+'</button>').join('')+'</div>'
+}
+function welcome(id){
+  return '<div class="lex-msg bot lex2-welcome"><b>'+(id?'Vamos resolver este processo.':'O que precisamos resolver?')+'</b><br>Estou aqui. Dê a ordem em linguagem normal: eu acho o processo, aciono quem precisa e volto com o resultado. Se depender de você, digo quem, o quê e qual ação está pendente.</div>';
 }
 function history(id){
   try{
     const saved=JSON.parse(sessionStorage.getItem('lex_chat_history_'+(id?'process_'+id:'general'))||'[]');
     const rows=(Array.isArray(saved)?saved:[]).filter(m=>m&&['user','assistant'].includes(m.role)&&typeof m.content==='string').slice(-20);
-    if(!rows.length)return '<div class="lex-msg bot lex2-welcome"><b>Eu recebo a ordem na porta do escritório.</b><br>Estou aqui. Dê a ordem em linguagem normal. Diga o que quer, para qual cliente ou processo e como quer que eu execute. Eu consulto o banco processual, escolho o setor certo, encaminho e acompanho. Você não precisa procurar agente ou departamento. Se eu precisar de uma decisão sua, vou dizer exatamente quem, o quê e qual ação está pendente.</div>';
+    if(!rows.length)return welcome(id);
     return rows.map(m=>'<div class="lex-msg '+(m.role==='user'?'me':'bot')+'">'+esc(m.content)+'</div>').join('')
-  }catch{return '<div class="lex-msg bot lex2-welcome">Estou aqui. Dê a ordem em linguagem normal; eu localizo o processo no banco e coordeno o setor responsável. Se eu precisar de uma decisão sua, vou dizer exatamente quem, o quê e qual ação está pendente.</div>'}
+  }catch{return welcome(id)}
 }
+function conversou(id){try{const v=JSON.parse(sessionStorage.getItem('lex_chat_history_'+(id?'process_'+id:'general'))||'[]');return Array.isArray(v)&&v.length>0}catch{return false}}
 function render(selectedId){
   const id=consumeContext(selectedId),p=procs().find(x=>String(x.id)===id);
   const host=document.getElementById('content');if(!host)return;
@@ -131,16 +135,16 @@ function render(selectedId){
   document.body.classList.add('lex-commercial','lex2-core','lex2-coordinator');
   host.innerHTML='<main class="lex-screen lex2-lex">'
     +'<header class="lex-top"><div class="lex-brand-stack" style="display:flex;flex-direction:column;align-items:flex-start"><div><strong>LEX</strong><small>COORDENADOR DO ESCRITÓRIO</small></div>'+(typeof lexAvisoHtml==='function'?lexAvisoHtml():'')+'</div><div class="lex-top-actions"><span class="lex2-autonomy" title="O LEX executa as tarefas; atos externos e protocolo dependem da sua aprovação">EXECUTA · APROVA</span><button onclick="lexToggleTheme()" aria-label="Tema">◐</button><button onclick="lexMais()" aria-label="Mais opções">☰</button></div></header>'
-    +'<section class="lex2-lex-head"><small>'+(p?'PROCESSO EM CONTEXTO':'PORTA DO ESCRITÓRIO')+'</small><h1>'+(p?'Vamos resolver este processo.':'O que precisamos resolver?')+'</h1><p>'+(p?esc(safeLabel(p)+(p.numero?' · '+p.numero:'')):'Dê a ordem. O banco de processos permanece no centro; eu identifico o assunto, escolho entre os 9 setores oficiais, encaminho e devolvo o resultado aqui.')+'</p><div id="lex2-operational-status" class="lex2-operational-status" role="status">Conferindo o estado do escritório…</div></section>'
-    // Mapas de setores e especialistas ficam recolhidos: a conversa é a tela, não o painel.
-    +'<section class="lex2-office-tools">'+chips(id)+'<details class="lex2-tools-details"><summary>Setores e especialistas do escritório</summary>'+officeMap()+specialistMap()+'</details></section>'
+    // Uma linha de estado; com processo, o nome dele e o × para voltar à conversa geral.
+    +(p?'<section class="lex2-lex-head com-processo"><span><small>PROCESSO EM CONTEXTO</small><h1>'+esc(safeLabel(p))+'</h1><p>'+esc([p.numero,p.cliente].filter(Boolean).join(' · ')||'sem número')+'</p></span><button type="button" onclick="lexClearProcessContext()" aria-label="Tirar o processo da conversa">×</button></section>'
+      :'<section class="lex2-lex-head"><div id="lex2-operational-status" class="lex2-operational-status" role="status">Conferindo o estado do escritório…</div></section>')
     +'<section id="lex-conversation" class="lex-conversation" role="log" aria-label="Conversa com o LEX" aria-live="polite">'+(id?'':'<div id="lex2-briefing" class="lex2-briefing"><div class="lex-msg bot lex2-briefing-wait">Um instante. Estou lendo o estado do escritório.</div></div>')+history(id)+'</section>'
     +'<form class="lex2-command" onsubmit="return lexSendChat(event)">'
-    +processPickerHtml(id)
-    +'<div class="lex2-command-row"><button class="lex2-attach" data-lex-attachment type="button" aria-label="Anexar documento ao processo">＋</button><textarea id="lex-chat-input" aria-label="Sua ordem ao LEX" rows="2" onkeydown="lexChatTecla(event)" placeholder="Dê uma ordem ao LEX…"></textarea><button class="lex2-send" type="submit" aria-label="Enviar">↑</button></div>'
-    +'<small class="lex2-command-note">Ex.: “LEX, quero X no processo Y, faça desse jeito Z”. O banco processual é preservado; eu encaminho internamente. Atos críticos continuam sujeitos à autorização humana.</small></form>'
+    +chips(id)+processPickerHtml(id)
+    +'<div class="lex2-command-row"><button class="lex2-attach" data-lex-attachment type="button" aria-label="Anexar documento ou planilha">＋</button><textarea id="lex-chat-input" aria-label="Sua ordem ao LEX" rows="2" onkeydown="lexChatTecla(event)" placeholder="Dê uma ordem ao LEX…"></textarea><button class="lex2-send" type="submit" aria-label="Enviar">↑</button></div></form>'
     +dock()+'</main>';
-  setTimeout(()=>{const conv=document.getElementById('lex-conversation');if(conv)conv.scrollTop=conv.scrollHeight;if(id)refreshOperationalStatus();else renderBriefing()},40)
+  // Conversa já começada: abre no fim. Sem conversa: abre no alto, onde estão os avisos do LEX.
+  setTimeout(()=>{const conv=document.getElementById('lex-conversation');if(conv)conv.scrollTop=conversou(id)?conv.scrollHeight:0;if(!id)renderBriefing();window.lexRetomarTarefa?.(id)},40)
 }
 // O LEX fala primeiro: cada aviso é uma mensagem com o botão que executa a ação
 // (mesmo caminho das ordens do WhatsApp/Telegram). Só prazo confirmado vira urgência.
@@ -149,14 +153,31 @@ async function renderBriefing(){
   let b;
   try{b=await window.lexBriefing()}catch(e){box.innerHTML='<div class="lex-msg bot">Não consegui ler o estado do escritório agora. Não vou interpretar ausência de dado como ausência de problema.</div>';return}
   if(!box.isConnected)return;
-  const items=(b.messages||[]).filter(m=>m.actions&&m.actions.length);
-  const html=items.map(m=>'<div class="lex-msg bot lex2-says '+esc(m.tone||'info')+'"><p>'+esc(m.text)+'</p><div class="lex2-says-actions">'+m.actions.map(a=>'<button type="button" onclick="'+esc(a.onclick)+'">'+esc(a.label)+'</button>').join('')+'</div></div>').join('');
+  // O que vence vem primeiro; o que falta ligar vem depois. Quatro avisos à vista, o resto num toque.
+  const peso={late:0,urgent:1,soon:2,ok:3,info:4,warn:5};
+  const items=(b.messages||[]).filter(m=>m.actions&&m.actions.length).map((m,i)=>[m,i]).sort((x,y)=>(peso[x[0].tone]??4)-(peso[y[0].tone]??4)||x[1]-y[1]).map(x=>x[0]);
+  const cartao=m=>'<div class="lex-msg bot lex2-says '+esc(m.tone||'info')+'"><p>'+esc(m.text)+'</p><div class="lex2-says-actions">'+m.actions.map(a=>'<button type="button" onclick="'+esc(a.onclick)+'">'+esc(a.label)+'</button>').join('')+'</div></div>';
+  const resto=items.slice(4);
+  const html=items.slice(0,4).map(cartao).join('')+(resto.length?'<details class="lex2-mais-avisos"><summary>Mais '+resto.length+' aviso'+(resto.length===1?'':'s')+'</summary>'+resto.map(cartao).join('')+'</details>':'');
   const failed=b.failures&&b.failures.length?'<div class="lex-msg bot lex2-says warn"><p>Não consegui ler '+esc(b.failures.join(', '))+'. Não vou interpretar ausência de dado como ausência de problema.</p></div>':'';
   // Sem leitura completa não se afirma "nada exige você": ausência de dado não é ausência de problema.
   const needsYou=(b.messages||[]).some(m=>m?.needsYou===true);
-  box.innerHTML=failed+html+((needsYou||failed)?'':'<div class="lex-msg bot lex2-says ok"><p>Nada exige você agora. Aviso aqui e no WhatsApp quando chegar intimação, prazo ou mensagem de cliente.</p></div>');
+  box.innerHTML=failed+html+((needsYou||failed)?'':'<div class="lex-msg bot lex2-says ok"><p>Nada exige você agora. <span id="lex2-aviso-onde">'+esc(avisoOnde())+'</span> quando chegar intimação, prazo ou mensagem de cliente.</p></div>')+'<div id="lex2-canais"></div>';
+  conferirCanais();
   const status=document.getElementById('lex2-operational-status');
   if(status&&b.status)status.innerHTML='<b>LEX</b><span>'+esc(b.status)+' · '+esc(b.active.length)+' processo'+(b.active.length===1?'':'s')+' acompanhado'+(b.active.length===1?'':'s')+'.</span>';
+}
+const avisoOnde=()=>typeof window.lexAvisoOnde==='function'?window.lexAvisoOnde():'Aviso aqui';
+// Canal de aviso fora do ar é dito na conversa, com o botão que leva à tela de ligar.
+async function conferirCanais(){
+  if(typeof window.lexConferirCanais!=='function')return;
+  const c=await window.lexConferirCanais();
+  const onde=document.getElementById('lex2-aviso-onde');if(onde)onde.textContent=window.lexAvisoOnde(c);
+  const box=document.getElementById('lex2-canais');if(!box)return;
+  const fora=[['WhatsApp','whatsapp',c.whatsapp],['Telegram','telegram',c.telegram]].filter(x=>x[2]===false);
+  if(!fora.length){box.innerHTML='';return}
+  const nomes=fora.map(x=>x[0]).join(' e ');
+  box.innerHTML='<div class="lex-msg bot lex2-says warn"><p>'+esc(nomes)+(fora.length>1?' estão desligados':' está desligado')+': por '+(fora.length>1?'eles':'ele')+' eu não consigo avisar você nem falar com cliente.</p><div class="lex2-says-actions">'+fora.map(x=>'<button type="button" onclick="ir(\''+x[1]+'\')">Ver '+esc(x[0])+'</button>').join('')+'</div></div>';
 }
 async function refreshOperationalStatus(){
   const box=document.getElementById('lex2-operational-status');if(!box)return;
@@ -180,19 +201,48 @@ window.lexSearchProcessContext=function(query){
     +(procs().length>12?'<small class="lex2-process-result-note">Mostrando no máximo 12 resultados. Refine a busca para localizar outro processo.</small>':'');
   box.classList.toggle('open',rows.length>0);
 };
-window.lexChooseProcessContext=function(id){rememberProcess(id);window.lexSelectChatProcess?.(id);render(id)};
+window.lexToggleProcessPicker=function(abrir){
+  const box=document.getElementById('lex2-process-picker');if(!box)return;
+  const mostrar=typeof abrir==='boolean'?abrir:box.hidden;
+  box.hidden=!mostrar;
+  if(mostrar)document.getElementById('lex-process-search')?.focus?.();
+  else document.getElementById('lex-process-results')?.classList?.toggle('open',false);
+};
+window.lexChooseProcessContext=function(id){rememberProcess(id);window.lexSelectChatProcess?.(id);render(id);window.lexProcessoEscolhido?.(id)};
 window.lexClearProcessContext=function(){window.lexSelectChatProcess?.('');render('')};
+// "Mais": todas as telas do LEX, por assunto. A lista sai do roteador único (lex-nav.js), então
+// tela nova aparece aqui sozinha; as de administrador só para quem é. Início, Processos e Prazos já
+// estão na barra de baixo e não se repetem.
+const MAIS_GRUPOS=[
+  ['Acompanhar',['recibos','trabalho','recepcao','mensagens','calendario','estatisticas']],
+  ['Produzir',['peticao','pericia','juris','juizes']],
+  ['Cadastrar',['agenda','autuacao','preparacao','processos_admin']],
+  ['Configurar',['escritorio','whatsapp','telegram','pje','senhas']]
+];
+const MAIS_FORA=['painel','processos','prazos'];
+const MAIS_DICA={recibos:'Mensagens, andamentos, prazos e tarefas de hoje',trabalho:'Entregas em andamento e minutas para revisar',recepcao:'Clientes que chegaram e esperam resposta',mensagens:'O que entrou e saiu pelos canais',calendario:'Prazos e compromissos por dia',estatisticas:'Números da carteira',
+  peticao:'Petições, recursos e minutas',pericia:'Cálculos, quesitos e laudos',juris:'Pesquisa de decisões',juizes:'Como cada julgador decide',agenda:'Clientes e telefones',autuacao:'Casos novos e documentos',preparacao:'O que falta para distribuir',processos_admin:'INSS, Receita e outros órgãos',
+  escritorio:'Setores e atividade dos agentes',whatsapp:'Ligar e conferir o número',telegram:'Ligar e conferir o bot',pje:'Tribunais ligados ao LEX',senhas:'Trocar senha e e-mail de entrada'};
+const maisLinha=(acao,icone,titulo,dica)=>'<button type="button" onclick="'+acao+'">'+esc(icone)+'<span><strong>'+esc(titulo)+'</strong><small>'+esc(dica)+'</small></span><b>›</b></button>';
+function maisHtml(){
+  const nav=window.lexNav,rotas=Array.isArray(nav?.rotas)?nav.rotas:[];
+  // Sem permissão conhecida, não mostra tela de administrador (o servidor também barra).
+  let admin=false;try{admin=typeof window.podeConfig==='function'?!!window.podeConfig():true}catch{admin=false}
+  const vistas=new Set(MAIS_FORA);
+  const linha=r=>{vistas.add(r.id);return maisLinha('ir(\''+esc(r.id)+'\')',r.icone||'›',r.titulo,MAIS_DICA[r.id]||'')};
+  const extras={Configurar:maisLinha('lexOab()','⚖','Diário, PJe e eproc','OAB ligada e fontes oficiais')+maisLinha('lexEquipe()','👥','Equipe e acessos','Contas, senhas e desligamento')+(admin?maisLinha("abrirCentroDados()",'💾','Centro de Dados','Cópia de segurança e importação'):'')};
+  const grupo=(titulo,itens,extra)=>itens||extra?'<h2 class="lex2-mais-titulo">'+esc(titulo)+'</h2><div class="lex-menu lex2-mais">'+itens+(extra||'')+'</div>':'';
+  const partes=MAIS_GRUPOS.map(([titulo,ids])=>grupo(titulo,ids.map(id=>rotas.find(r=>r.id===id)).filter(r=>r&&(!r.admin||admin)).map(linha).join(''),extras[titulo]));
+  const novas=rotas.filter(r=>!vistas.has(r.id)&&!MAIS_GRUPOS.some(g=>g[1].includes(r.id))&&(!r.admin||admin)).map(linha).join('');
+  return partes.join('')+grupo('Outras telas',novas);
+}
 function settings(){
   const host=document.getElementById('content');if(!host)return;
-  host.innerHTML='<main class="lex-screen lex2-settings"><header class="lex-top"><div><strong>Ajustes do escritório</strong><small>INFRAESTRUTURA</small>'+(typeof lexAvisoHtml==='function'?lexAvisoHtml():'')+'</div><div class="lex-top-actions"><button onclick="lexChat()" aria-label="Voltar ao LEX">‹</button></div></header>'
-    +'<section class="lex2-settings-grid">'
-    +'<button onclick="lexRecibos()"><b>O que o LEX fez hoje</b><small>Recibos: mensagens, andamentos, prazos e tarefas, com hora e autorização.</small></button>'
-    +'<button onclick="lexTarefas()"><b>Tarefas</b><small>Entregas em andamento e minutas para sua revisão.</small></button>'
-    +'<button onclick="lexEquipe()"><b>Equipe e acessos</b><small>Contas, sênior, senhas e desligamento.</small></button>'
-    +'<button onclick="lexOab()"><b>Diário, PJe e eproc</b><small>Fontes oficiais e conexões judiciais.</small></button>'
-    +'<button onclick="lexChannel(\'all\')"><b>WhatsApp e Telegram</b><small>Conversas e atendimento do escritório.</small></button>'
-    +'<button onclick="goLex(\'escritorio\')"><b>Configurações</b><small>Dados e preferências do escritório.</small></button>'
-    +'</section>'+dock()+'</main>';
+  host.innerHTML='<main class="lex-screen lex2-settings"><header class="lex-top"><div><strong>Mais</strong><small>TODAS AS TELAS</small>'+(typeof lexAvisoHtml==='function'?lexAvisoHtml():'')+'</div><div class="lex-top-actions"><button onclick="lexChat()" aria-label="Voltar ao LEX">‹</button></div></header>'
+    +maisHtml()
+    // Mapa de setores e agentes: consulta, não menu. Fica aqui, fora da conversa.
+    +'<section class="lex2-office-tools"><details class="lex2-tools-details"><summary>Setores e especialistas do escritório</summary>'+officeMap()+specialistMap()+'</details></section>'
+    +dock('mais')+'</main>';
 }
 function patch(){
   window.lexChat=render;

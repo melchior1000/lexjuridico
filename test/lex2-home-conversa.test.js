@@ -43,7 +43,7 @@ test('lexHome e lexChat abrem a mesma conversa; avisos do LEX entram no topo com
   b.ctx.window.lexHome();
   assert.match(b.host.innerHTML,/EXECUTA · APROVA/);
   assert.match(b.host.innerHTML,/id="lex2-briefing"/);
-  assert.match(b.host.innerHTML,/<details class="lex2-tools-details"><summary>Setores e especialistas/,'mapas recolhidos');
+  assert.doesNotMatch(b.host.innerHTML,/Setores e especialistas/,'o mapa de setores saiu da conversa: fica em Mais');
   assert.match(b.host.innerHTML,/Dê uma ordem ao LEX/);
   await b.flush(); // renderBriefing + refreshOperationalStatus
   const briefing=b.byId('lex2-briefing').innerHTML;

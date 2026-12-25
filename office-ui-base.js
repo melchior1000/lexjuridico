@@ -29,6 +29,24 @@ function lexRefreshCurrent() {
   if(typeof pag!=='undefined' && pag==='trabalho') renderTrabalho();
   else if(typeof ir==='function' && typeof pag!=='undefined') ir(pag,null);
 }
+// Por onde o LEX consegue avisar AGORA. Nenhuma tela promete "aviso no WhatsApp" sem conferir:
+// null = ainda não conferido (ou sem permissão para ver); true/false = resposta do servidor.
+let lexCanaisEstado={whatsapp:null,telegram:null,em:0};
+async function lexConferirCanais(){
+  if(Date.now()-lexCanaisEstado.em<300000)return lexCanaisEstado;
+  try{
+    const d=await lexApi('/api/integracoes/status',{timeoutMs:45000});
+    const ligado=x=>x&&typeof x.conectado==='boolean'?x.conectado:null;
+    lexCanaisEstado={whatsapp:ligado(d?.whatsapp),telegram:ligado(d?.telegram),em:Date.now()};
+  }catch{lexCanaisEstado={whatsapp:null,telegram:null,em:0}}
+  return lexCanaisEstado;
+}
+// "Aviso aqui e no Telegram quando …": só cita canal confirmado como ligado.
+function lexAvisoOnde(c=lexCanaisEstado){
+  const on=[['Telegram',c.telegram],['WhatsApp',c.whatsapp]].filter(x=>x[1]===true).map(x=>x[0]);
+  return 'Aviso aqui'+(on.length===2?', no '+on[0]+' e no '+on[1]:on.length?' e no '+on[0]:'');
+}
+window.lexConferirCanais=lexConferirCanais;window.lexAvisoOnde=lexAvisoOnde;
 function lexTaskCard(t) {
   const done=['concluida','aguardando_revisao'].includes(t.status);
   return `<article class="work-task"><div class="work-task-head"><strong>${lexEscape(t.processo_nome||t.instrucao||t.tipo)}</strong><span class="work-state ${done?'ready':''}">${lexEscape(lexTaskStatus[t.status]||t.status)}</span></div>
@@ -82,7 +100,7 @@ function lexTaskDetailHtml(t){
     <div class="lex-task-grid"><div><small>ETAPA</small><strong>${stage} de 4</strong></div><div><small>TENTATIVAS</small><strong>${Number(t.tentativas||0)}</strong></div><div><small>CRIADA</small><strong>${lexEscape(t.criada_em?new Date(t.criada_em).toLocaleDateString('pt-BR'):'—')}</strong></div></div>
     <h2 class="lex-task-h2">O que o LEX fez</h2>${lexTaskTimelineHtml(t)}${lexTaskNeedsYouHtml(t)}
     ${t.status==='concluida'&&(t.tem_documento||t.resultado)?`<div class="work-actions"><button class="btn-outline" onclick="lexDownloadTask('${t.id}')">Baixar Word</button></div>`:''}
-    <p class="lex-task-note">O LEX nunca protocola sozinho. Aviso aqui e no WhatsApp quando a minuta ficar pronta.</p></article>`;
+    <p class="lex-task-note">O LEX nunca protocola sozinho. ${lexAvisoOnde()} quando a minuta ficar pronta.</p></article>`;
 }
 function lexApplyServerCounts(data){
   const counts=data?.contagens||{};
