@@ -27,7 +27,7 @@ writeFileSync(join(saida,'lib/calculo-divida.js'),ler('lib/calculo-divida.js').r
 copyFileSync(join(raiz,'navegador/copia-pagina.js'),join(saida,'copia-pagina.js'));
 // A cópia não tem servidor: o endereço de verdade sai do arquivo.
 html=html.replace(/https:\/\/lex-juridico\.onrender\.com/g,'https://copia-de-teste.invalid');
-html=html.replace(/<title>[\s\S]*?<\/title>/,'').replace(/<head>/i,'<head>\n<meta charset="utf-8"><title>LEX, cópia de teste</title>\n<meta name="claude:search" content="Cópia de teste do LEX, sistema para escritório de advocacia, com escritório, processos e mensagens inventados. A pessoa entra, abre processo, anexa PDF, Word e foto, pede a auditoria de uma peça, calcula prazo e segue um roteiro de teste. Visual escuro preto e dourado ou claro azul e branco.">\n<script src="https://cdn.jsdelivr.net/npm/fast-xml-parser@4.5.1/lib/fxp.min.js"></script>\n<script src="copia-motor.js"></script>\n<script src="copia-pagina.js"></script>');
+html=html.replace(/<title>[\s\S]*?<\/title>/,'').replace(/<head>/i,'<head>\n<meta charset="utf-8"><title>LEX, cópia de teste</title>\n<meta name="claude:search" content="Cópia de teste do LEX, sistema para escritório de advocacia, com escritório, processos e mensagens inventados. A pessoa entra, abre processo, anexa PDF, Word e foto, pede a auditoria de uma peça, calcula prazo e segue um roteiro de teste. Visual escuro preto e dourado ou claro azul e branco.">\n<script src="copia-motor.js"></script>\n<script src="copia-pagina.js"></script>');
 if(/onrender\.com|supabase\.co/.test(html))throw new Error('sobrou endereço de servidor na cópia');
 writeFileSync(join(saida,'index.html'),html);
 console.log('Cópia montada em '+saida+' com '+(arquivos.size+5)+' arquivos.');

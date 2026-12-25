@@ -30,9 +30,12 @@ const proc={env:{LEX_AI_NO_CREDIT:'1'},on(){},nextTick:f=>Promise.resolve().then
 const externos={'node:crypto':cripto,crypto:cripto,'pdf-parse':lerPdf,'node:https':{},https:{},pg:{},'node:async_hooks':{AsyncLocalStorage:class{run(_,f,...a){return f(...a)}getStore(){}}}};
 // O leitor de Word do servidor lê o arquivo aos pedaços por um caminho que só existe no Node: aqui ele recebe o mesmo conteúdo de uma vez.
 const zipDoNavegador={async loadAsync(b){const z=await w.JSZip.loadAsync(b);return{file(c){const f=z.file(c);if(!f)return null;return{_data:f._data,nodeStream(){const o={},s={on(k,h){o[k]=h;return s},pause(){},destroy(){}};f.async('uint8array').then(v=>{o.data?.(Buf.from(v));o.end?.()},e=>o.error?.(e));return s},async:t=>f.async(t)}}}}};
+// XML do Word: o navegador já lê; devolve a mesma árvore que o leitor do servidor espera.
+const arvoreXml=n=>[...n.childNodes].flatMap(c=>c.nodeType===3||c.nodeType===4?[{'#text':c.nodeValue}]:c.nodeType===1?[{[c.nodeName]:arvoreXml(c),':@':Object.fromEntries([...c.attributes].map(a=>['@_'+a.name,a.value]))}]:[]);
+const leitorXml={XMLParser:class{parse(x){const d=new DOMParser().parseFromString(x,'application/xml');if(d.querySelector('parsererror'))throw new Error('XML inválido');return arvoreXml(d)}}};
 const prontos={};
 function modulo(f){if(prontos[f])return prontos[f].exports;const m=prontos[f]={exports:{}},base=f.split('/').slice(0,-1);
-  const req=n=>{if(n==='jszip')return zipDoNavegador;if(n==='fast-xml-parser')return w.fxp;if(externos[n])return externos[n];if(!n.startsWith('.'))throw new Error('fora da cópia: '+n);const p=base.slice();for(const x of n.split('/')){if(x==='..')p.pop();else if(x!=='.')p.push(x)}let c=p.join('/');if(!c.endsWith('.js'))c+='.js';return modulo(c)};
+  const req=n=>{if(n==='jszip')return zipDoNavegador;if(n==='fast-xml-parser')return leitorXml;if(externos[n])return externos[n];if(!n.startsWith('.'))throw new Error('fora da cópia: '+n);const p=base.slice();for(const x of n.split('/')){if(x==='..')p.pop();else if(x!=='.')p.push(x)}let c=p.join('/');if(!c.endsWith('.js'))c+='.js';return modulo(c)};
   if(!w.LEX_MODULOS[f])throw new Error('fora da cópia: '+f);w.LEX_MODULOS[f].call(m.exports,m,m.exports,req,proc,Buf);return m.exports}
 globalThis.process=globalThis.process||proc; // a auditoria lê globalThis.process.env
 
