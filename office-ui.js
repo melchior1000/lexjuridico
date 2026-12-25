@@ -23,6 +23,7 @@ document.write('<script src="office-ui-v2.js?v=20261218a"><\/script>');
 document.write('<script src="login-theme.js"><\/script>');
 document.write('<script src="office-flow-ui.js"><\/script>');
 document.write('<script src="lib/office-command.js"><\/script>');
+document.write('<script src="lib/calculo-divida.js?v=20261225b"><\/script>');
 document.write('<script src="office-command-ui.js"><\/script>');
 document.write('<script src="reception-handoff-ui.js"><\/script>');
 document.write('<script src="office-attachment-ui.js"><\/script>');

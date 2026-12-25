@@ -1063,6 +1063,7 @@ require('./lib/integration-status').setOperatorOutboundHook((texto)=>_encerrarPr
 const carteiraImport=require('./lib/carteira-import').configureCarteiraImport({records:recordStore,processStore,log:msg=>console.warn(msg),
   leituraAutomatica:()=>!!String(process.env.DATAJUD_API_KEY||'').trim()});
 // Modelos do escritório: o titular manda o Word com "modelo" no nome; as peças seguem a forma dele.
+const _indicesOficiais=require('./lib/indices-oficiais').createIndicesOficiais({log:m=>console.warn(m)});
 const officeModels=require('./lib/office-models').configureOfficeModels({records:recordStore,log:msg=>console.warn(msg)});
 // Com a IA no ar, um "sim/pode" solto do titular é resposta à conversa; com prévia de mensagem ao
 // cliente aberta, é o OK dele. Sem nenhum dos dois, o adaptador do WhatsApp não autoriza nada.
@@ -12737,6 +12738,16 @@ if(url==='/api/memoria' && req.method==='GET') {
     return;
   }
 
+  // Índices oficiais (Banco Central) para a planilha de dívida.
+  if(url.split('?')[0]==='/api/indices-oficiais' && req.method==='GET') {
+    try {
+      if(!validarToken(getToken(req))) { res.writeHead(401,corsHeaders(req)); res.end(JSON.stringify({error:'Não autenticado'})); return; }
+      const dados = await _indicesOficiais.obter(new URL(req.url,'http://x').searchParams.get('indice'));
+      res.writeHead(200,corsHeaders(req)); res.end(JSON.stringify({ok:true,...dados}));
+    } catch(e) { res.writeHead(e.statusCode||500,corsHeaders(req)); res.end(JSON.stringify({error:e.statusCode?e.message:'Falha ao consultar o índice.'})); }
+    return;
+  }
+
   if(url==='/api/calendario' && req.method==='GET') {
     try {
       const pfCal = validarToken(getToken(req));
@@ -13397,7 +13408,7 @@ Responda em JSON puro:
       const blocoVerificacao = (verificacao.verificacao||[]).map((v,i)=>(
         `- DOC ${i+1}: ${v.nome} | legivel=${v.legivel} | qualidade=${v.qualidade} | paginas=${v.paginas_legiveis}/${v.paginas_total} | motivo=${v.motivo}`
       )).join('\n');
-      const blocos = docs.slice(0,50).map((d,i)=>`=== DOC ${i+1}: ${d.nome||'sem_nome'} ===\n${String(d.texto||d.conteudo||'').slice(0,12000)}`).join('\n\n');
+      const {blocos, parciais} = require('./lib/pericia-documentos').blocosDaPericia(docs);
       const blocoCalculos = calculosDeterministicos.length
         ? JSON.stringify(calculosDeterministicos)
         : '(nenhum cálculo determinístico fornecido; marque [CALCULAR] e não produza resultado numérico novo)';
@@ -13408,7 +13419,7 @@ Tipo de pericia: ${tipo}
 Objetivo: ${objetivo}
 
 EXIGENCIAS OBRIGATORIAS:
-- MINIMO 8 PAGINAS (aproximadamente 4500 palavras ou mais)
+- Texto completo e sem enchimento: a extensao e a que os documentos sustentam
 - Estrutura formal: 1. Identificacao | 2. Quesitos | 3. Metodologia | 4. Analise dos documentos | 5. Memoria de calculo detalhada | 6. Tabelas (quando aplicavel) | 7. Conclusao fundamentada | 8. Respostas aos quesitos
 - Fundamentacao tecnica: NBC, IFRS (quando contabil), tabelas de juros/correcao (SELIC, TR, INPC, IPCA), CPC, codigo civil, leis especificas
 - Use somente resultados numéricos fornecidos no bloco CÁLCULOS DETERMINÍSTICOS; não faça aritmética mental. Explique fórmulas e premissas, mas marque [CALCULAR] quando faltar resultado validado
@@ -13428,12 +13439,14 @@ ${blocoCalculos}
 
 NAO INVENTE numeros. Se um valor nao consta nos documentos, diga "nao foi possivel apurar com os documentos entregues — recomenda-se solicitar X".`;
       // Perícia usa MODELO_LEGAL em duas passagens independentes.
-      const primeiraMinuta = await _iaAnthropic([{role:'user',content:'Gere a MINUTA PERICIAL COMPLETA (mínimo 8 páginas) para o seguinte caso:\n\nOBJETIVO: '+objetivo+'\n\nDOCUMENTOS ANALISADOS:\n\n'+(blocos||'(apenas a descrição do objetivo — faça minuta com ressalvas de documentos faltantes)')}], sys, 8192, MODELO_LEGAL);
+      const primeiraMinuta = await _iaAnthropic([{role:'user',content:'Gere a MINUTA PERICIAL COMPLETA para o seguinte caso:\n\nOBJETIVO: '+objetivo+'\n\nDOCUMENTOS ANALISADOS:\n\n'+(blocos||'(apenas a descrição do objetivo — faça minuta com ressalvas de documentos faltantes)')}], sys, 8192, MODELO_LEGAL);
       const sysRevisorPericial = `Você é o segundo revisor técnico independente do LEX. Revise a minuta contra o objetivo, os documentos transcritos e os cálculos determinísticos fornecidos. Corrija contradições e remova fatos, normas, qualificações ou números sem apoio. Preserve exatamente os resultados determinísticos. Onde não for possível comprovar, escreva [VERIFICAR] ou [CALCULAR]. Não assine, não se apresente como perito nomeado e mantenha o título "MINUTA PERICIAL — REVISÃO HUMANA OBRIGATÓRIA". Devolva somente a minuta integral revisada.`;
-      const laudo = await _iaAnthropic([{
+      const laudoIA = await _iaAnthropic([{
         role:'user',
         content:'OBJETIVO:\n'+objetivo+'\n\nDOCUMENTOS:\n'+(blocos||'(não fornecidos)')+'\n\nCÁLCULOS DETERMINÍSTICOS:\n'+blocoCalculos+'\n\nPRIMEIRA MINUTA:\n'+primeiraMinuta
       }], sysRevisorPericial, 8192, MODELO_LEGAL);
+      // Aviso posto pelo programa, não pela IA: documento lido só em parte aparece na primeira linha.
+      const laudo = (parciais.length ? 'LEITURA PARCIAL: a IA recebeu só o começo de ' + parciais.join('; ') + '. Confira o restante antes de concluir.\n\n' : '') + (laudoIA||'');
       const caracteres = (laudo||'').length;
       const palavrasAprox = (laudo||'').split(/\s+/).filter(Boolean).length;
       const paginasAprox = Math.max(1, Math.round(palavrasAprox/500));
@@ -13444,7 +13457,7 @@ NAO INVENTE numeros. Se um valor nao consta nos documentos, diga "nao foi possiv
         estatisticas:{caracteres, palavras:palavrasAprox, paginas_aprox:paginasAprox},
         tipo,
         objetivo,
-        controle_qualidade:{modelo:MODELO_LEGAL,modelo_forte:true,dupla_revisao:true,calculos_deterministicos:calculosDeterministicos.length,revisao_humana_obrigatoria:true,status:'minuta_nao_liberada_para_protocolo'},
+        controle_qualidade:{modelo:MODELO_LEGAL,modelo_forte:true,dupla_revisao:true,calculos_deterministicos:calculosDeterministicos.length,documentos_parciais:parciais,revisao_humana_obrigatoria:true,status:'minuta_nao_liberada_para_protocolo'},
         verificacao: verificacao.verificacao,
         todos_legiveis: verificacao.todos_legiveis,
         prontos_para_pericia: verificacao.prontos_para_pericia,

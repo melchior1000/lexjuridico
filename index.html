@@ -1257,11 +1257,11 @@ table{max-width:100%;}
         <div class="fg">
           <label class="fl">Correção Monetária</label>
           <select class="fi" id="divida-indice-correcao">
-            <option value="selic">SELIC (acumulada)</option>
+            <option value="selic">SELIC (já inclui os juros)</option>
             <option value="ipca">IPCA/IBGE</option>
             <option value="igpm">IGP-M/FGV</option>
             <option value="inpc">INPC/IBGE</option>
-            <option value="tr">TR (para débitos antigos)</option>
+            <option value="tr">TR (Banco Central)</option>
           </select>
         </div>
         <div class="fg">
@@ -1271,6 +1271,10 @@ table{max-width:100%;}
         <div class="fg">
           <label class="fl">Honorários Adv. (%)</label>
           <input class="fi" id="divida-honorarios" placeholder="10" value="10">
+        </div>
+        <div class="fg">
+          <label class="fl">Custas (R$)</label>
+          <input class="fi" id="divida-custas" placeholder="0,00" oninput="formatarMoeda(this)">
         </div>
       </div>
     </div>
@@ -8870,8 +8874,12 @@ async function _periciaGerarLaudo(){
   try {
     const procs = (typeof getProcs==='function') ? (getProcs()||[]) : [];
     const proc = st.processo_id ? procs.find(p=>String(p.id)===String(st.processo_id)) : null;
+    // A planilha calculada entra como base dos números só com o sim da pessoa: pode ser de outro caso.
+    const plan = window._ultimaPlanilhaDivida;
+    const usar = plan && confirm('Usar na perícia a planilha de dívida que você calculou?\n\nProcesso: ' + (plan.numeroProcesso || 'não informado') + '\nTotal: ' + formatarMoedaBR(plan.total));
     const res = await chamarServidor('/api/pericia/gerar', {
       objetivo: st.objetivo,
+      calculos_deterministicos: usar ? [{nome:'Planilha de evolução de dívida', processo:plan.numeroProcesso||null, principal:plan.principal, principal_corrigido:plan.principalCorrigido, multa:plan.multa, juros:plan.juros, subtotal:plan.subtotal, honorarios:plan.honorarios, custas:plan.custas, total:plan.total, memorial:LexCalculoDivida.memorialTexto(plan)}] : [],
       tipo_pericia: st.tipo,
       docs: st.docs.map(d=>({nome:d.nome, texto:d.texto, mimeType:d.mimeType, base64:d.base64, verificado:!!d.verificado})),
       processo: proc ? {id:proc.id, titulo:proc.titulo||proc.nome, cliente:proc.cliente, numero:proc.numero, vara:proc.vara, juiz:proc.juiz, area:proc.area} : null
@@ -10562,6 +10570,7 @@ function fecharPlanilhaDividaModal(){
 
 function formatarMoeda(input) {
   let valor = input.value.replace(/\D/g, '');
+  if (!valor) { input.value = ''; return; }
   valor = (parseInt(valor) / 100).toFixed(2);
   input.value = valor.replace('.', ',');
 }
@@ -10574,99 +10583,10 @@ function parseMoeda(valor) {
 // Planilha Profissional de Evolução de Dívida - Versão Forense
 // Calculadora judicial com SELIC real, múltiplos credores, exportação
 
-// Taxas SELIC mensais históricas (aproximadas) - atualizado 2024
-const SELIC_HISTORICA = {
-  '2024': [10.75, 10.75, 10.75, 10.75, 10.50, 10.50, 10.50, 10.50, 10.50, 10.50, 10.50, 10.50],
-  '2023': [13.75, 13.75, 13.75, 13.75, 13.75, 13.75, 13.75, 13.25, 12.75, 12.25, 11.75, 11.75],
-  '2022': [9.25, 10.75, 11.75, 12.75, 12.75, 13.25, 13.75, 13.75, 13.75, 13.75, 13.75, 13.75],
-  '2021': [2.00, 2.00, 2.75, 3.50, 4.25, 4.25, 5.25, 6.00, 6.25, 7.75, 9.25, 9.25],
-  '2020': [4.50, 4.50, 4.25, 3.75, 3.00, 2.25, 2.00, 2.00, 2.00, 2.00, 2.00, 2.00],
-  '2019': [6.50, 6.50, 6.50, 6.50, 6.50, 6.50, 6.00, 6.00, 5.50, 5.00, 4.50, 4.50],
-  '2018': [7.00, 6.75, 6.50, 6.50, 6.50, 6.50, 6.50, 6.50, 6.50, 6.50, 6.50, 6.50],
-  '2017': [13.00, 12.25, 11.25, 11.25, 10.25, 10.25, 9.25, 8.25, 8.25, 7.50, 7.00, 7.00],
-  '2016': [14.25, 14.25, 14.25, 14.25, 14.25, 14.25, 14.25, 14.25, 14.25, 14.00, 13.75, 13.75],
-  '2015': [11.75, 12.25, 12.75, 13.25, 13.75, 13.75, 14.25, 14.25, 14.25, 14.25, 14.25, 14.25],
-  '2014': [10.00, 10.50, 11.00, 11.00, 11.00, 11.25, 11.25, 11.00, 11.00, 11.25, 11.75, 11.75],
-  '2013': [7.25, 7.25, 7.50, 7.50, 8.00, 8.00, 8.50, 9.00, 9.50, 9.50, 10.00, 10.00],
-  '2012': [10.50, 10.00, 9.75, 9.00, 8.50, 8.00, 7.50, 7.50, 7.50, 7.25, 7.25, 7.25],
-  '2011': [11.25, 11.75, 11.75, 12.00, 12.00, 12.25, 12.50, 12.00, 11.50, 11.50, 11.00, 11.00],
-  '2010': [8.75, 8.75, 9.00, 9.50, 10.25, 10.25, 10.75, 10.75, 10.75, 10.75, 10.75, 10.75],
-  '2009': [13.75, 12.50, 11.25, 10.25, 10.25, 9.25, 8.80, 8.75, 8.75, 8.00, 8.00, 8.75],
-  '2008': [11.25, 11.25, 11.25, 11.25, 11.25, 12.25, 13.00, 13.00, 13.75, 14.25, 13.75, 13.75],
-  '2007': [13.25, 12.75, 12.00, 11.25, 10.25, 10.00, 9.50, 9.00, 9.00, 9.25, 9.75, 10.25],
-  '2006': [17.25, 17.25, 16.50, 15.75, 15.25, 15.25, 15.25, 14.50, 13.75, 13.25, 12.80, 12.50],
-  '2005': [17.75, 18.50, 18.50, 19.50, 19.75, 20.00, 19.50, 18.50, 17.75, 17.25, 17.25, 16.50],
-  '2004': [16.50, 16.00, 16.00, 16.00, 16.00, 16.00, 16.00, 16.00, 16.00, 16.75, 17.25, 17.25],
-  '2003': [25.00, 24.50, 23.50, 23.00, 22.00, 21.00, 20.00, 19.00, 18.50, 17.50, 17.00, 16.50],
-  '2002': [19.00, 19.00, 19.00, 19.00, 19.00, 19.00, 19.00, 19.00, 19.00, 19.00, 19.00, 19.00],
-  '2001': [15.75, 15.75, 15.75, 15.75, 16.25, 16.50, 17.25, 17.75, 18.25, 19.00, 19.00, 19.00],
-  '2000': [19.00, 19.00, 19.00, 18.50, 18.50, 18.50, 18.00, 17.50, 16.50, 16.00, 15.50, 15.00],
-  '1999': [29.00, 29.00, 29.00, 28.00, 25.00, 22.00, 19.00, 19.00, 19.00, 19.00, 19.00, 19.00]
-};
-
-// IPCA acumulado anual
-const IPCA_ANUAL = {
-  '2024': 4.50, '2023': 4.62, '2022': 5.79, '2021': 10.06, '2020': 4.52,
-  '2019': 4.31, '2018': 3.75, '2017': 2.95, '2016': 6.29, '2015': 10.67,
-  '2014': 6.41, '2013': 5.91, '2012': 5.84, '2011': 6.50, '2010': 5.91,
-  '2009': 4.31, '2008': 5.90, '2007': 4.46, '2006': 3.14, '2005': 5.69,
-  '2004': 7.60, '2003': 9.30, '2002': 12.53, '2001': 7.67, '2000': 5.97,
-  '1999': 8.94
-};
-
-// Calcula fator de correção SELIC acumulada entre duas datas
-function calcularFatorSelic(dataInicio, dataFim) {
-  const inicio = new Date(dataInicio);
-  const fim = new Date(dataFim);
-  let fator = 1.0;
-  
-  const anoInicio = inicio.getFullYear();
-  const mesInicio = inicio.getMonth();
-  const anoFim = fim.getFullYear();
-  const mesFim = fim.getMonth();
-  
-  for (let ano = anoInicio; ano <= anoFim; ano++) {
-    const taxas = SELIC_HISTORICA[ano.toString()];
-    if (!taxas) continue;
-    
-    for (let mes = 0; mes < 12; mes++) {
-      if (ano === anoInicio && mes < mesInicio) continue;
-      if (ano === anoFim && mes > mesFim) break;
-      
-      const taxaMensal = taxas[mes] / 100;
-      fator *= (1 + taxaMensal);
-    }
-  }
-  
-  return fator;
-}
-
-// Calcula fator de correção IPCA acumulada
-function calcularFatorIPCA(dataInicio, dataFim) {
-  const inicio = new Date(dataInicio);
-  const fim = new Date(dataFim);
-  let fator = 1.0;
-  
-  for (let ano = inicio.getFullYear(); ano <= fim.getFullYear(); ano++) {
-    const taxa = IPCA_ANUAL[ano.toString()];
-    if (taxa) {
-      fator *= (1 + taxa / 100);
-    }
-  }
-  
-  return fator;
-}
-
-// Calcula fator genérico baseado no índice escolhido
-function calcularFatorCorrecao(dataInicio, dataFim, indice) {
-  switch(indice) {
-    case 'selic': return calcularFatorSelic(dataInicio, dataFim);
-    case 'ipca': return calcularFatorIPCA(dataInicio, dataFim);
-    case 'igpm': return calcularFatorIPCA(dataInicio, dataFim) * 1.05; // IGP-M ~ IPCA + 5%
-    case 'inpc': return calcularFatorIPCA(dataInicio, dataFim) * 0.98; // INPC ~ IPCA - 2%
-    case 'tr': return 1.0; // TR zerada desde 2017
-    default: return calcularFatorSelic(dataInicio, dataFim);
-  }
+// Percentual digitado: aceita vírgula e respeita o zero (0% virava 20% de multa).
+function percentualDivida(id) {
+  const t = String(document.getElementById(id)?.value || '').trim().replace(',', '.');
+  return t === '' ? 0 : Number(t);
 }
 
 // Formata número como moeda brasileira
@@ -10674,64 +10594,51 @@ function formatarMoedaBR(valor) {
   return 'R$ ' + valor.toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2});
 }
 
-// Calcula dias entre duas datas
-function diasEntre(data1, data2) {
-  const d1 = new Date(data1);
-  const d2 = new Date(data2);
-  return Math.floor((d2 - d1) / (1000 * 60 * 60 * 24));
-}
-
-// Calcula meses entre duas datas
-function mesesEntre(data1, data2) {
-  const d1 = new Date(data1);
-  const d2 = new Date(data2);
-  return (d2.getFullYear() - d1.getFullYear()) * 12 + (d2.getMonth() - d1.getMonth());
-}
-function calcularEvolucaoDivida() {
+async function calcularEvolucaoDivida() {
   const numeroProcesso = document.getElementById('divida-numero-processo')?.value || '';
   const tipo = document.getElementById('divida-tipo')?.value || '';
   const dataOrigem = document.getElementById('divida-data-origem')?.value;
   const dataAtual = document.getElementById('divida-data-atual')?.value || hojeLocal();
-  
   const principal = parseMoeda(document.getElementById('divida-principal-inicial')?.value);
-  const multaPercentual = parseFloat(document.getElementById('divida-multa-percentual')?.value) || 20;
-  const jurosPercentual = parseFloat(document.getElementById('divida-juros-percentual')?.value) || 1;
   const indiceCorrecao = document.getElementById('divida-indice-correcao')?.value || 'selic';
-  const honorariosPercentual = parseFloat(document.getElementById('divida-honorarios')?.value) || 10;
-  
+  const resultado = document.getElementById('divida-resultado');
+
   if (!principal || !dataOrigem) {
     alert('Preencha o principal e a data de origem');
     return;
   }
-  
-  const dataOrig = new Date(dataOrigem);
-  const dataAt = new Date(dataAtual);
-  const dias = diasEntre(dataOrigem, dataAtual);
-  const totalMeses = mesesEntre(dataOrigem, dataAtual);
-  
-  // Multa moratória (aplicada uma vez sobre o principal)
-  const multa = principal * (multaPercentual / 100);
-  
-  // Correção monetária com índice real
-  const fatorCorrecao = calcularFatorCorrecao(dataOrigem, dataAtual, indiceCorrecao);
-  const principalCorrigido = principal * fatorCorrecao;
-  const correcao = principalCorrigido - principal;
-  
-  // Juros de mora (sobre principal corrigido)
-  const juros = principalCorrigido * (jurosPercentual / 100) * totalMeses;
-  
-  // Subtotal (principal corrigido + multa + juros)
-  const subtotal = principalCorrigido + multa + juros;
-  
-  // Honorários advocatícios
-  const honorarios = subtotal * (honorariosPercentual / 100);
-  
-  // Custas processuais estimadas
-  const custas = subtotal * 0.01; // ~1% estimativa
-  
-  // Total consolidado
-  const total = subtotal + honorarios + custas;
-  
+  if (dataAtual > hojeLocal()) {
+    alert('A data de atualização está no futuro. Os índices só existem até hoje.');
+    return;
+  }
+
+  // Limpa o cálculo anterior antes: se este falhar, o antigo não pode ir para parecer nem planilha.
+  window._ultimaPlanilhaDivida = null;
+  const pedido = window._pedidoPlanilhaDivida = (window._pedidoPlanilhaDivida || 0) + 1;
+  resultado.style.display = 'block';
+  resultado.innerHTML = '<div style="padding:14px;font-size:13px">Buscando o índice oficial no Banco Central...</div>';
+  let calculo;
+  try {
+    const serie = await lexApi('/api/indices-oficiais?indice=' + encodeURIComponent(indiceCorrecao));
+    calculo = LexCalculoDivida.calcular({
+      principal, dataOrigem, dataAtual, indice: indiceCorrecao, tipo, valores: serie.valores,
+      multaPercentual: percentualDivida('divida-multa-percentual'),
+      jurosPercentual: percentualDivida('divida-juros-percentual'),
+      honorariosPercentual: percentualDivida('divida-honorarios'),
+      custas: parseMoeda(document.getElementById('divida-custas')?.value)
+    });
+    calculo.consultadoEm = new Date(serie.consultado_em).toLocaleString('pt-BR', {timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short'});
+    if (serie.desatualizado) calculo.avisos.push('O Banco Central não respondeu agora. Usei a consulta de ' + calculo.consultadoEm + '.');
+  } catch (e) {
+    if (pedido !== window._pedidoPlanilhaDivida) return;
+    resultado.innerHTML = '<div role="alert" style="border:1px solid var(--red);padding:14px;border-radius:8px;font-size:13px"><strong>Cálculo não feito.</strong> ' + _escHtml(e.message || String(e)) + '</div>';
+    return;
+  }
+  if (pedido !== window._pedidoPlanilhaDivida) return;
+  const {multa, juros, correcao, principalCorrigido, subtotal, honorarios, custas, total, fatorCorrecao,
+    multaPercentual, jurosPercentual, honorariosPercentual, totalMeses, diasRestantes, dias} = calculo;
+  const dataBR = LexCalculoDivida.dataBR;
+
   // Nome do tipo de cálculo
   const TIPOS_NOME = {
     'execucao_federal': 'Execução Fiscal Federal (Lei 6.830/80)',
@@ -10757,33 +10664,25 @@ function calcularEvolucaoDivida() {
     'admin_debito': 'Débito Administrativo'
   };
   
-  const INDICE_NOME = {
-    'selic': 'Taxa SELIC (acumulada — BCB)',
-    'ipca': 'IPCA/IBGE',
-    'igpm': 'IGP-M/FGV',
-    'inpc': 'INPC/IBGE',
-    'tr': 'Taxa Referencial (TR)'
-  };
-  
   // Fundamento legal por tipo
   const FUNDAMENTO = {
-    'execucao_federal': 'Art. 161, §1° do CTN c/c Lei 9.065/95 (SELIC). Multa: art. 44 da Lei 9.430/96.',
+    'execucao_federal': 'Art. 161 do CTN. Selic e multa de mora: art. 61 da Lei 9.430/96.',
     'execucao_estadual': 'CDA conforme art. 2°, §5° da LEF (Lei 6.830/80). Índice conforme legislação estadual.',
     'execucao_municipal': 'CDA conforme LEF. IPTU: art. 156, I, CF. ISS: LC 116/2003.',
     'execucao_civel': 'Art. 523, §1° CPC (multa 10% + honorários 10%). Correção: art. 389 CC.',
-    'execucao_titulo': 'Art. 784 CPC. Juros: art. 406 CC c/c art. 161, §1° CTN.',
-    'execucao_alimentos': 'Art. 528 CPC. Prisão civil (art. 528, §3°). Correção pelo INPC.',
-    'bancaria': 'Art. 389 e 395 do CC/2002. Juros: art. 591 CC. Súmula 379 STJ (juros capitalizados).',
+    'execucao_titulo': 'Art. 784 CPC. Correção: art. 389 CC. Juros: contrato ou art. 406 CC (Lei 14.905/2024).',
+    'execucao_alimentos': 'Art. 528 CPC. Prisão civil (art. 528, §3°). Correção: índice fixado na decisão.',
+    'bancaria': 'Art. 389 e 395 do CC/2002. Juros: contrato ou art. 591 CC. Súmula 379 STJ (juros de mora).',
     'financiamento': 'Art. 591 CC. Decreto 22.626/33 (Lei de Usura). Súmula 596 STF.',
     'cartao_credito': 'Art. 52 CDC. Informação prévia sobre juros. Súmula 530 STJ.',
-    'aluguel': 'Art. 9° Lei 8.245/91 (Lei do Inquilinato). Multa: art. 4° e 23. Correção pelo IGP-M.',
+    'aluguel': 'Art. 9° Lei 8.245/91 (Lei do Inquilinato). Correção, juros e multa: os do contrato.',
     'condominio': 'Art. 1.336 CC. Multa até 2% (art. 1.336, §1°). Juros de 1% a.m.',
     'honorarios': 'Art. 22 a 26 do Estatuto da OAB (Lei 8.906/94). Tabela da OAB seccional.',
     'indenizacao': 'Art. 944 CC (extensão do dano). Art. 186 CC (ato ilícito). Súmula 362 STJ.',
     'emprestimo': 'Art. 586 CC (mútuo). Art. 591 CC (juros no mútuo). Art. 406 CC (taxa legal).',
     'servicos': 'Art. 593-609 CC. Art. 14 CDC (responsabilidade). Art. 35 CDC (alternativas).',
     'calculo_geral': 'Art. 389 CC (perdas e danos). Art. 395 CC (mora). Art. 406 CC (juros legais).',
-    'trabalhista': 'Art. 39, §1° da Lei 8.177/91 c/c Tema 810/STF e ADC 58. IPCA-E + SELIC.',
+    'trabalhista': 'ADC 58 do STF. Critério próprio, que esta planilha não aplica.',
     'previdenciaria': 'Art. 35 da Lei 8.212/91. SELIC: art. 61, §3° da Lei 9.430/96.',
     'fgts': 'Art. 18 Lei 8.036/90 (multa 40%). TR + 3% a.a. Art. 22 (depósito mensal).',
     'admin_multa': 'Lei 9.784/99 (processo administrativo). SELIC para correção.',
@@ -10803,39 +10702,17 @@ function calcularEvolucaoDivida() {
   tabelaHTML += '<th style="padding:8px 6px;border:1px solid #2a4a6c;text-align:right;font-weight:800">Débito Acum.</th>';
   tabelaHTML += '</tr></thead><tbody>';
   
-  // Determinar intervalo de exibição
-  const intervalo = totalMeses <= 24 ? 1 : totalMeses <= 60 ? 3 : totalMeses <= 120 ? 6 : 12;
-  
-  for (let m = 0; m <= totalMeses; m += intervalo) {
-    const dataMes = new Date(dataOrig);
-    dataMes.setMonth(dataMes.getMonth() + m);
-    if (dataMes > dataAt) break;
-    
-    const dataStr = dataMes.toISOString().split('T')[0];
-    const fator = calcularFatorCorrecao(dataOrigem, dataStr, indiceCorrecao);
-    const pCorr = principal * fator;
-    const corrAcum = pCorr - principal;
-    const jurosAcum = pCorr * (jurosPercentual / 100) * m;
-    const debitoAcum = pCorr + multa + jurosAcum;
-    
-    const isUltimo = m + intervalo > totalMeses;
-    const bgColor = isUltimo ? '#1a3a5c11' : (Math.floor(m / intervalo) % 2 === 0 ? 'transparent' : 'var(--surface2)');
-    const fw = isUltimo ? 'font-weight:700' : '';
-    
-    tabelaHTML += `<tr style="background:${bgColor};${fw}">`;
-    tabelaHTML += `<td style="padding:5px 6px;border:1px solid var(--border);text-align:center">${dataMes.toLocaleDateString('pt-BR')}</td>`;
-    tabelaHTML += `<td style="padding:5px 6px;border:1px solid var(--border);text-align:right">${formatarMoedaBR(principal)}</td>`;
-    tabelaHTML += `<td style="padding:5px 6px;border:1px solid var(--border);text-align:right;color:var(--cyan)">${formatarMoedaBR(corrAcum)}</td>`;
-    tabelaHTML += `<td style="padding:5px 6px;border:1px solid var(--border);text-align:right">${formatarMoedaBR(pCorr)}</td>`;
-    tabelaHTML += `<td style="padding:5px 6px;border:1px solid var(--border);text-align:right;color:var(--red)">${formatarMoedaBR(multa)}</td>`;
-    tabelaHTML += `<td style="padding:5px 6px;border:1px solid var(--border);text-align:right;color:var(--orange)">${formatarMoedaBR(jurosAcum)}</td>`;
-    tabelaHTML += `<td style="padding:5px 6px;border:1px solid var(--border);text-align:right;font-weight:700">${formatarMoedaBR(debitoAcum)}</td>`;
+  calculo.evolucao.slice(0, -1).forEach((l, n) => {
+    const cel = (v, cor) => `<td style="padding:5px 6px;border:1px solid var(--border);text-align:right${cor ? ';color:var(--' + cor + ')' : ''}">${formatarMoedaBR(v)}</td>`;
+    tabelaHTML += `<tr style="background:${n % 2 ? 'var(--surface2)' : 'transparent'}">`;
+    tabelaHTML += `<td style="padding:5px 6px;border:1px solid var(--border);text-align:center">${dataBR(l.data)}</td>`;
+    tabelaHTML += cel(principal) + cel(l.correcao, 'cyan') + cel(l.principalCorrigido) + cel(multa, 'red') + cel(l.juros, 'orange') + cel(l.debito);
     tabelaHTML += '</tr>';
-  }
+  });
   
   // Última linha exata (data atual)
   tabelaHTML += `<tr style="background:#1a3a5c;color:#fff;font-weight:800">`;
-  tabelaHTML += `<td style="padding:6px;border:1px solid #2a4a6c;text-align:center">${dataAt.toLocaleDateString('pt-BR')}</td>`;
+  tabelaHTML += `<td style="padding:6px;border:1px solid #2a4a6c;text-align:center">${dataBR(calculo.dataAtual)}</td>`;
   tabelaHTML += `<td style="padding:6px;border:1px solid #2a4a6c;text-align:right">${formatarMoedaBR(principal)}</td>`;
   tabelaHTML += `<td style="padding:6px;border:1px solid #2a4a6c;text-align:right">${formatarMoedaBR(correcao)}</td>`;
   tabelaHTML += `<td style="padding:6px;border:1px solid #2a4a6c;text-align:right">${formatarMoedaBR(principalCorrigido)}</td>`;
@@ -10846,23 +10723,16 @@ function calcularEvolucaoDivida() {
   tabelaHTML += '</tbody></table>';
   
   // ═══ RESULTADO FINAL ═══
-  const resultado = document.getElementById('divida-resultado');
-  resultado.style.display = 'block';
   
   // Armazena dados para exportação
-  window._ultimaPlanilhaDivida = {
-    numeroProcesso, tipo, dataOrigem, dataAtual, principal, multa, juros,
-    correcao, principalCorrigido, subtotal, honorarios, custas, total,
-    multaPercentual, jurosPercentual, honorariosPercentual, indiceCorrecao,
-    totalMeses, dias, fatorCorrecao
-  };
+  window._ultimaPlanilhaDivida = {...calculo, numeroProcesso, tipo, indiceCorrecao};
   
   resultado.innerHTML = `
     <div style="font-size:13px;line-height:1.7">
       <!-- CABEÇALHO PROFISSIONAL -->
       <div style="text-align:center;border-bottom:3px double #1a3a5c;padding-bottom:16px;margin-bottom:16px">
         <div style="font-family:Arial,Helvetica,sans-serif;font-size:13px;font-weight:700;color:#1a3a5c;letter-spacing:1px">PLANILHA DE EVOLUÇÃO DE DÉBITO</div>
-        <div style="font-size:11px;color:var(--text3);margin-top:4px">Cálculo Atualizado — ${INDICE_NOME[indiceCorrecao] || indiceCorrecao.toUpperCase()}</div>
+        <div style="font-size:11px;color:var(--text3);margin-top:4px">Cálculo Atualizado — ${calculo.indiceNome}</div>
         <div style="font-size:10px;color:var(--text3)">Elaborado em ${new Date().toLocaleDateString('pt-BR')} às ${new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}</div>
       </div>
       
@@ -10870,12 +10740,12 @@ function calcularEvolucaoDivida() {
       <div style="background:#1a3a5c0a;border-left:4px solid #1a3a5c;padding:12px 16px;border-radius:0 8px 8px 0;margin-bottom:16px">
         <div style="font-weight:700;color:#1a3a5c;margin-bottom:6px;font-size:14px">📋 IDENTIFICAÇÃO</div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px 20px">
-          <div><strong>Processo:</strong> ${numeroProcesso || 'Não informado'}</div>
+          <div><strong>Processo:</strong> ${_escHtml(numeroProcesso) || 'Não informado'}</div>
           <div><strong>Natureza:</strong> ${TIPOS_NOME[tipo] || tipo || 'Não especificada'}</div>
-          <div><strong>Data de Origem:</strong> ${dataOrig.toLocaleDateString('pt-BR')}</div>
-          <div><strong>Data de Atualização:</strong> ${dataAt.toLocaleDateString('pt-BR')}</div>
-          <div><strong>Período:</strong> ${totalMeses} meses (${dias} dias)</div>
-          <div><strong>Índice:</strong> ${INDICE_NOME[indiceCorrecao] || indiceCorrecao.toUpperCase()}</div>
+          <div><strong>Data de Origem:</strong> ${dataBR(calculo.dataOrigem)}</div>
+          <div><strong>Data de Atualização:</strong> ${dataBR(calculo.dataAtual)}</div>
+          <div><strong>Período:</strong> ${totalMeses} meses e ${diasRestantes} dias (${dias} dias corridos)</div>
+          <div><strong>Índice:</strong> ${calculo.indiceNome}</div>
         </div>
       </div>
       
@@ -10889,7 +10759,7 @@ function calcularEvolucaoDivida() {
             <td style="padding:8px 4px;text-align:right;font-weight:600">${formatarMoedaBR(principal)}</td>
           </tr>
           <tr style="border-bottom:1px solid var(--border)">
-            <td style="padding:8px 4px"><strong>B)</strong> Correção monetária (${INDICE_NOME[indiceCorrecao]}) — fator: ${fatorCorrecao.toFixed(8)}</td>
+            <td style="padding:8px 4px"><strong>B)</strong> Correção monetária (${calculo.indiceNome}) — fator: ${fatorCorrecao.toFixed(8)}</td>
             <td style="padding:8px 4px;text-align:right;font-weight:600;color:var(--cyan)">${formatarMoedaBR(correcao)}</td>
           </tr>
           <tr style="border-bottom:1px solid var(--border);background:var(--surface)">
@@ -10901,7 +10771,7 @@ function calcularEvolucaoDivida() {
             <td style="padding:8px 4px;text-align:right;font-weight:600;color:var(--red)">${formatarMoedaBR(multa)}</td>
           </tr>
           <tr style="border-bottom:1px solid var(--border)">
-            <td style="padding:8px 4px"><strong>E)</strong> Juros de mora (${jurosPercentual}% a.m. × ${totalMeses} meses sobre C)</td>
+            <td style="padding:8px 4px"><strong>E)</strong> Juros de mora (${indiceCorrecao === 'selic' ? 'já incluídos na Selic' : jurosPercentual + '% a.m. × ' + totalMeses + ' meses e ' + diasRestantes + ' dias, sobre C'})</td>
             <td style="padding:8px 4px;text-align:right;font-weight:600;color:var(--orange)">${formatarMoedaBR(juros)}</td>
           </tr>
           <tr style="border-bottom:2px solid #1a3a5c;background:var(--surface)">
@@ -10913,7 +10783,7 @@ function calcularEvolucaoDivida() {
             <td style="padding:8px 4px;text-align:right;font-weight:600">${formatarMoedaBR(honorarios)}</td>
           </tr>
           <tr style="border-bottom:1px solid var(--border)">
-            <td style="padding:8px 4px"><strong>H)</strong> Custas processuais (estimativa)</td>
+            <td style="padding:8px 4px"><strong>H)</strong> Custas processuais (${custas ? 'valor informado' : 'não informadas'})</td>
             <td style="padding:8px 4px;text-align:right;font-weight:600">${formatarMoedaBR(custas)}</td>
           </tr>
         </table>
@@ -10922,7 +10792,7 @@ function calcularEvolucaoDivida() {
         <div style="background:#1a3a5c;color:#fff;padding:14px 16px;border-radius:8px;margin-top:12px;display:flex;justify-content:space-between;align-items:center">
           <div>
             <div style="font-weight:800;font-size:16px">💵 TOTAL CONSOLIDADO (F + G + H)</div>
-            <div style="font-size:10px;opacity:.7;margin-top:2px">Atualizado até ${dataAt.toLocaleDateString('pt-BR')}</div>
+            <div style="font-size:10px;opacity:.7;margin-top:2px">Atualizado até ${dataBR(calculo.dataAtual)}</div>
           </div>
           <div style="font-size:16px;font-weight:900;letter-spacing:-1px">${formatarMoedaBR(total)}</div>
         </div>
@@ -10936,31 +10806,25 @@ function calcularEvolucaoDivida() {
       
       <!-- FUNDAMENTO LEGAL -->
       <div style="background:#1a3a5c0a;border:1px solid #1a3a5c33;padding:12px 16px;border-radius:8px;margin-bottom:12px;font-size:11px">
-        <div style="font-weight:700;color:#1a3a5c;margin-bottom:4px">⚖️ FUNDAMENTO LEGAL</div>
-        <div style="color:var(--text2)">${FUNDAMENTO[tipo] || 'Art. 389, 395 e 405 do CC/2002. Juros de mora: art. 406 CC c/c art. 161, §1° CTN.'}</div>
+        <div style="font-weight:700;color:#1a3a5c;margin-bottom:4px">⚖️ BASE LEGAL SUGERIDA, PARA CONFERIR</div>
+        <div style="color:var(--text2)">${FUNDAMENTO[tipo] || 'Art. 389, 395 e 405 do CC/2002. Juros de mora: contrato ou art. 406 CC (Lei 14.905/2024).'}</div>
       </div>
       
-      <!-- METODOLOGIA -->
-      <div style="background:var(--surface2);padding:12px 16px;border-radius:8px;margin-bottom:12px;font-size:11px">
-        <div style="font-weight:700;color:var(--text);margin-bottom:4px">📐 METODOLOGIA</div>
-        <div style="color:var(--text2)">
-          • Correção monetária pelo índice ${INDICE_NOME[indiceCorrecao]} — fator acumulado: <strong>${fatorCorrecao.toFixed(8)}</strong><br>
-          • Juros de mora: ${jurosPercentual}% ao mês (simples) sobre principal corrigido<br>
-          • Multa moratória: ${multaPercentual}% incidente uma vez sobre o principal originário<br>
-          • Honorários: ${honorariosPercentual}% sobre o subtotal (principal corrigido + multa + juros)<br>
-          • Período de incidência: ${dataOrig.toLocaleDateString('pt-BR')} a ${dataAt.toLocaleDateString('pt-BR')} (${totalMeses} meses / ${dias} dias)
-        </div>
-      </div>
-      
-      <!-- OBSERVAÇÕES -->
-      <div style="border:1px solid var(--orange);background:var(--orange-soft);padding:10px 14px;border-radius:8px;font-size:11px">
-        <strong style="color:var(--orange)">⚠️ OBSERVAÇÕES IMPORTANTES:</strong><br>
-        <span style="color:var(--text2)">
-          • Os índices utilizados são aproximações baseadas em dados históricos do BCB/IBGE.<br>
-          • Para cálculos oficiais, recomenda-se a Calculadora do Cidadão (BCB) ou sistema do tribunal.<br>
-          • Prescrição: verificar termo inicial e marcos interruptivos (art. 174, CTN / art. 206, CC).<br>
-          • Este cálculo não substitui laudo pericial, servindo como estimativa para orientação processual.
-        </span>
+      ${calculo.avisos.length ? `<div style="border:1px solid var(--orange);background:var(--orange-soft);padding:10px 14px;border-radius:8px;margin-bottom:12px;font-size:12px">
+        <strong style="color:var(--orange)">Confira antes de usar</strong>
+        <ul style="margin:6px 0 0;padding-left:18px;color:var(--text2)">${calculo.avisos.map(a => '<li>' + _escHtml(a) + '</li>').join('')}</ul>
+      </div>` : ''}
+
+      <!-- MEMORIAL DE CÁLCULO -->
+      <div style="background:var(--surface2);padding:12px 16px;border-radius:8px;margin-bottom:12px;font-size:12px">
+        <div style="font-weight:700;color:var(--text);margin-bottom:4px">📐 MEMORIAL DE CÁLCULO</div>
+        <div style="color:var(--text2)">Fonte: ${_escHtml(calculo.fonte)}. Consulta em ${_escHtml(calculo.consultadoEm)}.</div>
+        <ol style="margin:6px 0;padding-left:18px;color:var(--text2)">${calculo.criterios.map(c => '<li>' + _escHtml(c) + '</li>').join('')}</ol>
+        <details><summary style="cursor:pointer;padding:6px 0">Ver o índice de cada mês (${calculo.memorial.length})</summary>
+          <table style="width:100%;border-collapse:collapse;font-size:11px"><tr><th style="text-align:left">Mês</th><th style="text-align:right">Variação</th><th style="text-align:right">Fator acumulado</th></tr>
+          ${calculo.memorial.map(l => `<tr><td>${LexCalculoDivida.mesBR(l.mes)}${l.fixo ? ' (1% do mês do pagamento)' : ''}</td><td style="text-align:right">${l.percentual.toLocaleString('pt-BR', {maximumFractionDigits: 4})}%</td><td style="text-align:right">${l.fator.toFixed(8).replace('.', ',')}</td></tr>`).join('')}</table>
+        </details>
+        <div style="color:var(--text3);margin-top:6px">Prescrição não é verificada aqui. O memorial apoia o trabalho do perito e do advogado e não substitui laudo assinado.</div>
       </div>
     </div>
   `;
@@ -11105,7 +10969,7 @@ async function gerarParecerDivida() {
     contexto += '- Subtotal: R$ ' + d.subtotal.toFixed(2) + '\n';
     contexto += '- Honorários (' + d.honorariosPercentual + '%): R$ ' + d.honorarios.toFixed(2) + '\n';
     contexto += '- TOTAL: R$ ' + d.total.toFixed(2) + '\n';
-    contexto += '- Período: ' + d.totalMeses + ' meses (' + d.dias + ' dias)\n\n';
+    contexto += '- Custas informadas: R$ ' + d.custas.toFixed(2) + '\n\n' + LexCalculoDivida.memorialTexto(d) + '\n\n';
   }
   
   if (instrucoes) {
@@ -11116,7 +10980,8 @@ async function gerarParecerDivida() {
     contexto += 'DOCUMENTOS ANEXADOS:\n';
     window._dividaDocs.forEach((doc, i) => {
       contexto += (i+1) + '. ' + doc.nome + ' (' + doc.tipo + ')';
-      if (doc.textoExtraido) contexto += '\n   CONTEÚDO: ' + doc.textoExtraido.substring(0, 3000);
+      if (doc.textoExtraido) contexto += '\n   CONTEÚDO: ' + doc.textoExtraido.substring(0, 20000) + (doc.textoExtraido.length > 20000 ? '\n   [LEITURA PARCIAL: só o começo deste documento foi enviado. Diga isso no parecer.]' : '');
+      else contexto += '\n   [TEXTO NÃO LIDO: não afirme nada sobre este documento.]';
       contexto += '\n';
     });
     contexto += '\n';
@@ -11130,17 +10995,18 @@ ESTRUTURA DO PARECER:
 1. OBJETO DO PARECER — identificação do débito analisado
 2. ANÁLISE DA METODOLOGIA — se os índices, juros e multas estão corretos conforme a lei
 3. IRREGULARIDADES DETECTADAS — erros de cálculo, anatocismo, índices incorretos, multas abusivas
-4. FUNDAMENTAÇÃO LEGAL — artigos de lei, súmulas, jurisprudência do STJ/STF
-5. CÁLCULO CORRETO (SE HOUVER DIVERGÊNCIA) — qual deveria ser o valor
+4. FUNDAMENTAÇÃO LEGAL — artigos de lei e, quando houver certeza, súmulas e precedentes
+5. DIVERGÊNCIAS — onde está o erro e quais dados faltam para recalcular
 6. CONCLUSÃO — parecer objetivo
 
 REGRAS:
 - Linguagem técnica jurídico-contábil
-- Fundamente TUDO com legislação (CTN, CC, LEF, súmulas)
+- Use só os números do memorial e dos documentos. Não refaça índice nem crie valor novo; se faltar dado, diga qual
+- Fundamente com legislação. Súmula ou precedente só se tiver certeza do número e do conteúdo, sempre seguido de [CONFERIR NA FONTE]
+- Reproduza as limitações e os avisos do memorial
 - Se as instruções do advogado indicam contestação, CONTESTE com fundamento
 - Aponte qualquer irregularidade: anatocismo, juros sobre multa, multa acima do legal, índice incorreto
-- Mínimo 2 páginas de conteúdo técnico
-- Qualidade apta para STJ/STF`;
+- Texto completo e objetivo, sem encher página`;
 
   try {
     const messages = [{role: 'user', content: contexto + '\n\nElabore o parecer técnico completo.'}];
@@ -11151,7 +11017,7 @@ REGRAS:
     if (loadEl) loadEl.remove();
     
     // Renderiza parecer
-    const parecerHTML = parecer.replace(/\n/g, '<br>').replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+    const parecerHTML = _escHtml(parecer).replace(/\n/g, '<br>').replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
     resultado.innerHTML += `
       <div style="border:2px solid var(--purple);border-radius:10px;padding:20px;margin-top:12px">
         <div style="text-align:center;margin-bottom:16px;border-bottom:2px double var(--purple);padding-bottom:12px">
@@ -11219,6 +11085,7 @@ async function enviarMsgAgenteCalculos() {
     contexto += 'Multa: R$ ' + d.multa.toFixed(2) + ' | Juros: R$ ' + d.juros.toFixed(2) + '\n';
     contexto += 'Subtotal: R$ ' + d.subtotal.toFixed(2) + ' | Honorários: R$ ' + d.honorarios.toFixed(2) + '\n';
     contexto += 'TOTAL: R$ ' + d.total.toFixed(2) + ' (' + d.totalMeses + ' meses, fator ' + d.fatorCorrecao.toFixed(6) + ')\n\n';
+    contexto += LexCalculoDivida.memorialTexto(d) + '\n\n';
   }
   
   const instrucoes = document.getElementById('divida-instrucoes')?.value?.trim();
@@ -11227,7 +11094,7 @@ async function enviarMsgAgenteCalculos() {
   if (window._dividaDocs?.length) {
     contexto += 'DOCUMENTOS ANEXADOS: ' + window._dividaDocs.map(d => d.nome + (d.textoExtraido ? ' [LIDO]' : '')).join(', ') + '\n';
     window._dividaDocs.forEach(doc => {
-      if (doc.textoExtraido) contexto += 'CONTEÚDO ' + doc.nome + ': ' + doc.textoExtraido.substring(0, 2000) + '\n';
+      if (doc.textoExtraido) contexto += 'CONTEÚDO ' + doc.nome + ': ' + doc.textoExtraido.substring(0, 20000) + (doc.textoExtraido.length > 20000 ? ' [LEITURA PARCIAL: só o começo foi enviado]' : '') + '\n';
     });
     contexto += '\n';
   }
@@ -11243,7 +11110,8 @@ REGRAS:
 - Se pedirem explicação: detalhe cada componente (principal, correção, juros, multa)
 - Se pedirem verificação de erros: analise metodologia, índices, fundamento legal
 - Se pedirem estratégia: sugira negociação, parcelamento, desconto viável
-- Use os dados reais da planilha, não invente números
+- Use só os números do memorial, não refaça índice nem invente valor; o que não estiver ali, diga que falta
+- Lei você pode citar; súmula ou precedente só com certeza e seguido de [CONFERIR NA FONTE]
 - Máximo 400 palavras por resposta
 - Formatação: use **negrito** para valores e termos importantes
 
@@ -11259,7 +11127,7 @@ ${contexto}`;
     const loadEl = document.getElementById(loadId);
     if (loadEl) loadEl.remove();
     
-    const respostaHTML = resposta.replace(/\n/g,'<br>').replace(/\*\*(.*?)\*\*/g,'<strong>$1</strong>');
+    const respostaHTML = _escHtml(resposta).replace(/\n/g,'<br>').replace(/\*\*(.*?)\*\*/g,'<strong>$1</strong>');
     chat.innerHTML += '<div style="background:var(--green);color:#fff;padding:10px 14px;border-radius:12px 12px 12px 4px;margin-bottom:8px;max-width:85%"><strong>🤖</strong> ' + respostaHTML + '</div>';
     chat.scrollTop = chat.scrollHeight;
   } catch(e) {
@@ -11301,14 +11169,14 @@ function compararPropostas() {
   
   const desc1 = ((d.total - proposta1) / d.total * 100).toFixed(1);
   const desc2 = ((d.total - proposta2) / d.total * 100).toFixed(1);
-  const melhor = proposta1 < proposta2 ? 'Proposta 1' : 'Proposta 2';
+  const menor = proposta1 < proposta2 ? 'Proposta 1' : 'Proposta 2', maior = proposta1 < proposta2 ? 'Proposta 2' : 'Proposta 1';
   
   let html = `<div style="background:var(--accent-soft);border:1px solid var(--accent);padding:14px;border-radius:8px;margin-top:12px;font-size:12px">`;
   html += `<div style="font-weight:700;color:var(--accent);margin-bottom:8px;font-size:14px">⚖️ COMPARATIVO DE PROPOSTAS</div>`;
   html += `<div><strong>Débito atualizado:</strong> ${formatarMoedaBR(d.total)}</div>`;
   html += `<div style="margin-top:6px"><strong>Proposta 1:</strong> ${formatarMoedaBR(proposta1)} (desconto de ${desc1}%)</div>`;
   html += `<div><strong>Proposta 2:</strong> ${formatarMoedaBR(proposta2)} (desconto de ${desc2}%)</div>`;
-  html += `<div style="margin-top:8px;font-weight:700;color:var(--green)">✓ Recomendação: ${melhor} — economia de ${formatarMoedaBR(Math.abs(proposta1 - proposta2))}</div>`;
+  html += `<div style="margin-top:8px;font-weight:700;color:var(--green)">${proposta1 === proposta2 ? 'As duas propostas têm o mesmo valor.' : `Diferença de ${formatarMoedaBR(Math.abs(proposta1 - proposta2))}: para quem paga, a ${menor} é melhor; para quem recebe, a ${maior}.`}</div>`;
   html += `</div>`;
   
   const resultado = document.getElementById('divida-resultado');
@@ -11324,42 +11192,29 @@ function exportarPlanilhaDivida() {
   csv += 'PLANILHA DE EVOLUÇÃO DE DÉBITO\n';
   csv += `Processo:;${d.numeroProcesso || 'Não informado'}\n`;
   csv += `Tipo:;${d.tipo}\n`;
-  csv += `Período:;${new Date(d.dataOrigem).toLocaleDateString('pt-BR')} a ${new Date(d.dataAtual).toLocaleDateString('pt-BR')}\n`;
+  csv += `Período:;${LexCalculoDivida.dataBR(d.dataOrigem)} a ${LexCalculoDivida.dataBR(d.dataAtual)}\n`;
   csv += `Meses:;${d.totalMeses}\n`;
-  csv += `Índice:;${d.indiceCorrecao.toUpperCase()}\n\n`;
+  csv += `Índice:;${d.indiceNome}\n\n`;
   
   csv += 'DEMONSTRATIVO ANALÍTICO\n';
   csv += `A) Principal originário;${d.principal.toFixed(2).replace('.',',')}\n`;
   csv += `B) Correção monetária (fator ${d.fatorCorrecao.toFixed(8)});${d.correcao.toFixed(2).replace('.',',')}\n`;
   csv += `C) Principal corrigido (A+B);${d.principalCorrigido.toFixed(2).replace('.',',')}\n`;
   csv += `D) Multa moratória (${d.multaPercentual}%);${d.multa.toFixed(2).replace('.',',')}\n`;
-  csv += `E) Juros de mora (${d.jurosPercentual}% a.m. x ${d.totalMeses} meses);${d.juros.toFixed(2).replace('.',',')}\n`;
+  csv += `E) Juros de mora (${d.jurosPercentual}% a.m. x ${d.totalMeses} meses e ${d.diasRestantes} dias);${d.juros.toFixed(2).replace('.',',')}\n`;
   csv += `F) SUBTOTAL (C+D+E);${d.subtotal.toFixed(2).replace('.',',')}\n`;
   csv += `G) Honorários advocatícios (${d.honorariosPercentual}%);${d.honorarios.toFixed(2).replace('.',',')}\n`;
-  csv += `H) Custas processuais (est.);${d.custas.toFixed(2).replace('.',',')}\n`;
+  csv += `H) Custas processuais (informadas);${d.custas.toFixed(2).replace('.',',')}\n`;
   csv += `TOTAL CONSOLIDADO (F+G+H);${d.total.toFixed(2).replace('.',',')}\n\n`;
   
   csv += 'EVOLUÇÃO MENSAL\n';
   csv += 'Data;Principal;Correção;P. Corrigido;Multa;Juros Mora;Débito Acum.\n';
   
-  const dataOrig = new Date(d.dataOrigem);
-  const dataAt = new Date(d.dataAtual);
-  const intervalo = d.totalMeses <= 24 ? 1 : d.totalMeses <= 60 ? 3 : d.totalMeses <= 120 ? 6 : 12;
-  
-  for (let m = 0; m <= d.totalMeses; m += intervalo) {
-    const dataMes = new Date(dataOrig);
-    dataMes.setMonth(dataMes.getMonth() + m);
-    if (dataMes > dataAt) break;
-    
-    const dataStr = dataMes.toISOString().split('T')[0];
-    const fator = calcularFatorCorrecao(d.dataOrigem, dataStr, d.indiceCorrecao);
-    const pCorr = d.principal * fator;
-    const corrAcum = pCorr - d.principal;
-    const jurosAcum = pCorr * (d.jurosPercentual / 100) * m;
-    const debitoAcum = pCorr + d.multa + jurosAcum;
-    
-    csv += `${dataMes.toLocaleDateString('pt-BR')};${d.principal.toFixed(2).replace('.',',')};${corrAcum.toFixed(2).replace('.',',')};${pCorr.toFixed(2).replace('.',',')};${d.multa.toFixed(2).replace('.',',')};${jurosAcum.toFixed(2).replace('.',',')};${debitoAcum.toFixed(2).replace('.',',')}\n`;
-  }
+  const v = n => n.toFixed(2).replace('.', ',');
+  d.evolucao.forEach(l => {
+    csv += [LexCalculoDivida.dataBR(l.data), v(d.principal), v(l.correcao), v(l.principalCorrigido), v(d.multa), v(l.juros), v(l.debito)].join(';') + '\n';
+  });
+  csv += '\n' + LexCalculoDivida.memorialTexto(d).replace(/;/g, ',').replace(/ \| /g, ';') + '\n';
   
   const blob = new Blob([csv], {type: 'text/csv;charset=utf-8'});
   const url = URL.createObjectURL(blob);
