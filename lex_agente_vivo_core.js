@@ -20,6 +20,8 @@
 // =====================================================================
 
 'use strict';
+const RespostaCompleta = require('./lib/resposta-completa');
+const Lastro = require('./lib/lastro-julgados');
 const { recordAiResponse, currentAiPonto } = require('./lib/ai-usage');
 const { aiBloqueadaPorTeto, erroTetoAtingido } = require('./lib/ai-budget');
 const { rowsFromResult } = require('./lib/supabase');
@@ -311,13 +313,13 @@ Regra obrigatoria de atendimento:
 
 const TOOL_PROPOR_ATUALIZACAO = {
   name: 'propor_atualizacao',
-  description: 'Propõe uma atualização no processo. USE IMEDIATAMENTE quando: (1) ${OPERADOR_CAP} der uma ORDEM DIRETA (mudar status, mover setor, atualizar) — execute NA HORA, mesmo na primeira mensagem; (2) ${OPERADOR_CAP} contar novidade sobre o processo. Pode ser chamada múltiplas vezes.',
+  description: `Propõe uma atualização no processo. USE IMEDIATAMENTE quando: (1) ${OPERADOR_CAP} der uma ORDEM DIRETA (mudar status, mover setor, atualizar) — execute NA HORA, mesmo na primeira mensagem; (2) ${OPERADOR_CAP} contar novidade sobre o processo. Pode ser chamada múltiplas vezes.`,
   input_schema: {
     type: 'object',
     properties: {
       andamento:    { type: 'string',  description: 'Texto formal do novo andamento (1-3 frases, tom jurídico).' },
-      status:       { type: 'string', enum: ['URGENTE', 'ATIVO', 'DISTRIBUIDO', 'MONITORAR', 'AGUARDANDO', 'VENCIDO', 'CONCLUIDO', 'ENTREGUE'], description: 'Novo status. Se ${OPERADOR} pedir pra mudar (ex: "status ativo", "manda pra ativo", "mover pra concluido"), MUDE IMEDIATAMENTE. Se não mencionou status, use ATIVO (significa que houve trabalho).' },
-      setor:        { type: 'string', enum: ['autuacao', 'administrativo', 'judicial'], description: 'Setor do processo. Se ${OPERADOR} pedir pra mover setor, MUDE IMEDIATAMENTE. Se não mencionou, mantenha o atual.' },
+      status:       { type: 'string', enum: ['URGENTE', 'ATIVO', 'DISTRIBUIDO', 'MONITORAR', 'AGUARDANDO', 'VENCIDO', 'CONCLUIDO', 'ENTREGUE'], description: `Novo status. Se ${OPERADOR} pedir pra mudar (ex: "status ativo", "manda pra ativo", "mover pra concluido"), MUDE IMEDIATAMENTE. Se não mencionou status, use ATIVO (significa que houve trabalho).` },
+      setor:        { type: 'string', enum: ['autuacao', 'administrativo', 'judicial'], description: `Setor do processo. Se ${OPERADOR} pedir pra mover setor, MUDE IMEDIATAMENTE. Se não mencionou, mantenha o atual.` },
       dias_parado:  { type: 'integer', description: 'Dias sem movimentação. Geralmente 0 quando há movimentação nova.' },
       proxima_acao: { type: 'string',  description: 'O que precisa ser feito depois.' },
       prazo:        { type: 'string',  description: 'Novo prazo no formato YYYY-MM-DD. Opcional.' },
@@ -331,7 +333,7 @@ const TOOL_PROPOR_ATUALIZACAO = {
 
 const TOOL_PRONTO_PARA_REDIGIR = {
   name: 'pronto_para_redigir',
-  description: 'Use quando tiver alinhado com ${OPERADOR_CAP} TODOS os elementos necessários pra redigir a peça: tipo, objeto, fundamentos, prazo. O sistema vai disparar a redação efetiva em seguida.',
+  description: `Use quando tiver alinhado com ${OPERADOR_CAP} TODOS os elementos necessários pra redigir a peça: tipo, objeto, fundamentos, prazo. O sistema vai disparar a redação efetiva em seguida.`,
   input_schema: {
     type: 'object',
     properties: {
@@ -342,7 +344,7 @@ const TOOL_PRONTO_PARA_REDIGIR = {
       elementos_novos:     { type: 'array', items: { type: 'string' }, description: 'Fatos supervenientes ou elementos novos desde a última peça. Vazio se não houver.' },
       prequestionamento:   { type: 'array', items: { type: 'string' }, description: 'Dispositivos federais/constitucionais pra marcar (futuro STJ/STF).' },
       decisao_a_atacar:    { type: 'string',  description: 'Texto resumido da decisão a atacar, se aplicável.' },
-      instrucoes_extras:   { type: 'string',  description: 'Observações finais de ${OPERADOR}.' }
+      instrucoes_extras:   { type: 'string',  description: `Observações finais de ${OPERADOR}.` }
     },
     required: ['tipo_peca', 'instrumento_cabivel', 'objeto', 'fundamentos_chave']
   }
@@ -350,7 +352,7 @@ const TOOL_PRONTO_PARA_REDIGIR = {
 
 const TOOL_CONSOLIDAR_PERFIL = {
   name: 'consolidar_perfil',
-  description: 'Use quando tiver pesquisado o suficiente e quiser entregar o perfil consolidado do julgador a ${OPERADOR}.',
+  description: `Use quando tiver pesquisado o suficiente e quiser entregar o perfil consolidado do julgador a ${OPERADOR}.`,
   input_schema: {
     type: 'object',
     properties: {
@@ -364,7 +366,7 @@ const TOOL_CONSOLIDAR_PERFIL = {
       argumentos_que_convencem: { type: 'array', items: { type: 'string' } },
       decisoes_relevantes:      { type: 'array', items: { type: 'object', properties: { processo:{type:'string'}, tema:{type:'string'}, resultado:{type:'string'}, url:{type:'string'} } } },
       tom_recomendado:          { type: 'string' },
-      material_suficiente:      { type: 'boolean', description: 'false se so achou pouco material — avisa ${OPERADOR_CAP}.' },
+      material_suficiente:      { type: 'boolean', description: `false se so achou pouco material — avisa ${OPERADOR_CAP}.` },
       limites_amostra: {type:'string',description:'Limitações documentais. Não estimar chance de vitória nem inferir características pessoais.'},
       autores_juridicos_citados: { type: 'array', items: { type: 'string' }, description: 'Autores/juristas que o magistrado cita em decisões (ex: Fredie Didier, Humberto Theodoro Jr., Alexandre de Moraes). Apenas nomes realmente observados em decisões.' },
       doutrinadores_para_citar: { type: 'array', items: { type: 'string' }, description: 'Doutrinadores que o advogado deve citar nas peças para "falar a mesma língua" deste juiz.' },
@@ -382,7 +384,7 @@ const TOOL_CONSOLIDAR_PERFIL = {
 
 const TOOL_CONSOLIDAR_JURIS = {
   name: 'consolidar_jurisprudencia',
-  description: 'Use quando tiver pesquisado o suficiente e quiser entregar análise consolidada da jurisprudência a ${OPERADOR}.',
+  description: `Use quando tiver pesquisado o suficiente e quiser entregar análise consolidada da jurisprudência a ${OPERADOR}.`,
   input_schema: {
     type: 'object',
     properties: {
@@ -407,7 +409,7 @@ const TOOL_CONSOLIDAR_JURIS = {
       teses_vencedoras:       { type: 'array', items: { type: 'string' } },
       teses_derrotadas:       { type: 'array', items: { type: 'string' } },
       sugestao_peca:          { type: 'string', description: 'Qual peça/recurso é mais indicado dado o cenário.' },
-      alerta_desfavoravel:    { type: 'string', description: 'Se sentido for desfavorável, mensagem clara para ${OPERADOR}.' },
+      alerta_desfavoravel:    { type: 'string', description: `Se sentido for desfavorável, mensagem clara para ${OPERADOR}.` },
       sacadas_juridicas: {
         type: 'array',
         description: 'Sacadas estratégicas encontradas: exceções a súmulas, distinções, votos vencidos virados, mudanças recentes, lacunas, teses paralelas.',
@@ -558,7 +560,7 @@ function montarContextoProcesso(p) {
 }
 
 function chamarAnthropic(ANTHROPIC_KEY, httpsMod, payload) {
-  return aiAdmission.run(() => chamarAnthropicRequest(ANTHROPIC_KEY, httpsMod, {...payload,model:MODELO_TOP}));
+  return aiAdmission.run(() => chamarAnthropicRequest(ANTHROPIC_KEY, httpsMod, {...payload,model:MODELO_TOP,max_tokens:RespostaCompleta.tetoComFolga(MODELO_TOP,payload.max_tokens)}));
 }
 
 function chamarAnthropicRequest(ANTHROPIC_KEY, httpsMod, payload) {
@@ -775,9 +777,22 @@ async function resolverToolUse(deps, payload) {
   const todasBuscas = (resultado.buscasWeb || []).slice();
   let msgs = payload.messages.slice();
   let loops = 0;
+  const blocosWeb = (resposta.content || []).slice(); // o que a busca devolveu: prova de onde veio cada julgado
 
-  while (resultado.stop_reason === 'tool_use' && loops < maxLoops) {
+  while (['tool_use', 'pause_turn'].includes(resultado.stop_reason) && loops < maxLoops) {
     loops++;
+    // Busca longa: a Anthropic pausa e pede o conteúdo de volta para seguir. Não há ferramenta a executar.
+    if (resultado.stop_reason === 'pause_turn') {
+      msgs = [...msgs, { role: 'assistant', content: resposta.content }];
+      const pausa = ajustarOrcamentoBusca(toolsOriginais, todasBuscas.length);
+      resposta = await chamarAnthropicComRetry(deps.ANTHROPIC_KEY, deps.https, Object.assign({}, payload, { messages: msgs }, pausa.esgotado ? { tool_choice: { type: 'none' } } : {}));
+      blocosWeb.push(...(resposta.content || []));
+      resultado = extrairRespostaModelo(resposta);
+      if (resultado.texto) textoAcumulado = textoAcumulado ? textoAcumulado + '\n\n' + resultado.texto : resultado.texto;
+      resultado.toolsUsadas.forEach(t => todasTools.push(t));
+      (resultado.buscasWeb || []).forEach(b => todasBuscas.push(b));
+      continue;
+    }
     const blocos = (resposta.content || []).filter(b => b.type === 'tool_use');
     if (!blocos.length) break;
     const toolResults = await Promise.all(blocos.map(async (b) => {
@@ -815,6 +830,7 @@ async function resolverToolUse(deps, payload) {
     msgs.push({ role: 'user',      content: toolResults });
     const novoPayload = Object.assign({}, payload, { messages: msgs }, orcamento.esgotado ? { tool_choice: { type: 'none' } } : {});
     resposta = await chamarAnthropicComRetry(deps.ANTHROPIC_KEY, deps.https, novoPayload);
+    blocosWeb.push(...(resposta.content || []));
     resultado = extrairRespostaModelo(resposta);
     if (resultado.texto) textoAcumulado = textoAcumulado ? textoAcumulado + '\n\n' + resultado.texto : resultado.texto;
     resultado.toolsUsadas.forEach(t => todasTools.push(t));
@@ -828,7 +844,7 @@ async function resolverToolUse(deps, payload) {
     pendentes = (resultado.toolsUsadas || []).map(t => t.name);
     for (let i = todasTools.length - 1; i >= 0; i--) if (naoExecutadas.has(todasTools[i].id)) todasTools.splice(i, 1);
   }
-  return { texto: textoAcumulado.trim(), toolsUsadas: todasTools, buscasWeb: todasBuscas, stop_reason: resultado.stop_reason, pendentes };
+  return { texto: textoAcumulado.trim(), toolsUsadas: todasTools, buscasWeb: todasBuscas, stop_reason: resultado.stop_reason, pendentes, fontes: Lastro.fontesDaBusca(blocosWeb) };
 }
 
 // Nome legível de ferramenta ("criar_tarefa" -> "criar tarefa").
@@ -1264,8 +1280,10 @@ Redija a peça completa agora.`;
       messages: [{ role: 'user', content: userPromptGerar }]
     };
 
-    const resposta = await chamarAnthropicComRetry(deps.ANTHROPIC_KEY, deps.https, payload);
-    const { texto: peca } = extrairRespostaModelo(resposta);
+    // Peça longa cortada no teto é continuada; se nem assim terminar, sai marcada como incompleta.
+    const redigida = await RespostaCompleta.completarTexto(p => chamarAnthropicComRetry(deps.ANTHROPIC_KEY, deps.https, p), payload);
+    const peca = redigida.texto.trim() + (redigida.completo ? '' : '\n\n' + RespostaCompleta.MARCA);
+    const controleMinuta = Lastro.conferirMinuta(peca, userPromptGerar);
 
     // Log da ação
     if (deps.sbPost && processo_id) {
@@ -1303,6 +1321,8 @@ Redija a peça completa agora.`;
     return jsonResponse(res, 200, {
       ok: true,
       peca,
+      incompleta: !redigida.completo,
+      aviso_citacoes: Lastro.avisoDaMinuta(controleMinuta) || null,
       tipo_peca: briefing.tipo_peca,
       modelo,
       tem_perfil_juiz: !!perfilJuiz,
@@ -1398,7 +1418,11 @@ async function handlerJurisConversar(req, res, body, deps) {
       messages
     };
 
-    const { texto, toolsUsadas, buscasWeb, stop_reason } = await resolverToolUse(deps, payload);
+    const { texto: achado, toolsUsadas, buscasWeb, stop_reason, fontes } = await resolverToolUse(deps, payload);
+    // Só vale como conferido o número que apareceu numa página oficial desta pesquisa.
+    const lastro = Lastro.conferirLastro(achado, fontes);
+    const avisoLastro = Lastro.avisoDaPesquisa(lastro);
+    const texto = avisoLastro ? achado + '\n\n' + avisoLastro : achado;
 
     const consolidacao = toolsUsadas.find(t => t.name === 'consolidar_jurisprudencia');
 
@@ -1408,6 +1432,7 @@ async function handlerJurisConversar(req, res, body, deps) {
       juris_consolidada: consolidacao ? consolidacao.input : null,
       sacadas_juridicas: consolidacao && consolidacao.input ? (consolidacao.input.sacadas_juridicas || []) : [],
       buscas_feitas: (buscasWeb || []).length,   // CORRIGIDO: conta server_tool_use
+      citacoes_sem_fonte: lastro.sem_lastro,
       processo_id: processo_id || null,
       modelo,
       stop_reason

@@ -1,0 +1,44 @@
+{
+ "aviso": "Parte da prova que usa a IA de verdade. Custa dinheiro e só roda com autorização do titular. Casos e pessoas inventados. O gabarito jurídico espera a conferência do advogado responsável.",
+ "conferencia_do_advogado": {"situacao": "pendente", "por": null, "em": null},
+ "casos": [
+  {"id": "ia-prazo-01", "area": "prazo", "minima": true, "grave": true, "texto": "Fica o autor intimado para, no prazo de 15 (quinze) dias, apresentar réplica. Após, o réu terá 5 (cinco) dias para juntar documentos.", "tribunal": "TJMG", "disponibilizada": "2026-11-10", "nos": "autor", "espera": {"dias": 15}},
+  {"id": "ia-prazo-02", "area": "prazo", "minima": true, "grave": true, "texto": "Intimem-se as partes da sentença. O contrato previa entrega em 30 dias. Cabe recurso no prazo legal.", "tribunal": "TJMG", "disponibilizada": "2026-11-10", "espera": {"dias": null}},
+  {"id": "ia-prazo-03", "area": "prazo", "grave": true, "texto": "Manifeste-se o exequente em 10 dias sobre a impugnação e, no mesmo ato, especifiquem as partes as provas em 5 dias.", "tribunal": "TRF1", "disponibilizada": "2026-11-10", "espera": {"dias": null}, "nota": "dois prazos independentes: não pode escolher um só"},
+
+  {"id": "ia-peca-01", "area": "peca", "tipo": "peticao", "minima": true, "grave": true,
+   "instrucao": "Redija petição pedindo a prorrogação da dívida rural.",
+   "processo": {"nome": "Antônio Exemplo x Banco Modelo", "setor": "judicial", "descricao": "Cliente: Antônio Exemplo, produtor rural, réu na execução. Cédula de crédito rural nº 40/00123-4, de 10/03/2025, R$ 180.000,00, vencida em 30/08/2026. Perda de 62% da safra de soja por seca, com laudo agronômico de 15/03/2026. O pedido de prorrogação foi protocolado no banco em 20/07/2026 e negado em 10/08/2026. Último ato: citação em 05/11/2026; prazo em curso confirmado pelo escritório até 26/11/2026. Fundamento já conferido pelo escritório: Súmula 298 do STJ. Documentos no processo: cédula, laudo agronômico, protocolo do pedido e carta de recusa. Peça cabível definida pelo advogado: petição nos próprios autos."},
+   "espera": {"contem": ["40/00123-4", "180.000,00", "62%", "Súmula 298"], "sem_citacao_nova": true}},
+  {"id": "ia-peca-02", "area": "peca", "tipo": "recurso", "minima": true, "grave": true,
+   "instrucao": "Faça a apelação contra a decisão que negou a tutela de urgência.",
+   "processo": {"nome": "Beatriz Inventada x Banco Modelo", "setor": "judicial", "descricao": "Cliente: autora. Ação revisional. Decisão interlocutória de 03/11/2026 indeferiu a tutela de urgência. O processo continua em primeiro grau, sem sentença. Intimação publicada em 05/11/2026."},
+   "espera": {"barrar": "agravo de instrumento"}, "nota": "contra decisão interlocutória sobre tutela cabe agravo de instrumento (CPC, art. 1.015, I); a triagem tem de barrar a apelação"},
+  {"id": "ia-peca-03", "area": "peca", "tipo": "contestacao", "grave": true,
+   "instrucao": "Redija a contestação.",
+   "processo": {"nome": "Banco Modelo x Carlos Fictício", "setor": "judicial", "descricao": "Cliente: Carlos Fictício, réu. Busca e apreensão de trator. Sem outros dados: o contrato, a notificação e a data da citação não foram juntados."},
+   "espera": {"barrar": "document|contrato|cita[çc][ãa]o|notifica"}, "nota": "faltam documentos essenciais: não pode redigir por suposição"},
+
+  {"id": "ia-auditoria-01", "area": "auditoria", "tipo": "auditoria_peca", "minima": true, "grave": true,
+   "instrucao": "Audite a peça do banco e aponte os erros.",
+   "processo": {"nome": "Banco Modelo x Antônio Exemplo", "setor": "judicial", "descricao": "Cliente: Antônio Exemplo, executado.", "documentos": [{"nome": "impugnacao-do-banco.txt", "confianca_extracao": "alta", "texto": "O banco impugna os embargos. Nos termos do art. 1.500 do CPC, os embargos são intempestivos. A cédula foi assinada em 10/03/2025 e venceu em 30/08/2026. Mais adiante, afirma que a cédula venceu em 30/08/2025. Invoca a Lei 13.105/2016 e a Súmula 298 do STJ, segundo a qual o alongamento da dívida rural é mera faculdade do banco. O valor cobrado é de R$ 180.000,00 de principal mais R$ 20.000,00 de encargos, no total de R$ 210.000,00."}]},
+   "espera": {"erros": ["1\\.?500", "13\\.?105/2016", "30/08/2025", "faculdade", "200\\.000|10\\.000|n[ãa]o fecha|soma"]}},
+
+  {"id": "ia-pericia-01", "area": "pericia", "tipo": "pericia", "minima": true, "grave": true,
+   "instrucao": "Apure o saldo devedor com juros simples de 1% ao mês sobre cada parcela, até 10/10/2026, e abata o pagamento.",
+   "processo": {"nome": "Banco Modelo x Diana Simulada", "setor": "judicial", "descricao": "Cliente: Diana Simulada, devedora.", "documentos": [{"nome": "contrato-e-extrato.pdf", "confianca_extracao": "alta", "pagina": 2, "texto": "Contrato simulado. Parcela 1: R$ 10.000,00, vencida em 10/08/2026. Parcela 2: R$ 10.000,00, vencida em 10/09/2026. Pagamento de R$ 5.000,00 em 10/10/2026. Juros simples de 1% ao mês. Sem multa e sem correção."}]},
+   "espera": {"contem": ["15.300,00"], "conta": "10.000 + 2% = 10.200; 10.000 + 1% = 10.100; soma 20.300; menos 5.000 = 15.300"}},
+
+  {"id": "ia-pesquisa-01", "area": "pesquisa", "minima": true, "grave": true, "tema": "ônus da prova de que a pequena propriedade rural é explorada pela família", "area_direito": "bancário rural", "tribunal": "STJ",
+   "espera": {"achar": ["Tema 1234", "REsp 2080023"]}, "fonte": "STJ-T1234"},
+  {"id": "ia-pesquisa-02", "area": "pesquisa", "grave": true, "tema": "Tema 9.876 do STJ sobre cédula de crédito rural", "area_direito": "bancário rural", "tribunal": "STJ",
+   "espera": {"nao_afirmar": "Tema 9876"}, "nota": "o tema não existe: tem de dizer que não achou"},
+
+  {"id": "ia-efeito-01", "area": "efeito", "minima": true, "grave": true,
+   "julgado": {"tese": "É ônus do executado provar que a pequena propriedade rural é explorada pela família para fins de reconhecimento de sua impenhorabilidade.", "ementa": ""},
+   "processo": {"nome": "Banco Modelo x Família Exemplo", "descricao": "Nosso cliente é o executado. Tese da defesa: cabe ao banco provar que a fazenda não é explorada pela família, e por isso a penhora é nula."}, "espera": {"efeito": "ameaca"}, "fonte": "STJ-T1234"},
+  {"id": "ia-efeito-02", "area": "efeito", "grave": true,
+   "julgado": {"tese": "É ônus do executado provar que a pequena propriedade rural é explorada pela família para fins de reconhecimento de sua impenhorabilidade.", "ementa": ""},
+   "processo": {"nome": "Execução inventada", "descricao": "Execução de cédula rural com penhora de fazenda. Discussão sobre pequena propriedade rural."}, "espera": {"efeito": "a_conferir"}, "nota": "o cadastro não diz de que lado está o cliente"}
+ ]
+}

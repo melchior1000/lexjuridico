@@ -1,0 +1,93 @@
+{
+  "aviso": "Fontes do gabarito. Conferidas por Claude na data indicada. A conferência do gabarito jurídico pelo advogado está PENDENTE: até lá, a prova mede coerência com a fonte oficial lida, não a opinião do escritório.",
+  "conferencia_do_advogado": {
+    "situacao": "pendente",
+    "por": null,
+    "em": null
+  },
+  "fontes": {
+    "CPC-PRAZO": {
+      "titulo": "CPC, arts. 216, 219, 220 e 224",
+      "url": "https://www.tjmg.jus.br/portal-tjmg/biblioteca/contagem-de-prazo.htm",
+      "lido_em": "2026-12-25",
+      "nota": "Regra lida na página do TJMG; o texto do CPC no Planalto veio cortado antes do art. 216 na leitura de 25/12/2026."
+    },
+    "RECESSO": {
+      "titulo": "TJDFT, 6ª Turma Cível, acórdão 1955121, processo 0705258-10.2021.8.07.0012, Rel. Arquibaldo Carneiro Portela, julgado em 04/12/2024, DJe 21/01/2025",
+      "url": "https://www.tjdft.jus.br/consultas/jurisprudencia/jurisprudencia-em-temas/novo-codigo-de-processo-civil/suspensao-do-prazo-processual-recesso-forense",
+      "lido_em": "2026-12-25"
+    },
+    "L5010": {
+      "titulo": "Lei 5.010/1966, art. 62",
+      "url": "https://www.planalto.gov.br/ccivil_03/leis/l5010.htm",
+      "lido_em": "2026-12-25"
+    },
+    "L9514": {
+      "titulo": "Lei 9.514/1997 (último artigo: 42; art. 26, § 1º: 15 dias; art. 27: 60 dias)",
+      "url": "https://www.planalto.gov.br/ccivil_03/leis/l9514.htm",
+      "lido_em": "2026-12-25"
+    },
+    "L6830": {
+      "titulo": "Lei 6.830/1980 (último artigo: 42; art. 16: 30 dias)",
+      "url": "https://www.planalto.gov.br/ccivil_03/leis/l6830.htm",
+      "lido_em": "2026-12-25"
+    },
+    "DL167": {
+      "titulo": "Decreto-Lei 167/1967 (último artigo: 80; art. 5º, parágrafo único: juros elevados em 1% ao ano na mora)",
+      "url": "https://www.planalto.gov.br/ccivil_03/decreto-lei/del0167.htm",
+      "lido_em": "2026-12-25"
+    },
+    "STJ-T1234": {
+      "titulo": "STJ, Tema 1.234, REsp 2.080.023/MG e REsp 2.091.805/GO, Rel. Min. Nancy Andrighi, Corte Especial, julgado em 06/11/2024, DJe 11/11/2024: cabe ao executado provar que a pequena propriedade rural é explorada pela família",
+      "url": "https://www.stj.jus.br/sites/portalp/Paginas/Comunicacao/Noticias/2024/13112024-Devedor-deve-provar-que-imovel-rural-e-explorado-pela-familia-e-nao-pode-ser-penhorado--define-STJ-em-repetitivo.aspx",
+      "lido_em": "2026-12-25"
+    },
+    "STJ-T1132": {
+      "titulo": "STJ, Tema 1.132, REsp 1.951.662/RS e REsp 1.951.888/RS, Rel. Min. Marco Buzzi, Rel. p/ acórdão Min. João Otávio de Noronha, Segunda Seção, julgado em 09/08/2023: basta o envio da notificação ao endereço do contrato",
+      "url": "https://www.tjdft.jus.br/consultas/jurisprudencia/informativos/2024/informativo-de-jurisprudencia-n-506/alienacao-fiduciaria-em-garantia-2013-comprovacao-da-mora-do-devedor-2013-tema-1132-do-stj",
+      "lido_em": "2026-12-25",
+      "nota": "Dados do julgamento lidos no título do Informativo STJ 782."
+    },
+    "STJ-T1076": {
+      "titulo": "STJ, Tema 1.076, REsp 1.906.618, 1.850.512, 1.877.883 e 1.906.623, Rel. Min. Og Fernandes, Corte Especial, julgado em 16/03/2022: sem equidade quando o valor é elevado",
+      "url": "https://www.stj.jus.br/sites/portalp/Paginas/Comunicacao/Noticias/16032022-STJ-veda-fixacao-de-honorarios-por-equidade-em-casos-de-grande-valor-com-apoio-no-CPC.aspx",
+      "lido_em": "2026-12-25"
+    },
+    "STJ-S298": {
+      "titulo": "STJ, Súmula 298, Segunda Seção, julgada em 18/10/2004, DJ 22/11/2004: o alongamento da dívida rural é direito do devedor",
+      "url": "https://scon.stj.jus.br/SCON/sumstj/doc.jsp?sumula=298&b=SUMU",
+      "lido_em": "2026-12-25"
+    },
+    "STJ-SUMULAS": {
+      "titulo": "STJ, verbetes das Súmulas 435, 472, 539 e 541 (coletânea até a 676)",
+      "url": "https://scon.stj.jus.br/docs_internet/jurisprudencia/tematica/download/SU/Verbetes/VerbetesSTJ.pdf",
+      "lido_em": "2026-12-25"
+    },
+    "CNJ-DV": {
+      "titulo": "Resolução CNJ 65/2008: dígito verificador do número único (módulo 97, base 10)",
+      "url": null,
+      "lido_em": null,
+      "nota": "Sem conferir a fonte hoje; a regra já é usada e testada no LEX (lib/carteira-audit.js)."
+    },
+    "ARITMETICA": {
+      "titulo": "Conta refeita fora do LEX, com o resultado à mostra no próprio caso",
+      "url": null,
+      "lido_em": "2026-12-25"
+    },
+    "INVENTADO": {
+      "titulo": "Caso inventado: o gabarito é o próprio erro plantado no texto",
+      "url": null,
+      "lido_em": null
+    },
+    "STJ-SUMULAS-ASC": {
+      "titulo": "STJ, verbetes das súmulas em ordem crescente: texto das Súmulas 286, 297, 298 e 382 e marca de cancelada",
+      "url": "https://www.stj.jus.br/docs_internet/jurisprudencia/tematica/download/SU/Verbetes/VerbetesSTJ_asc.pdf",
+      "lido_em": "2026-12-25"
+    },
+    "STJ-TESES": {
+      "titulo": "Teses dos Temas 1.132 (Repetitivos Anotados) e 1.234 (Boletim de Precedentes 125), palavra por palavra",
+      "url": "https://scon.stj.jus.br/SCON/recrep/toc.jsp?LREF=REPETITIVOS&tema=%271132%27",
+      "lido_em": "2026-12-25"
+    }
+  }
+}

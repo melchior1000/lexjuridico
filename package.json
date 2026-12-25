@@ -10,6 +10,8 @@
     "status:integracoes": "node scripts/check-integrations.js",
     "lint": "eslint --no-warn-ignored lib/ scripts/ test/ *.js",
     "eval:core": "node --test test/core-natural-orders-eval.test.js",
+    "prova": "node scripts/prova/rodar.js",
+    "prova:ia:custo": "node scripts/prova/ia.js --estimar",
     "verify": "npm run check && npm test"
   },
   "dependencies": {

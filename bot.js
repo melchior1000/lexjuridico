@@ -113,6 +113,8 @@ const { createRecuperacaoSenha } = require('./lib/recuperar-senha');
 const { modelsFor, channelModelsFor, legalModelFor, admission: aiAdmission } = require('./lib/ai-runtime');
 const {readDocument,mustBlockReading,unreadMessage} = require('./lib/document-reader');
 const agendaContatos = require('./lib/contatos');
+const RespostaCompleta = require('./lib/resposta-completa');
+const PromptsIA = require('./lib/prompts-ia');
 const http = require('http');
 const {intakeDecision} = require('./lib/intake-door');
 const {createTelegramReception,isTelegramOwner} = require('./lib/telegram-reception');
@@ -899,17 +901,7 @@ const lexOab={
 };
 
 async function _analisarPrazoDjen(input){
-  const system=[
-    'Você é um extrator conservador de prazo processual brasileiro.',
-    'Receba o texto e uma lista de candidatos que JÁ foram encontrados literalmente no documento.',
-    'Você NÃO pode criar número de dias, prazo ou trecho novo.',
-    'Escolha candidate_index somente se aquele candidato corresponder ao prazo processual da intimação dirigida à parte.',
-    'Se houver dúvida, múltiplos prazos independentes ou não for prazo processual, use candidate_index null.',
-    'regime pode ser cpc, clt ou unknown. Não calcule vencimento.',
-    'trecho deve copiar literalmente um trecho recebido no texto.',
-    'Responda SOMENTE JSON: {"candidate_index":0|null,"regime":"cpc|clt|unknown","confidence":0..1,"trecho":"...","justificativa":"curta"}.'
-  ].join('\n');
-  return ia([{role:'user',content:JSON.stringify(input)}],system,500,MODELO_ECO);
+  return ia([{role:'user',content:JSON.stringify(input)}],PromptsIA.PRAZO,500,MODELO_ECO);
 }
 const deadlineScheduler=createDeadlineScheduler({
   records:recordStore,
@@ -964,10 +956,18 @@ const pjeMonitor = createPjeMonitor({
 });
 const telegramPoller = createTelegramPoller({token:TK,requestJson,adapter:adapterTelegram,records:recordStore,takeoverWebhook:process.env.TELEGRAM_POLLING_TAKEOVER==='1'});
 let officeProfile={...ESCRITORIO};
+// Citações conferidas na base aberta do STJ, sem IA e sem custo. LEX_CONFERIR_FONTE=0 desliga.
+const leitorSTJ=require('./lib/stj-dados-abertos').criarLeitorSTJ();
+const conferirCitacoesNoTribunal=async texto=>process.env.LEX_CONFERIR_FONTE==='0'?null:require('./lib/conferir-na-fonte').conferirNaFonte(texto,{stj:leitorSTJ});
+// Decisões novas do STJ ligadas aos processos: aviso só ao titular. A avaliação "fortalece ou ameaça" usa IA e
+// custa por aviso: fica desligada até o titular autorizar (LEX_VIGIA_IA=1). LEX_VIGIA_JULGADOS=0 desliga tudo.
+const vigiaJulgados=require('./lib/vigia-julgados').configurarVigia({records:recordStore,processStore,stj:leitorSTJ,avisar:avisarTitular,log:msg=>console.warn(msg),
+  ia:process.env.LEX_VIGIA_IA==='1'?(m,sistema,n)=>runWithAiPonto('vigia_julgados',()=>ia(m,sistema,n,MODELO_TOP)):null});
 const taskEngine=new TaskEngine({store:recordStore,processes:async()=>(await processStore.read()).processes,
   ai:(messages,system,tokens)=>runWithAiPonto(currentAiPonto()||'tarefa',()=>ia(messages,system,tokens,MODELO_TOP)),available:aiAvailable,office:()=>officeProfile,
   models:tipo=>require('./lib/office-models').current()?.paraTarefa(tipo)??null,
-  documentos:p=>require('./lib/documentos-processo').listar(recordStore,p.id)});
+  documentos:p=>require('./lib/documentos-processo').listar(recordStore,p.id),
+  conferirFonte:conferirCitacoesNoTribunal});
 
 function _historicoCanalParaPrompt(rows){
   return [...(Array.isArray(rows)?rows:[])]
@@ -1617,26 +1617,27 @@ async function _iaAnthropic(messages, system, maxTok, modelo) {
   if(!AK) throw new Error('ANTHROPIC_KEY não configurada. Defina a variável de ambiente.');
   const pay={model: modelo || MODELOS_POR_PROVIDER.anthropic.top, max_tokens:maxTok||2000, messages};
   if(system) pay.system=system;
-  try {
-    const r=await httpsPost('api.anthropic.com','/v1/messages',pay,
-      {'x-api-key':AK,'anthropic-version':'2023-06-01'});
-    if(r.error) throw new Error(r.error.message || JSON.stringify(r.error));
-    if(!r.content || !r.content[0]) throw new Error('Resposta vazia da IA');
-    return r.content.filter(block => block.type === 'text').map(block => block.text || '').join('\n');
-  } catch(e) {
-    creditGuard.registrarErro(e);
-    const msg = String(e.message||'').toLowerCase();
-    if(msg.includes('overloaded') || msg.includes('529')) {
-      console.warn('[IA] Anthropic sobrecarregada, aguardando 8s...');
-      await new Promise(r=>setTimeout(r,8000));
-      const r2=await httpsPost('api.anthropic.com','/v1/messages',pay,
-        {'x-api-key':AK,'anthropic-version':'2023-06-01'});
-      if(r2.error) throw new Error(r2.error.message || JSON.stringify(r2.error));
-      if(!r2.content || !r2.content[0]) throw new Error('Resposta vazia da IA no retry');
-      return r2.content.filter(block => block.type === 'text').map(block => block.text || '').join('\n');
+  // Uma chamada, com nova tentativa em sobrecarga. Texto cortado no teto é continuado (lib/resposta-completa.js).
+  const chamar=async p=>{
+    for(let tentativa=0;;tentativa++){
+      try {
+        const r=await httpsPost('api.anthropic.com','/v1/messages',p,
+          {'x-api-key':AK,'anthropic-version':'2023-06-01'});
+        if(r.error) throw new Error(r.error.message || JSON.stringify(r.error));
+        if(!r.content || (!r.content[0] && r.stop_reason!=='refusal')) throw new Error('Resposta vazia da IA');
+        return r;
+      } catch(e) {
+        creditGuard.registrarErro(e);
+        const msg = String(e.message||'').toLowerCase();
+        if(tentativa || !(msg.includes('overloaded') || msg.includes('529'))) throw e;
+        console.warn('[IA] Anthropic sobrecarregada, aguardando 8s...');
+        await new Promise(r=>setTimeout(r,8000));
+      }
     }
-    throw e;
-  }
+  };
+  const documento=Number(maxTok)>=3500;
+  const {texto,completo}=await RespostaCompleta.completarTexto(chamar,pay,{continuar:documento});
+  return completo||!documento?texto:texto+'\n\n'+RespostaCompleta.MARCA;
 }
 
 // ── OpenAI (GPT) ──
@@ -1715,77 +1716,9 @@ async function ia(messages, system, maxTok, modelo) {
 // ════════════════════════════════════════════════════════════════════════════
 async function iaComWebSearch(messages, system, maxTok, opts) {
   if(!AK) throw new Error('ANTHROPIC_KEY não configurada.');
-  opts = opts || {};
-  const maxLoops = opts.maxLoops || 4;
-  const allowedDomains = opts.allowedDomains || null;
-  const maxUses = Number.isFinite(opts.maxUses) ? opts.maxUses : 5;
-  const modelo = opts.modelo || MODELOS_POR_PROVIDER.anthropic.top;
-
-  const webTool = { type: 'web_search_20250305', name: 'web_search', max_uses: maxUses };
-  if(allowedDomains && Array.isArray(allowedDomains) && allowedDomains.length) {
-    webTool.allowed_domains = allowedDomains;
-  }
-
-  let conv = messages.slice();
-  const buscas = [];
-  const textosFinais = [];
-  let loops = 0;
-  let lastResp = null;
-
-  while(loops < maxLoops) {
-    loops++;
-    const pay = {
-      model: modelo,
-      max_tokens: maxTok || 4000,
-      tools: [webTool],
-      messages: conv
-    };
-    if(system) pay.system = system;
-
-    let r;
-    try {
-      r = await httpsPost('api.anthropic.com','/v1/messages',pay,
-        {'x-api-key':AK,'anthropic-version':'2023-06-01'},{ponto:'ia_pesquisa_web'});
-    } catch(e) {
-      const msg = String(e.message||'').toLowerCase();
-      if(msg.includes('overloaded') || msg.includes('529')) {
-        await new Promise(res => setTimeout(res, 8000));
-        r = await httpsPost('api.anthropic.com','/v1/messages',pay,
-          {'x-api-key':AK,'anthropic-version':'2023-06-01'},{ponto:'ia_pesquisa_web'});
-      } else { throw e; }
-    }
-    if(r && r.error) throw new Error(r.error.message || JSON.stringify(r.error));
-    if(!r || !Array.isArray(r.content)) throw new Error('Resposta vazia da IA (web_search).');
-    lastResp = r;
-
-    // Coleta blocos de texto e buscas web feitas
-    for(const blk of r.content) {
-      if(blk.type === 'text' && blk.text) textosFinais.push(blk.text);
-      if(blk.type === 'server_tool_use' && blk.name === 'web_search') {
-        buscas.push({ query: (blk.input && blk.input.query) || '', id: blk.id });
-      }
-    }
-
-    // web_search é server-tool: Anthropic já executou e devolveu web_search_tool_result
-    // no MESMO content[]. Quando stop_reason='end_turn' ou 'max_tokens', terminou.
-    if(r.stop_reason === 'end_turn' || r.stop_reason === 'max_tokens' || r.stop_reason === 'stop_sequence') break;
-
-    // Para `tool_use` (não server_tool_use), teríamos que responder — mas só temos
-    // web_search aqui, que é server-side. Se chegou aqui com tool_use, algo estranho.
-    if(r.stop_reason === 'tool_use') {
-      // Anexa assistant turn e encerra — não temos outras tools para resolver
-      conv.push({ role: 'assistant', content: r.content });
-      break;
-    }
-    break;
-  }
-
-  return {
-    texto: textosFinais.join('\n\n'),
-    buscas,
-    stop_reason: lastResp ? lastResp.stop_reason : null,
-    raw: lastResp
-  };
+  // O laço da busca (pausa, corte, provas de onde veio cada julgado) mora em lib/pesquisa-web.js: a prova do LEX usa o mesmo.
+  return require('./lib/pesquisa-web').pesquisarNaWeb({messages, system, maxTok, opts, modeloPadrao:MODELOS_POR_PROVIDER.anthropic.top,
+    chamar:pay=>httpsPost('api.anthropic.com','/v1/messages',pay,{'x-api-key':AK,'anthropic-version':'2023-06-01'},{ponto:'ia_pesquisa_web'})});
 }
 
 // FIX-04: usa toLocaleString+timezone (robusto, sem depender de offset manual -3h)
@@ -13104,22 +13037,23 @@ if(url==='/api/memoria' && req.method==='GET') {
       if(!pf) { res.writeHead(401,corsHeaders(req)); res.end(JSON.stringify({error:'Nao autenticado'})); return; }
       const b = await lerBody(req);
       if(!b.tema && !b.area) { res.writeHead(400,corsHeaders(req)); res.end(JSON.stringify({error:'tema ou area obrigatorio'})); return; }
-      const sysJuris = 'Você é o pesquisador jurídico sênior do LEX. Use a busca web e trabalhe SOMENTE com fontes oficiais do Judiciário e legislação oficial. Nunca invente decisão, número, relator, data, tese ou ementa. Para cada resultado, informe Tribunal, classe/número, órgão julgador, relator quando constar, data, tese resumida sem copiar longos trechos, aplicação ao caso e URL oficial. Se um dado não puder ser confirmado, descarte o julgado. Diferencie precedente vinculante, repetitivo, súmula e decisão meramente persuasiva. Não estime chance de vitória.'+'\n\n'+regraRecencia();
-      const msgs = [{role:'user', content:`Busque jurisprudência sobre: ${b.tema||''} | Área: ${b.area||'geral'} | Tribunal preferencial: ${b.tribunal||'todos'} | Contexto adicional: ${b.contexto||'nenhum'}`}];
+      const sysJuris = PromptsIA.PESQUISA+'\n\n'+regraRecencia();
+      const msgs = PromptsIA.pedidoDePesquisa(b);
       const resultado = await iaComWebSearch(msgs, sysJuris, 4096, {
         maxUses: 5,
         allowedDomains: OFFICIAL_LEGAL_DOMAINS,
         modelo: MODELO_LEGAL
       });
-      const sysRevisor = 'Você é o revisor independente de jurisprudência do LEX. Confira novamente cada julgado da pesquisa fornecida usando apenas fontes oficiais. Elimine qualquer item cujo número, tribunal, relator, data, tese ou URL não possa ser confirmado. Corrija divergências. Entregue a versão final com URL oficial em cada item, explique a força do precedente e registre limitações da pesquisa. Nunca transforme silêncio da fonte em confirmação.'+'\n\n'+regraRecencia();
-      const revisao = await iaComWebSearch([{
-        role:'user',
-        content:'Tema original: '+String(b.tema||b.area||'')+'\nContexto: '+String(b.contexto||'nenhum')+'\n\nPESQUISA A SER CONFERIDA:\n'+String(resultado.texto||'')
-      }], sysRevisor, 4096, {maxUses:5,allowedDomains:OFFICIAL_LEGAL_DOMAINS,modelo:MODELO_LEGAL});
-      const txt = revisao.texto || '(nenhum julgado pôde ser confirmado nas fontes oficiais)';
+      const sysRevisor = PromptsIA.REVISOR+'\n\n'+regraRecencia();
+      const revisao = await iaComWebSearch(PromptsIA.pedidoDeRevisao(b,resultado.texto), sysRevisor, 4096, {maxUses:5,allowedDomains:OFFICIAL_LEGAL_DOMAINS,modelo:MODELO_LEGAL});
+      const Lastro = require('./lib/lastro-julgados');
+      const lastro = Lastro.conferirLastro(revisao.texto, Lastro.fontesDaBusca([...(resultado.raw?.content||[]), ...(revisao.raw?.content||[])]));
+      const avisoLastro = Lastro.avisoDaPesquisa(lastro);
+      const txt = revisao.texto ? (avisoLastro ? avisoLastro+'\n\n' : '')+revisao.texto : '(nenhum julgado pôde ser confirmado nas fontes oficiais)';
       const garantia = jurisprudenceAssurance(resultado,revisao);
       res.writeHead(200,corsHeaders(req)); res.end(JSON.stringify({
         ok:true,resposta:txt,tema:b.tema,area:b.area,
+        citacoes_com_fonte:lastro.com_lastro,citacoes_sem_fonte:lastro.sem_lastro,
         verificacao:garantia,
         buscas_realizadas:garantia.consultas_realizadas,
         fontes:garantia.fontes_oficiais,
@@ -13992,6 +13926,7 @@ setTimeout(() => {
 console.log('[LEX] Motor Proativo agendado — verificação a cada 6h, 7h-22h (economia API)');
 deadlineScheduler.start();
 djenVigia.start();
+if(process.env.LEX_VIGIA_JULGADOS!=='0') vigiaJulgados.start();
 // Bom dia e painel: WhatsApp do titular e, se o WhatsApp não confirmar (Evolution fora do ar),
 // o Telegram. Antes iam só pelo WhatsApp e, com ele parado, não chegavam por canal nenhum.
 async function entregarAoTitularComReserva(text){
