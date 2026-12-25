@@ -40,7 +40,7 @@ test('Precisa de você aparece só quando o motor espera o humano, com quem/o qu
   const failed=base.lexTaskDetailHtml({...task,status:'falhou',pendencia:'Fonte indisponível'});
   assert.match(failed,/Falta você[\s\S]*Fonte indisponível[\s\S]*lexRetryTask/);
   const done=base.lexTaskDetailHtml({...task,status:'concluida',revisado_em:'2026-09-26T14:00:00Z',revisado_por:'admin',resultado:'x'});
-  assert.match(done,/Aprovada por você/);assert.doesNotMatch(done,/Falta você/);
+  assert.match(done,/Conferida por você/);assert.doesNotMatch(done,/Falta você/);
 });
 
 test('conteúdo da tarefa é escapado antes de ir ao HTML',()=>{

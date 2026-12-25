@@ -17,6 +17,8 @@ jobs:
       - name: Baixar a versão que está no ar, para comparar a entrada
         run: git fetch --depth=1 origin main && git worktree add /tmp/no-ar FETCH_HEAD
       - run: node navegador/telas.mjs fotos /tmp/no-ar
+        env:
+          FOTOS_NO_LOG: '1'
       - uses: actions/upload-artifact@v4
         if: always()
         with:

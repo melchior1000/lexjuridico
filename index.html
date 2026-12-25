@@ -2376,31 +2376,13 @@ function varreduraListarTudo(){
 }
 
 // Alerta fatura cartão dia 29 de cada mês
+// Só um aviso curto, só para o administrador e uma vez por mês. Antes ele abria sozinho a conversa
+// antiga por cima da tela (tela cheia no celular) e falava da hospedagem com qualquer usuário.
 function verificarFaturaCartao(){
-  if(!usuarioAtivo) return;
-  const hoje = new Date();
-  const dia = hoje.getDate();
-  const mes = hoje.getMonth();
-  const ano = hoje.getFullYear();
-  const chave = 'lex_fatura_alerta_'+ano+'_'+mes;
-  if(dia >= 25 && !localStorage.getItem(chave)){
-    const diasRestFatura = 29 - dia;
-    const msg = diasRestFatura > 0
-      ? '💳 LEMBRETE — Fatura do cartão vence dia 29 (em '+diasRestFatura+' dia(s)).\n\nVerifique o crédito do Render e Vercel para garantir que o LEX não pare.'
-      : diasRestFatura === 0
-        ? '💳 ATENÇÃO — Fatura do cartão vence HOJE (dia 29)! Verifique o pagamento e o saldo do Render/Vercel.'
-        : '💳 Fatura do cartão — verifique se foi paga e se o crédito do Render/Vercel está ok.';
-    setTimeout(()=>{
-      toast('💳 Lembrete: fatura cartão dia 29','alert');
-      setTimeout(()=>{
-        if(!document.getElementById('chat-panel').classList.contains('open')){
-          abrirChat(null);
-        }
-        addMsgEl('ai', msg);
-        localStorage.setItem(chave,'1');
-      }, 3000);
-    }, 6000);
-  }
+  if(!usuarioAtivo||typeof podeConfig!=='function'||!podeConfig()) return;
+  const hoje=new Date(),dia=hoje.getDate(),chave='lex_fatura_alerta_'+hoje.getFullYear()+'_'+hoje.getMonth();
+  if(dia<25||dia>29||localStorage.getItem(chave)) return;
+  setTimeout(()=>{ toast(dia===29?'Lembrete: a fatura do cartão vence hoje.':'Lembrete: a fatura do cartão vence no dia 29.','alert'); localStorage.setItem(chave,'1'); },6000);
 }
 
 // Mantém o servidor Render acordado (ping a cada 4 min — Render dorme em 15min)

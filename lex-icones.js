@@ -38,6 +38,7 @@
     seta:'M9.5 5l7 7-7 7',
     enviar:'M12 19V5M6 11l6-6 6 6',
     anexar:'M12 5v14M5 12h14',
+    fechar:'M6 6l12 12M18 6L6 18',
     atualizar:'M19.5 12a7.5 7.5 0 1 1-2.2-5.300M19.5 4v4.5H15',
     sair:'M10 4.5H5v15h5M14 8l4 4-4 4M18 12H9.5'
   };

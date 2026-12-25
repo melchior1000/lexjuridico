@@ -13,7 +13,7 @@ function sheet(title,onClose){
  document.querySelector?.('.lex-sheet')?.remove?.();
  const previous=document.activeElement;
  const el=document.createElement('div');el.className='lex-sheet';
- el.innerHTML='<div class="lex-sheet-card" role="dialog" aria-modal="true" aria-label="'+esc(title)+'" tabindex="-1"><header><strong>'+esc(title)+'</strong><button type="button" class="lex-sheet-x" aria-label="Fechar">×</button></header><div class="lex-sheet-body"><p class="lex-sheet-lead">Conferindo…</p></div></div>';
+ el.innerHTML='<div class="lex-sheet-card" role="dialog" aria-modal="true" aria-label="'+esc(title)+'" tabindex="-1"><header><strong>'+esc(title)+'</strong><button type="button" class="lex-sheet-x" aria-label="Fechar">'+(typeof lexIcone==='function'?lexIcone('fechar',20):'×')+'</button></header><div class="lex-sheet-body"><p class="lex-sheet-lead">Conferindo…</p></div></div>';
  let closed=false;
  const close=()=>{if(closed)return;closed=true;el.remove();previous?.focus?.();if(onClose)onClose()};
  el.addEventListener('click',e=>{if(e.target===el||e.target.closest?.('.lex-sheet-x'))close()});

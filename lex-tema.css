@@ -97,10 +97,10 @@ body.lex-commercial #sidebar .sidebar-bottom{border-top:1px solid var(--lado-lin
 
 /* ---------- Peças comuns ---------- */
 .lex-secao{margin-top:26px}
-.lex-secao>header{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.lex-secao>header{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;border-bottom:1px solid var(--line)}
 .lex-secao>header h2{font-size:16px;font-weight:600}
 .lex-secao>header span{font-size:13.5px;color:var(--muted)}
-.lex-secao>header button{border:0;background:none;padding:8px 0;color:var(--realce);font-size:13.5px;font-weight:600}
+.lex-secao>header button{border:0;background:none;min-height:44px;padding:0;color:var(--realce);font-size:13.5px;font-weight:600}
 .lex-linha{display:block;width:100%;padding:13px 0;border:0;border-bottom:1px solid var(--line);background:none;text-align:left;color:var(--text)}
 .lex-linha .cima{display:flex;justify-content:space-between;gap:12px;align-items:baseline}
 .lex-linha b{font-size:15px;font-weight:600;min-width:0;overflow-wrap:anywhere}
@@ -147,18 +147,18 @@ body.lex-commercial #sidebar .sidebar-bottom{border-top:1px solid var(--lado-lin
 .lex-conta :is(ol,ul){list-style:none;margin:0;padding:0}.lex-conta :is(ol,ul:not(.avisos)) li{display:grid;grid-template-columns:104px minmax(0,1fr);gap:12px;padding:9px 0;border-bottom:1px solid var(--line)}
 .lex-conta li b{font-weight:600;font-variant-numeric:tabular-nums}.lex-conta em{font-style:normal;color:var(--muted)}.lex-conta li small{display:block;color:var(--muted);font-size:13px}
 .lex-conta .avisos li{padding:6px 0 6px 14px;border-left:2px solid var(--realce);margin-bottom:8px;color:var(--text)}
-.lex-conta summary{min-height:40px;display:flex;align-items:center;color:var(--realce);font-weight:600;cursor:pointer}.lex-conta details p{color:var(--muted);font-variant-numeric:tabular-nums}
+.lex-conta summary{min-height:44px;display:flex;align-items:center;color:var(--realce);font-weight:600;cursor:pointer}.lex-conta details p{color:var(--muted);font-variant-numeric:tabular-nums}
 
 /* ---------- Publicações ---------- */
 .lex-pub-estado{display:flex;gap:12px;align-items:center;justify-content:space-between;margin:0 0 10px;font-size:14px;color:var(--muted);line-height:1.5}
 .lex-pub-estado.falta{padding:12px 14px;border:1px solid var(--line);border-left:3px solid var(--realce);border-radius:6px;color:var(--text);background:var(--card2)}
-.lex-pub-ver{display:flex;gap:8px;margin:0 0 6px}.lex-pub-ver button{min-height:38px;padding:0 13px;border:1px solid var(--line);border-radius:6px;background:none;color:var(--muted);font-size:13.5px}.lex-pub-ver button.on{border-color:var(--realce);color:var(--text);font-weight:600}
+.lex-pub-ver{display:flex;gap:8px;margin:0 0 6px}.lex-pub-ver button{min-height:44px;padding:0 13px;border:1px solid var(--line);border-radius:6px;background:none;color:var(--muted);font-size:13.5px}.lex-pub-ver button.on{border-color:var(--realce);color:var(--text);font-weight:600}
 .lex-pub-grupo{margin-top:20px}.lex-pub-grupo>h2{display:flex;justify-content:space-between;gap:10px;padding-bottom:9px;border-bottom:1px solid var(--line);font-size:16px;font-weight:600}.lex-pub-grupo>h2 span{font-weight:400;font-size:13.5px;color:var(--muted)}
 body.lex-commercial .lex-diario-item{display:grid;gap:8px;margin:0;padding:16px 0;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none}
 body.lex-commercial .lex-diario-item[hidden],.lex-pub-grupo[hidden]{display:none}
 .lex-pub-quem b{display:block;font-size:15.5px;font-weight:600;overflow-wrap:anywhere}.lex-pub-quem small{display:block;margin-top:2px;font-size:13.5px;color:var(--muted);overflow-wrap:anywhere}
 .lex-pub-texto{font-size:15px;line-height:1.55;overflow-wrap:anywhere}
-.lex-pub-texto+details summary,.lex-pub-tratadas summary{min-height:36px;display:flex;align-items:center;color:var(--realce);font-size:13.5px;font-weight:600;cursor:pointer}
+.lex-pub-texto+details summary,.lex-pub-tratadas summary{min-height:44px;display:flex;align-items:center;color:var(--realce);font-size:13.5px;font-weight:600;cursor:pointer}
 .lex-pub-prazo{display:grid;gap:2px;font-size:13.5px;color:var(--muted)}.lex-pub-prazo b{font-size:16px;color:var(--text);font-weight:600}
 body.lex-commercial .lex-diario-acoes{display:flex;flex-wrap:wrap;gap:8px;margin-top:2px}
 body.lex-commercial .lex-diario-acoes button,body.lex-commercial .lex-diario-tratadas button{min-height:44px;padding:0 15px;border:1px solid var(--acao);border-radius:6px;background:var(--acao);color:var(--sobre-acao);font-size:14.5px;font-weight:600}
@@ -244,8 +244,15 @@ body.lex-commercial #content.lex-legacy-framed :is(h1,h2,h3){color:var(--text)}
 body.lex-commercial #content.lex-legacy-framed .lex-page-head h1{color:var(--topo-texto)}
 body.lex-commercial #content.lex-legacy-framed :is(.btn-save,.btn-primary,.btn-novo,.work-command button[type=submit]){background:var(--acao)!important;border-color:var(--acao)!important;color:var(--sobre-acao)!important;border-radius:6px;box-shadow:none}
 body.lex-commercial #content .work-eyebrow{display:none}
+/* Cartões de tarefa e formulários do Escritório: letra legível, uma coluna no celular. */
+body.lex-commercial #content .work-task{padding:14px 0;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none}
+body.lex-commercial #content .work-task strong{font-size:15.5px;font-weight:600}body.lex-commercial #content .work-task p,body.lex-commercial #content .work-task small{font-size:13.5px;color:var(--muted);line-height:1.5}
+body.lex-commercial #content .work-state{font-size:13px;color:var(--text);background:var(--card2);border:0;border-radius:4px;padding:3px 9px;text-transform:none;letter-spacing:0}
+body.lex-commercial #content :is(.btn-outline,.work-task button,.work-actions button,.lex-task-need button){min-height:44px;padding:0 15px;border:1px solid var(--line);border-radius:6px;background:none;color:var(--text);font-size:14px;font-weight:600}
+body.lex-commercial #content .lex-panel :is(h2){font-size:16px;font-weight:600}
+.lex-move-form>*{min-width:0;max-width:100%}body.lex-commercial .lex-move-form :is(select,input){border-radius:6px;font-size:16px;width:100%}body.lex-commercial .lex-move-form button{border-radius:6px;background:var(--acao);color:var(--sobre-acao);font-weight:600;font-size:14.5px}
 .lex-sheet-card{border-radius:14px 14px 0 0;background:var(--card);color:var(--text);font-family:var(--letra)}
-.lex-sheet-main{border-radius:6px;background:var(--acao);color:var(--sobre-acao);font-weight:600}.lex-sheet-ok{color:var(--certo)}.lex-sheet-err{color:var(--perigo)}.lex-sheet-lead{font-size:14.5px}
+.lex-sheet-x{display:grid;place-items:center;width:44px;height:44px;margin:-6px -10px -6px 0;border:0;background:none;color:var(--text)}.lex-sheet-main{border-radius:6px;background:var(--acao);color:var(--sobre-acao);font-weight:600}.lex-sheet-ok{color:var(--certo)}.lex-sheet-err{color:var(--perigo)}.lex-sheet-lead{font-size:14.5px}
 body.lex-commercial #lex-tour-box,body.lex-commercial .modal-box{background:var(--card);color:var(--text)}
 
 @media(max-width:620px){body.lex-commercial .lex-screen{padding-left:20px!important;padding-right:20px!important}}
