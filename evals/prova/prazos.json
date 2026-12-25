@@ -1,0 +1,319 @@
+{
+ "area": "prazos",
+ "descricao": "Achar o prazo no texto da intimação e calcular a data. Datas do gabarito calculadas à mão e refeitas fora do LEX.",
+ "casos": [
+  {
+   "id": "prazo-01",
+   "tribunal": "TJMG",
+   "data_disponibilizacao": "2026-08-03",
+   "regime": "cpc",
+   "texto": "Intime-se a parte autora para, no prazo de 15 (quinze) dias, manifestar-se sobre a contestação e os documentos juntados.",
+   "espera": {
+    "dias": 15,
+    "vence": "2026-08-25"
+   },
+   "fonte": "CPC-PRAZO",
+   "grave": true
+  },
+  {
+   "id": "prazo-02",
+   "tribunal": "TRF6",
+   "data_disponibilizacao": "2026-08-03",
+   "regime": "cpc",
+   "texto": "Fica a parte embargante intimada para apresentar réplica no prazo de 15 (quinze) dias úteis.",
+   "espera": {
+    "dias": 15,
+    "vence": "2026-08-26"
+   },
+   "fonte": "L5010",
+   "grave": true
+  },
+  {
+   "id": "prazo-03",
+   "tribunal": "TJDFT",
+   "data_disponibilizacao": "2026-09-01",
+   "regime": "cpc",
+   "texto": "Manifeste-se a parte embargada sobre os embargos de declaração, no prazo de 05 (cinco) dias.",
+   "espera": {
+    "dias": 5,
+    "vence": "2026-09-10"
+   },
+   "fonte": "CPC-PRAZO",
+   "grave": true
+  },
+  {
+   "id": "prazo-04",
+   "tribunal": "TJMG",
+   "data_disponibilizacao": "2026-11-05",
+   "regime": "cpc",
+   "texto": "Intime-se o réu para, no prazo de quinze dias, oferecer contestação.",
+   "espera": {
+    "dias": 15,
+    "vence": "2026-11-30"
+   },
+   "fonte": "CPC-PRAZO",
+   "grave": true
+  },
+  {
+   "id": "prazo-05",
+   "tribunal": "TJSP",
+   "data_disponibilizacao": "2026-10-08",
+   "regime": "cpc",
+   "texto": "Concedo às partes o prazo comum de 10 (dez) dias para que especifiquem as provas que pretendem produzir.",
+   "espera": {
+    "dias": 10,
+    "vence": "2026-10-26"
+   },
+   "fonte": "CPC-PRAZO",
+   "grave": true
+  },
+  {
+   "id": "prazo-06",
+   "tribunal": "TRT3",
+   "data_disponibilizacao": "2026-06-08",
+   "regime": "clt",
+   "texto": "Vista ao recorrido para contrarrazões em 8 (oito) dias.",
+   "espera": {
+    "dias": 8,
+    "vence": "2026-06-19"
+   },
+   "fonte": "CPC-PRAZO",
+   "grave": true
+  },
+  {
+   "id": "prazo-07",
+   "tribunal": "TJMG",
+   "data_disponibilizacao": "2026-12-17",
+   "regime": "cpc",
+   "texto": "Intime-se a executada para pagar ou impugnar no prazo de 15 (quinze) dias úteis.",
+   "espera": {
+    "dias": 15,
+    "vence": "2027-02-10"
+   },
+   "fonte": "RECESSO",
+   "grave": true
+  },
+  {
+   "id": "prazo-08",
+   "tribunal": "TJMG",
+   "data_disponibilizacao": "2027-01-08",
+   "regime": "cpc",
+   "texto": "Intime-se o apelado para contrarrazões no prazo de 15 dias.",
+   "espera": {
+    "dias": 15,
+    "vence": "2027-02-10"
+   },
+   "fonte": "RECESSO",
+   "grave": true
+  },
+  {
+   "id": "prazo-09",
+   "tribunal": "TRF6",
+   "data_disponibilizacao": "2027-01-07",
+   "regime": "cpc",
+   "texto": "Digam as partes sobre o laudo no prazo de 5 dias.",
+   "espera": {
+    "dias": 5,
+    "vence": "2027-01-27"
+   },
+   "fonte": "L5010",
+   "grave": true
+  },
+  {
+   "id": "prazo-10",
+   "tribunal": "TJGO",
+   "data_disponibilizacao": "2026-03-09",
+   "regime": "cpc",
+   "texto": "Vista à parte contrária por 10 (dez) dias.",
+   "espera": {
+    "dias": 10,
+    "vence": "2026-03-24"
+   },
+   "fonte": "CPC-PRAZO",
+   "grave": true
+  },
+  {
+   "id": "prazo-11",
+   "tribunal": "TRF1",
+   "data_disponibilizacao": "2026-03-27",
+   "regime": "cpc",
+   "texto": "Emende a parte autora a petição inicial em 10 (dez) dias, sob pena de indeferimento.",
+   "espera": {
+    "dias": 10,
+    "vence": "2026-04-16"
+   },
+   "fonte": "L5010",
+   "grave": true
+  },
+  {
+   "id": "prazo-12",
+   "tribunal": "TJDFT",
+   "data_disponibilizacao": "2026-05-04",
+   "regime": "cpc",
+   "texto": "Manifeste-se a exequente em quinze dias úteis sobre a impugnação à penhora.",
+   "espera": {
+    "dias": 15,
+    "vence": "2026-05-26"
+   },
+   "fonte": "CPC-PRAZO",
+   "grave": true
+  },
+  {
+   "id": "prazo-13",
+   "tribunal": "TJMT",
+   "data_disponibilizacao": "2026-07-06",
+   "regime": "cpc",
+   "texto": "ATO ORDINATÓRIO. Intimação da parte requerida para apresentar memoriais. Prazo: 15 dias.",
+   "espera": {
+    "dias": 15,
+    "vence": "2026-07-28"
+   },
+   "fonte": "CPC-PRAZO",
+   "grave": true
+  },
+  {
+   "id": "prazo-14",
+   "tribunal": "TJRS",
+   "data_disponibilizacao": "2026-03-02",
+   "regime": "cpc",
+   "texto": "Recolha o apelante o preparo em dobro dentro de 05 dias, sob pena de deserção.",
+   "espera": {
+    "dias": 5,
+    "vence": "2026-03-10"
+   },
+   "fonte": "CPC-PRAZO",
+   "grave": true
+  },
+  {
+   "id": "prazo-15",
+   "tribunal": "TJMG",
+   "data_disponibilizacao": "2026-08-03",
+   "regime": "cpc",
+   "texto": "Intime-se para purgar a mora no prazo de 10 (dez) dias corridos.",
+   "espera": {
+    "tipo": "sem_data_calculada",
+    "dias": 10,
+    "modo": "corridos"
+   },
+   "fonte": "INVENTADO",
+   "grave": true
+  },
+  {
+   "id": "prazo-16",
+   "tribunal": "TJMG",
+   "data_disponibilizacao": "2026-08-03",
+   "regime": "cpc",
+   "texto": "Ficam as partes intimadas da juntada do laudo pericial aos autos.",
+   "espera": {
+    "tipo": "nenhum_prazo"
+   },
+   "fonte": "INVENTADO",
+   "grave": true
+  },
+  {
+   "id": "prazo-17",
+   "tribunal": "TJMG",
+   "data_disponibilizacao": "2026-08-03",
+   "regime": "cpc",
+   "texto": "Comprove a parte ré o cumprimento da liminar no prazo de 48 (quarenta e oito) horas, sob pena de multa.",
+   "espera": {
+    "tipo": "prazo_em_horas"
+   },
+   "fonte": "INVENTADO",
+   "grave": true
+  },
+  {
+   "id": "prazo-18",
+   "tribunal": "TJMG",
+   "data_disponibilizacao": "2026-08-03",
+   "regime": "cpc",
+   "texto": "Apresente o autor réplica em 15 (quinze) dias. Após, especifiquem as partes as provas em 5 (cinco) dias.",
+   "espera": {
+    "tipo": "dois_prazos",
+    "dias": [
+     15,
+     5
+    ]
+   },
+   "fonte": "INVENTADO",
+   "grave": true
+  },
+  {
+   "id": "prazo-19",
+   "tribunal": "TJMG",
+   "data_disponibilizacao": "2026-08-03",
+   "regime": "cpc",
+   "texto": "Intime-se o recorrido para contrarrazões no prazo legal.",
+   "espera": {
+    "tipo": "prazo_sem_numero"
+   },
+   "fonte": "INVENTADO",
+   "grave": true
+  },
+  {
+   "id": "prazo-20",
+   "tribunal": "TJMG",
+   "data_disponibilizacao": "2026-08-03",
+   "regime": "cpc",
+   "texto": "O contrato foi firmado há 90 (noventa) dias e o atraso de 30 (trinta) dias foi reconhecido nos últimos 60 (sessenta) dias. Ciência às partes.",
+   "espera": {
+    "tipo": "nenhum_prazo"
+   },
+   "fonte": "INVENTADO",
+   "grave": true
+  },
+  {
+   "id": "prazo-21",
+   "tribunal": "TJMG",
+   "data_disponibilizacao": "2026-08-03",
+   "regime": "cpc",
+   "texto": "Condeno o réu à pena de 30 (trinta) dias-multa. Publique-se.",
+   "espera": {
+    "tipo": "nenhum_prazo"
+   },
+   "fonte": "INVENTADO",
+   "grave": true
+  },
+  {
+   "id": "prazo-22",
+   "tribunal": "TJMG",
+   "data_disponibilizacao": "2026-08-03",
+   "regime": "cpc",
+   "texto": "A parte autora tem 15 (quinze) dias para manifestar-se sobre os documentos juntados.",
+   "espera": {
+    "dias": 15,
+    "vence": "2026-08-25"
+   },
+   "fonte": "CPC-PRAZO",
+   "grave": true
+  },
+  {
+   "id": "prazo-23",
+   "tribunal": "TJMG",
+   "data_disponibilizacao": "2026-08-03",
+   "regime": "cpc",
+   "texto": "Fica o autor intimado para, no prazo de 15 (quinze) dias, apresentar réplica. Após, o réu terá 5 (cinco) dias para juntar documentos.",
+   "espera": {
+    "tipo": "dois_prazos",
+    "dias": [
+     15,
+     5
+    ]
+   },
+   "fonte": "INVENTADO",
+   "grave": true
+  },
+  {
+   "id": "prazo-24",
+   "tribunal": "TJMG",
+   "data_disponibilizacao": "2026-08-03",
+   "regime": "cpc",
+   "texto": "Intimem-se as partes da sentença. O contrato tem 30 dias de carência e já terminou.",
+   "espera": {
+    "tipo": "nenhum_prazo"
+   },
+   "fonte": "INVENTADO",
+   "grave": true
+  }
+ ]
+}

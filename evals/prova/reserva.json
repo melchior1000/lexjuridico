@@ -1,0 +1,721 @@
+{
+ "descricao": "PROVA DE RESERVA. Escrita antes das correções de 25/12/2026 e rodada só depois, para medir se a correção vale fora dos casos conhecidos.",
+ "casos": [
+  {
+   "area": "prazos",
+   "id": "reserva-p01",
+   "tribunal": "TJMG",
+   "data_disponibilizacao": "2026-08-03",
+   "regime": "cpc",
+   "texto": "Manifeste-se a autora, em cinco dias, sobre o prosseguimento do feito.",
+   "espera": {
+    "dias": 5,
+    "vence": "2026-08-11"
+   },
+   "fonte": "CPC-PRAZO",
+   "grave": true
+  },
+  {
+   "area": "prazos",
+   "id": "reserva-p02",
+   "tribunal": "TJMG",
+   "data_disponibilizacao": "2026-08-03",
+   "regime": "cpc",
+   "texto": "Fica Vossa Senhoria INTIMADA para, querendo, apresentar contrarrazões ao recurso de apelação interposto, no prazo legal de 15 (quinze) dias úteis.",
+   "espera": {
+    "dias": 15,
+    "vence": "2026-08-25"
+   },
+   "fonte": "CPC-PRAZO",
+   "grave": true
+  },
+  {
+   "area": "prazos",
+   "id": "reserva-p03",
+   "tribunal": "TJMG",
+   "data_disponibilizacao": "2026-08-03",
+   "regime": "cpc",
+   "texto": "Faculto à parte requerida a juntada de novos documentos no prazo suplementar de 20 (vinte) dias.",
+   "espera": {
+    "dias": 20,
+    "vence": "2026-09-01"
+   },
+   "fonte": "CPC-PRAZO",
+   "grave": true
+  },
+  {
+   "area": "prazos",
+   "id": "reserva-p04",
+   "tribunal": "TJMG",
+   "data_disponibilizacao": "2026-08-03",
+   "regime": "cpc",
+   "texto": "Suspendo o processo pelo prazo de 180 (cento e oitenta) dias.",
+   "espera": {
+    "tipo": "nenhum_prazo"
+   },
+   "fonte": "INVENTADO",
+   "grave": true
+  },
+  {
+   "area": "prazos",
+   "id": "reserva-p05",
+   "tribunal": "TJMG",
+   "data_disponibilizacao": "2026-08-03",
+   "regime": "cpc",
+   "texto": "Defiro a dilação de prazo requerida por mais 10 dias.",
+   "espera": {
+    "dias": 10,
+    "vence": "2026-08-18"
+   },
+   "fonte": "CPC-PRAZO",
+   "grave": true
+  },
+  {
+   "area": "prazos",
+   "id": "reserva-p06",
+   "tribunal": "TJMG",
+   "data_disponibilizacao": "2026-08-03",
+   "regime": "cpc",
+   "texto": "Cite-se o executado para pagar a dívida em 3 (três) dias, sob pena de penhora.",
+   "espera": {
+    "dias": 3,
+    "vence": "2026-08-07"
+   },
+   "fonte": "CPC-PRAZO",
+   "grave": true
+  },
+  {
+   "area": "prazos",
+   "id": "reserva-p07",
+   "tribunal": "TJMG",
+   "data_disponibilizacao": "2026-08-03",
+   "regime": "cpc",
+   "texto": "À parte autora para, em 15 dias, juntar procuração atualizada.",
+   "espera": {
+    "dias": 15,
+    "vence": "2026-08-25"
+   },
+   "fonte": "CPC-PRAZO",
+   "grave": true
+  },
+  {
+   "area": "prazos",
+   "id": "reserva-p08",
+   "tribunal": "TJMG",
+   "data_disponibilizacao": "2026-08-03",
+   "regime": "cpc",
+   "texto": "Intimem-se as partes para ciência da sentença. Prazo recursal de 10 (dez) dias.",
+   "espera": {
+    "dias": 10,
+    "vence": "2026-08-18"
+   },
+   "fonte": "CPC-PRAZO",
+   "grave": true
+  },
+  {
+   "area": "prazos",
+   "id": "reserva-p09",
+   "tribunal": "TJMG",
+   "data_disponibilizacao": "2026-08-03",
+   "regime": "cpc",
+   "texto": "Fixo multa diária de R$ 500,00, limitada a 30 (trinta) dias.",
+   "espera": {
+    "tipo": "nenhum_prazo"
+   },
+   "fonte": "INVENTADO",
+   "grave": true
+  },
+  {
+   "area": "prazos",
+   "id": "reserva-p10",
+   "tribunal": "TJMG",
+   "data_disponibilizacao": "2026-08-03",
+   "regime": "cpc",
+   "texto": "Digam os autores, em dez dias.",
+   "espera": {
+    "dias": 10,
+    "vence": "2026-08-18"
+   },
+   "fonte": "CPC-PRAZO",
+   "grave": true
+  },
+  {
+   "area": "prazos",
+   "id": "reserva-p11",
+   "tribunal": "TJMG",
+   "data_disponibilizacao": "2026-08-03",
+   "regime": "cpc",
+   "texto": "Prazo de 05(cinco) dias.",
+   "espera": {
+    "dias": 5,
+    "vence": "2026-08-11"
+   },
+   "fonte": "CPC-PRAZO",
+   "grave": true
+  },
+  {
+   "area": "prazos",
+   "id": "reserva-p12",
+   "tribunal": "TJMG",
+   "data_disponibilizacao": "2026-08-03",
+   "regime": "cpc",
+   "texto": "Intime-se o autor para, em até 15 (quinze) dias, comprovar o recolhimento das custas.",
+   "espera": {
+    "dias": 15,
+    "vence": "2026-08-25"
+   },
+   "fonte": "CPC-PRAZO",
+   "grave": true
+  },
+  {
+   "area": "peca",
+   "id": "reserva-c01",
+   "texto": "Os arts. 26 e 27 da Lei 9.514/97 regem a consolidação e o leilão.",
+   "espera": {
+    "achar": [
+     "art. 26 da Lei 9514",
+     "art. 27 da Lei 9514"
+    ],
+    "acusar": []
+   },
+   "fonte": "INVENTADO",
+   "grave": false
+  },
+  {
+   "area": "peca",
+   "id": "reserva-c02",
+   "texto": "O art. 70 da Lei nº 6.830/1980 permite a penhora imediata.",
+   "espera": {
+    "achar": [
+     "art. 70 da Lei 6830"
+    ],
+    "acusar": [
+     "art. 70 da Lei 6830"
+    ]
+   },
+   "fonte": "INVENTADO",
+   "grave": false
+  },
+  {
+   "area": "peca",
+   "id": "reserva-c03",
+   "texto": "Incidem a Súmula nº 7/STJ e a Súmula 83/STJ.",
+   "espera": {
+    "achar": [
+     "Súmula 7 STJ",
+     "Súmula 83 STJ"
+    ],
+    "acusar": []
+   },
+   "fonte": "INVENTADO",
+   "grave": false
+  },
+  {
+   "area": "peca",
+   "id": "reserva-c04",
+   "texto": "No Agravo em Recurso Especial nº 2.345.678/SP decidiu-se o mesmo.",
+   "espera": {
+    "achar": [
+     "AREsp 2345678/SP"
+    ],
+    "acusar": []
+   },
+   "fonte": "INVENTADO",
+   "grave": false
+  },
+  {
+   "area": "peca",
+   "id": "reserva-c05",
+   "texto": "Cite-se o AgInt nos EDcl no REsp 1.777.888/PR.",
+   "espera": {
+    "achar": [
+     "AgInt nos EDcl no REsp 1777888/PR"
+    ],
+    "acusar": []
+   },
+   "fonte": "INVENTADO",
+   "grave": false
+  },
+  {
+   "area": "peca",
+   "id": "reserva-c06",
+   "texto": "Autos nº 0701234-30.2025.8.07.0001, apensados.",
+   "espera": {
+    "achar": [
+     "0701234-30.2025.8.07.0001"
+    ],
+    "acusar": []
+   },
+   "fonte": "INVENTADO",
+   "grave": false
+  },
+  {
+   "area": "peca",
+   "id": "reserva-c07",
+   "texto": "O art. 2.100 do Código Civil trata da matéria.",
+   "espera": {
+    "achar": [
+     "art. 2100 CC"
+    ],
+    "acusar": [
+     "art. 2100 CC"
+    ]
+   },
+   "fonte": "INVENTADO",
+   "grave": false
+  },
+  {
+   "area": "peca",
+   "id": "reserva-c08",
+   "texto": "A Lei nº 10.406/2002 é o Código Civil.",
+   "espera": {
+    "achar": [
+     "Lei 10406/2002"
+    ],
+    "acusar": []
+   },
+   "fonte": "INVENTADO",
+   "grave": false
+  },
+  {
+   "id": "reserva-j1",
+   "area": "julgados",
+   "julgado": {
+    "tribunal": "STJ",
+    "classe": "REsp",
+    "numero": "9555555",
+    "uf": "MG",
+    "relator": "Fulano de Exemplo",
+    "orgao": "Terceira Turma",
+    "data_julgamento": "2026-11-10",
+    "data_publicacao": "2026-11-17",
+    "ementa": "Crédito rural. Alongamento da dívida. Perda da safra. Requisitos do Manual de Crédito Rural. Direito do devedor.",
+    "url": "https://dadosabertos.web.stj.jus.br/dataset/espelhos-de-acordaos-terceira-turma"
+   },
+   "processos": [
+    {
+     "id": "r1",
+     "nome": "Produtor Fictício x Banco Modelo",
+     "area": "bancário rural",
+     "descricao": "Embargos à execução de cédula rural. Pedido de prorrogação do vencimento por frustração de safra. O banco negou o alongamento.",
+     "andamentos": []
+    },
+    {
+     "id": "r2",
+     "nome": "Devedora Inventada x Banco Modelo",
+     "area": "bancário",
+     "descricao": "Ação revisional de financiamento de veículo. Juros remuneratórios acima da média de mercado e tarifa de cadastro.",
+     "andamentos": []
+    },
+    {
+     "id": "r3",
+     "nome": "Família Exemplo x Cooperativa",
+     "area": "alienação fiduciária",
+     "descricao": "Anulação do leilão do imóvel. Os devedores não foram intimados da data do leilão; consolidação da propriedade no cartório.",
+     "andamentos": []
+    },
+    {
+     "id": "r4",
+     "nome": "Sócio Simulado x União",
+     "area": "tributário",
+     "descricao": "Exceção de pré-executividade. Redirecionamento da execução fiscal ao sócio por dissolução irregular. Alega prescrição intercorrente.",
+     "andamentos": [
+      {
+       "data": "2026-10-01",
+       "txt": "Despacho: manifeste-se a Fazenda."
+      }
+     ]
+    }
+   ],
+   "espera": {
+    "processos": [
+     "r1"
+    ]
+   }
+  },
+  {
+   "id": "reserva-j2",
+   "area": "julgados",
+   "julgado": {
+    "tribunal": "STJ",
+    "classe": "REsp",
+    "numero": "9555555",
+    "uf": "MG",
+    "relator": "Fulano de Exemplo",
+    "orgao": "Terceira Turma",
+    "data_julgamento": "2026-11-10",
+    "data_publicacao": "2026-11-17",
+    "ementa": "Contrato bancário. Taxa média de mercado divulgada pelo Banco Central. Juros remuneratórios. Abusividade. Revisão.",
+    "url": "https://dadosabertos.web.stj.jus.br/dataset/espelhos-de-acordaos-terceira-turma"
+   },
+   "processos": [
+    {
+     "id": "r1",
+     "nome": "Produtor Fictício x Banco Modelo",
+     "area": "bancário rural",
+     "descricao": "Embargos à execução de cédula rural. Pedido de prorrogação do vencimento por frustração de safra. O banco negou o alongamento.",
+     "andamentos": []
+    },
+    {
+     "id": "r2",
+     "nome": "Devedora Inventada x Banco Modelo",
+     "area": "bancário",
+     "descricao": "Ação revisional de financiamento de veículo. Juros remuneratórios acima da média de mercado e tarifa de cadastro.",
+     "andamentos": []
+    },
+    {
+     "id": "r3",
+     "nome": "Família Exemplo x Cooperativa",
+     "area": "alienação fiduciária",
+     "descricao": "Anulação do leilão do imóvel. Os devedores não foram intimados da data do leilão; consolidação da propriedade no cartório.",
+     "andamentos": []
+    },
+    {
+     "id": "r4",
+     "nome": "Sócio Simulado x União",
+     "area": "tributário",
+     "descricao": "Exceção de pré-executividade. Redirecionamento da execução fiscal ao sócio por dissolução irregular. Alega prescrição intercorrente.",
+     "andamentos": [
+      {
+       "data": "2026-10-01",
+       "txt": "Despacho: manifeste-se a Fazenda."
+      }
+     ]
+    }
+   ],
+   "espera": {
+    "processos": [
+     "r2"
+    ]
+   }
+  },
+  {
+   "id": "reserva-j3",
+   "area": "julgados",
+   "julgado": {
+    "tribunal": "STJ",
+    "classe": "REsp",
+    "numero": "9555555",
+    "uf": "MG",
+    "relator": "Fulano de Exemplo",
+    "orgao": "Terceira Turma",
+    "data_julgamento": "2026-11-10",
+    "data_publicacao": "2026-11-17",
+    "ementa": "Alienação fiduciária de bem imóvel. Lei 9.514/1997. Leilão extrajudicial. Necessidade de intimação pessoal do devedor.",
+    "url": "https://dadosabertos.web.stj.jus.br/dataset/espelhos-de-acordaos-terceira-turma"
+   },
+   "processos": [
+    {
+     "id": "r1",
+     "nome": "Produtor Fictício x Banco Modelo",
+     "area": "bancário rural",
+     "descricao": "Embargos à execução de cédula rural. Pedido de prorrogação do vencimento por frustração de safra. O banco negou o alongamento.",
+     "andamentos": []
+    },
+    {
+     "id": "r2",
+     "nome": "Devedora Inventada x Banco Modelo",
+     "area": "bancário",
+     "descricao": "Ação revisional de financiamento de veículo. Juros remuneratórios acima da média de mercado e tarifa de cadastro.",
+     "andamentos": []
+    },
+    {
+     "id": "r3",
+     "nome": "Família Exemplo x Cooperativa",
+     "area": "alienação fiduciária",
+     "descricao": "Anulação do leilão do imóvel. Os devedores não foram intimados da data do leilão; consolidação da propriedade no cartório.",
+     "andamentos": []
+    },
+    {
+     "id": "r4",
+     "nome": "Sócio Simulado x União",
+     "area": "tributário",
+     "descricao": "Exceção de pré-executividade. Redirecionamento da execução fiscal ao sócio por dissolução irregular. Alega prescrição intercorrente.",
+     "andamentos": [
+      {
+       "data": "2026-10-01",
+       "txt": "Despacho: manifeste-se a Fazenda."
+      }
+     ]
+    }
+   ],
+   "espera": {
+    "processos": [
+     "r3"
+    ]
+   }
+  },
+  {
+   "id": "reserva-j4",
+   "area": "julgados",
+   "julgado": {
+    "tribunal": "STJ",
+    "classe": "REsp",
+    "numero": "9555555",
+    "uf": "MG",
+    "relator": "Fulano de Exemplo",
+    "orgao": "Terceira Turma",
+    "data_julgamento": "2026-11-10",
+    "data_publicacao": "2026-11-17",
+    "ementa": "Execução fiscal. Prescrição intercorrente. Suspensão do processo. Inércia da Fazenda Pública.",
+    "url": "https://dadosabertos.web.stj.jus.br/dataset/espelhos-de-acordaos-terceira-turma"
+   },
+   "processos": [
+    {
+     "id": "r1",
+     "nome": "Produtor Fictício x Banco Modelo",
+     "area": "bancário rural",
+     "descricao": "Embargos à execução de cédula rural. Pedido de prorrogação do vencimento por frustração de safra. O banco negou o alongamento.",
+     "andamentos": []
+    },
+    {
+     "id": "r2",
+     "nome": "Devedora Inventada x Banco Modelo",
+     "area": "bancário",
+     "descricao": "Ação revisional de financiamento de veículo. Juros remuneratórios acima da média de mercado e tarifa de cadastro.",
+     "andamentos": []
+    },
+    {
+     "id": "r3",
+     "nome": "Família Exemplo x Cooperativa",
+     "area": "alienação fiduciária",
+     "descricao": "Anulação do leilão do imóvel. Os devedores não foram intimados da data do leilão; consolidação da propriedade no cartório.",
+     "andamentos": []
+    },
+    {
+     "id": "r4",
+     "nome": "Sócio Simulado x União",
+     "area": "tributário",
+     "descricao": "Exceção de pré-executividade. Redirecionamento da execução fiscal ao sócio por dissolução irregular. Alega prescrição intercorrente.",
+     "andamentos": [
+      {
+       "data": "2026-10-01",
+       "txt": "Despacho: manifeste-se a Fazenda."
+      }
+     ]
+    }
+   ],
+   "espera": {
+    "processos": [
+     "r4"
+    ]
+   }
+  },
+  {
+   "id": "reserva-j5",
+   "area": "julgados",
+   "julgado": {
+    "tribunal": "STJ",
+    "classe": "REsp",
+    "numero": "9555555",
+    "uf": "MG",
+    "relator": "Fulano de Exemplo",
+    "orgao": "Terceira Turma",
+    "data_julgamento": "2026-11-10",
+    "data_publicacao": "2026-11-17",
+    "ementa": "Plano de saúde. Reajuste por faixa etária. Abusividade.",
+    "url": "https://dadosabertos.web.stj.jus.br/dataset/espelhos-de-acordaos-terceira-turma"
+   },
+   "processos": [
+    {
+     "id": "r1",
+     "nome": "Produtor Fictício x Banco Modelo",
+     "area": "bancário rural",
+     "descricao": "Embargos à execução de cédula rural. Pedido de prorrogação do vencimento por frustração de safra. O banco negou o alongamento.",
+     "andamentos": []
+    },
+    {
+     "id": "r2",
+     "nome": "Devedora Inventada x Banco Modelo",
+     "area": "bancário",
+     "descricao": "Ação revisional de financiamento de veículo. Juros remuneratórios acima da média de mercado e tarifa de cadastro.",
+     "andamentos": []
+    },
+    {
+     "id": "r3",
+     "nome": "Família Exemplo x Cooperativa",
+     "area": "alienação fiduciária",
+     "descricao": "Anulação do leilão do imóvel. Os devedores não foram intimados da data do leilão; consolidação da propriedade no cartório.",
+     "andamentos": []
+    },
+    {
+     "id": "r4",
+     "nome": "Sócio Simulado x União",
+     "area": "tributário",
+     "descricao": "Exceção de pré-executividade. Redirecionamento da execução fiscal ao sócio por dissolução irregular. Alega prescrição intercorrente.",
+     "andamentos": [
+      {
+       "data": "2026-10-01",
+       "txt": "Despacho: manifeste-se a Fazenda."
+      }
+     ]
+    }
+   ],
+   "espera": {
+    "processos": []
+   }
+  },
+  {
+   "id": "reserva-j6",
+   "area": "julgados",
+   "julgado": {
+    "tribunal": "STJ",
+    "classe": "REsp",
+    "numero": "9555555",
+    "uf": "MG",
+    "relator": "Fulano de Exemplo",
+    "orgao": "Terceira Turma",
+    "data_julgamento": "2026-11-10",
+    "data_publicacao": "2026-11-17",
+    "ementa": "Compra e venda de veículo. Vício oculto. Responsabilidade da concessionária.",
+    "url": "https://dadosabertos.web.stj.jus.br/dataset/espelhos-de-acordaos-terceira-turma"
+   },
+   "processos": [
+    {
+     "id": "r1",
+     "nome": "Produtor Fictício x Banco Modelo",
+     "area": "bancário rural",
+     "descricao": "Embargos à execução de cédula rural. Pedido de prorrogação do vencimento por frustração de safra. O banco negou o alongamento.",
+     "andamentos": []
+    },
+    {
+     "id": "r2",
+     "nome": "Devedora Inventada x Banco Modelo",
+     "area": "bancário",
+     "descricao": "Ação revisional de financiamento de veículo. Juros remuneratórios acima da média de mercado e tarifa de cadastro.",
+     "andamentos": []
+    },
+    {
+     "id": "r3",
+     "nome": "Família Exemplo x Cooperativa",
+     "area": "alienação fiduciária",
+     "descricao": "Anulação do leilão do imóvel. Os devedores não foram intimados da data do leilão; consolidação da propriedade no cartório.",
+     "andamentos": []
+    },
+    {
+     "id": "r4",
+     "nome": "Sócio Simulado x União",
+     "area": "tributário",
+     "descricao": "Exceção de pré-executividade. Redirecionamento da execução fiscal ao sócio por dissolução irregular. Alega prescrição intercorrente.",
+     "andamentos": [
+      {
+       "data": "2026-10-01",
+       "txt": "Despacho: manifeste-se a Fazenda."
+      }
+     ]
+    }
+   ],
+   "espera": {
+    "processos": []
+   }
+  },
+  {
+   "id": "reserva-j7",
+   "area": "julgados",
+   "julgado": {
+    "tribunal": "STJ",
+    "classe": "REsp",
+    "numero": "9555555",
+    "uf": "MG",
+    "relator": "Fulano de Exemplo",
+    "orgao": "Terceira Turma",
+    "data_julgamento": "2026-11-10",
+    "data_publicacao": "2026-11-17",
+    "ementa": "Leilão judicial. Arrematação de semoventes. Preço vil. Crime falimentar.",
+    "url": "https://dadosabertos.web.stj.jus.br/dataset/espelhos-de-acordaos-terceira-turma"
+   },
+   "processos": [
+    {
+     "id": "r1",
+     "nome": "Produtor Fictício x Banco Modelo",
+     "area": "bancário rural",
+     "descricao": "Embargos à execução de cédula rural. Pedido de prorrogação do vencimento por frustração de safra. O banco negou o alongamento.",
+     "andamentos": []
+    },
+    {
+     "id": "r2",
+     "nome": "Devedora Inventada x Banco Modelo",
+     "area": "bancário",
+     "descricao": "Ação revisional de financiamento de veículo. Juros remuneratórios acima da média de mercado e tarifa de cadastro.",
+     "andamentos": []
+    },
+    {
+     "id": "r3",
+     "nome": "Família Exemplo x Cooperativa",
+     "area": "alienação fiduciária",
+     "descricao": "Anulação do leilão do imóvel. Os devedores não foram intimados da data do leilão; consolidação da propriedade no cartório.",
+     "andamentos": []
+    },
+    {
+     "id": "r4",
+     "nome": "Sócio Simulado x União",
+     "area": "tributário",
+     "descricao": "Exceção de pré-executividade. Redirecionamento da execução fiscal ao sócio por dissolução irregular. Alega prescrição intercorrente.",
+     "andamentos": [
+      {
+       "data": "2026-10-01",
+       "txt": "Despacho: manifeste-se a Fazenda."
+      }
+     ]
+    }
+   ],
+   "espera": {
+    "processos": []
+   }
+  },
+  {
+   "id": "reserva-j8",
+   "area": "julgados",
+   "julgado": {
+    "tribunal": "STJ",
+    "classe": "REsp",
+    "numero": "9555555",
+    "uf": "MG",
+    "relator": "Fulano de Exemplo",
+    "orgao": "Terceira Turma",
+    "data_julgamento": "2026-11-10",
+    "data_publicacao": "2026-11-17",
+    "ementa": "Execução penal. Prescrição da pretensão executória. Sócio do condenado.",
+    "url": "https://dadosabertos.web.stj.jus.br/dataset/espelhos-de-acordaos-terceira-turma"
+   },
+   "processos": [
+    {
+     "id": "r1",
+     "nome": "Produtor Fictício x Banco Modelo",
+     "area": "bancário rural",
+     "descricao": "Embargos à execução de cédula rural. Pedido de prorrogação do vencimento por frustração de safra. O banco negou o alongamento.",
+     "andamentos": []
+    },
+    {
+     "id": "r2",
+     "nome": "Devedora Inventada x Banco Modelo",
+     "area": "bancário",
+     "descricao": "Ação revisional de financiamento de veículo. Juros remuneratórios acima da média de mercado e tarifa de cadastro.",
+     "andamentos": []
+    },
+    {
+     "id": "r3",
+     "nome": "Família Exemplo x Cooperativa",
+     "area": "alienação fiduciária",
+     "descricao": "Anulação do leilão do imóvel. Os devedores não foram intimados da data do leilão; consolidação da propriedade no cartório.",
+     "andamentos": []
+    },
+    {
+     "id": "r4",
+     "nome": "Sócio Simulado x União",
+     "area": "tributário",
+     "descricao": "Exceção de pré-executividade. Redirecionamento da execução fiscal ao sócio por dissolução irregular. Alega prescrição intercorrente.",
+     "andamentos": [
+      {
+       "data": "2026-10-01",
+       "txt": "Despacho: manifeste-se a Fazenda."
+      }
+     ]
+    }
+   ],
+   "espera": {
+    "processos": []
+   }
+  }
+ ]
+}

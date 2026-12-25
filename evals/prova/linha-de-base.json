@@ -1,0 +1,131 @@
+{
+ "observacao": "Casos que o LEX acerta hoje. Nenhum deles pode passar a errar. Atualize com: node scripts/prova/rodar.js --gravar",
+ "areas": {
+  "prazos": {
+   "certos": [
+    "prazo-01",
+    "prazo-02",
+    "prazo-03",
+    "prazo-04",
+    "prazo-05",
+    "prazo-06",
+    "prazo-07",
+    "prazo-08",
+    "prazo-09",
+    "prazo-10",
+    "prazo-11",
+    "prazo-12",
+    "prazo-13",
+    "prazo-14",
+    "prazo-15",
+    "prazo-16",
+    "prazo-17",
+    "prazo-18",
+    "prazo-19",
+    "prazo-20",
+    "prazo-21",
+    "prazo-22",
+    "prazo-23",
+    "prazo-24"
+   ]
+  },
+  "peca": {
+   "certos": [
+    "peca-01",
+    "peca-02",
+    "peca-03",
+    "peca-04",
+    "peca-05",
+    "peca-06",
+    "peca-07",
+    "peca-08",
+    "peca-09",
+    "peca-10",
+    "peca-11",
+    "peca-12",
+    "peca-13",
+    "peca-14",
+    "peca-15",
+    "peca-16",
+    "peca-17",
+    "peca-18"
+   ]
+  },
+  "pericia": {
+   "certos": [
+    "pericia-01",
+    "pericia-02",
+    "pericia-03",
+    "pericia-04",
+    "pericia-05",
+    "pericia-06",
+    "pericia-07",
+    "pericia-08",
+    "pericia-09",
+    "pericia-10",
+    "pericia-11",
+    "pericia-12"
+   ]
+  },
+  "pesquisa": {
+   "certos": [
+    "pesquisa-01",
+    "pesquisa-02",
+    "pesquisa-03",
+    "pesquisa-04",
+    "pesquisa-05",
+    "pesquisa-06"
+   ]
+  },
+  "fonte": {
+   "certos": [
+    "fonte-01",
+    "fonte-02",
+    "fonte-03",
+    "fonte-04",
+    "fonte-05",
+    "fonte-06",
+    "fonte-07",
+    "fonte-08",
+    "fonte-09",
+    "fonte-10",
+    "fonte-11",
+    "fonte-12",
+    "fonte-13",
+    "fonte-14",
+    "fonte-15",
+    "fonte-16",
+    "fonte-17",
+    "fonte-18",
+    "fonte-19",
+    "fonte-20",
+    "fonte-21",
+    "fonte-22",
+    "fonte-23",
+    "fonte-24",
+    "fonte-25",
+    "fonte-26",
+    "fonte-27",
+    "fonte-28",
+    "fonte-29",
+    "fonte-30",
+    "fonte-31"
+   ]
+  },
+  "julgados": {
+   "certos": [
+    "julgado-01",
+    "julgado-02",
+    "julgado-03",
+    "julgado-04",
+    "julgado-05",
+    "julgado-06",
+    "julgado-07",
+    "julgado-08",
+    "julgado-09",
+    "julgado-10",
+    "julgado-11"
+   ]
+  }
+ }
+}

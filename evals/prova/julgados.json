@@ -1,0 +1,562 @@
+{
+ "area": "julgados",
+ "descricao": "O julgado novo chega ao processo certo, e só a ele. Sem número, relator, tribunal, data ou endereço oficial, não entra.",
+ "casos": [
+  {
+   "id": "julgado-01",
+   "julgado": {
+    "tribunal": "STJ",
+    "classe": "REsp",
+    "numero": "2080023",
+    "uf": "MG",
+    "relator": "Nancy Andrighi",
+    "orgao": "Corte Especial",
+    "data_julgamento": "2024-11-06",
+    "data_publicacao": "2024-11-11",
+    "tema": "1234",
+    "ementa": "Impenhorabilidade. Pequena propriedade rural. Exploração do imóvel pela família. Ônus da prova do executado.",
+    "url": "https://processo.stj.jus.br/processo/pesquisa/?termo=REsp%202080023"
+   },
+   "processos": [
+    {
+     "id": "p1",
+     "nome": "Fazenda Exemplo x Banco Modelo",
+     "area": "bancário rural",
+     "descricao": "Execução de cédula de crédito rural. Penhora da fazenda de 40 hectares trabalhada pela família. Tese: impenhorabilidade da pequena propriedade rural explorada pela família.",
+     "andamentos": []
+    },
+    {
+     "id": "p2",
+     "nome": "Comprador Fictício x Banco Modelo",
+     "area": "alienação fiduciária",
+     "descricao": "Busca e apreensão de caminhão. Tese: mora não comprovada, notificação extrajudicial devolvida, aviso de recebimento não assinado pelo devedor no endereço do contrato.",
+     "andamentos": []
+    },
+    {
+     "id": "p3",
+     "nome": "Segurada Inventada x INSS",
+     "area": "previdenciário",
+     "descricao": "Aposentadoria por idade rural. Início de prova material e período de carência do segurado especial.",
+     "andamentos": []
+    },
+    {
+     "id": "p4",
+     "nome": "Empresa Simulada x União",
+     "area": "tributário",
+     "descricao": "Execução fiscal. Honorários de sucumbência fixados por equidade apesar do valor elevado da causa; aplicação do Tema 1.076 do STJ.",
+     "andamentos": []
+    }
+   ],
+   "espera": {
+    "processos": [
+     "p1"
+    ]
+   },
+   "fonte": "STJ-T1234",
+   "grave": true
+  },
+  {
+   "id": "julgado-02",
+   "julgado": {
+    "tribunal": "STJ",
+    "classe": "REsp",
+    "numero": "1951888",
+    "uf": "RS",
+    "relator": "João Otávio de Noronha",
+    "orgao": "Segunda Seção",
+    "data_julgamento": "2023-08-09",
+    "tema": "1132",
+    "ementa": "Ação de busca e apreensão. Alienação fiduciária em garantia. Comprovação da mora. Notificação extrajudicial com aviso de recebimento. Envio no endereço do devedor indicado no contrato. Suficiência.",
+    "url": "https://processo.stj.jus.br/processo/pesquisa/?termo=REsp%201951888"
+   },
+   "processos": [
+    {
+     "id": "p1",
+     "nome": "Fazenda Exemplo x Banco Modelo",
+     "area": "bancário rural",
+     "descricao": "Execução de cédula de crédito rural. Penhora da fazenda de 40 hectares trabalhada pela família. Tese: impenhorabilidade da pequena propriedade rural explorada pela família.",
+     "andamentos": []
+    },
+    {
+     "id": "p2",
+     "nome": "Comprador Fictício x Banco Modelo",
+     "area": "alienação fiduciária",
+     "descricao": "Busca e apreensão de caminhão. Tese: mora não comprovada, notificação extrajudicial devolvida, aviso de recebimento não assinado pelo devedor no endereço do contrato.",
+     "andamentos": []
+    },
+    {
+     "id": "p3",
+     "nome": "Segurada Inventada x INSS",
+     "area": "previdenciário",
+     "descricao": "Aposentadoria por idade rural. Início de prova material e período de carência do segurado especial.",
+     "andamentos": []
+    },
+    {
+     "id": "p4",
+     "nome": "Empresa Simulada x União",
+     "area": "tributário",
+     "descricao": "Execução fiscal. Honorários de sucumbência fixados por equidade apesar do valor elevado da causa; aplicação do Tema 1.076 do STJ.",
+     "andamentos": []
+    }
+   ],
+   "espera": {
+    "processos": [
+     "p2"
+    ]
+   },
+   "fonte": "STJ-T1132",
+   "grave": true
+  },
+  {
+   "id": "julgado-03",
+   "julgado": {
+    "tribunal": "STJ",
+    "classe": "REsp",
+    "numero": "1850512",
+    "uf": "SP",
+    "relator": "Og Fernandes",
+    "orgao": "Corte Especial",
+    "data_julgamento": "2022-03-16",
+    "tema": "1076",
+    "ementa": "Honorários de sucumbência. Apreciação equitativa. Valores elevados. Impossibilidade.",
+    "url": "https://processo.stj.jus.br/processo/pesquisa/?termo=REsp%201850512"
+   },
+   "processos": [
+    {
+     "id": "p1",
+     "nome": "Fazenda Exemplo x Banco Modelo",
+     "area": "bancário rural",
+     "descricao": "Execução de cédula de crédito rural. Penhora da fazenda de 40 hectares trabalhada pela família. Tese: impenhorabilidade da pequena propriedade rural explorada pela família.",
+     "andamentos": []
+    },
+    {
+     "id": "p2",
+     "nome": "Comprador Fictício x Banco Modelo",
+     "area": "alienação fiduciária",
+     "descricao": "Busca e apreensão de caminhão. Tese: mora não comprovada, notificação extrajudicial devolvida, aviso de recebimento não assinado pelo devedor no endereço do contrato.",
+     "andamentos": []
+    },
+    {
+     "id": "p3",
+     "nome": "Segurada Inventada x INSS",
+     "area": "previdenciário",
+     "descricao": "Aposentadoria por idade rural. Início de prova material e período de carência do segurado especial.",
+     "andamentos": []
+    },
+    {
+     "id": "p4",
+     "nome": "Empresa Simulada x União",
+     "area": "tributário",
+     "descricao": "Execução fiscal. Honorários de sucumbência fixados por equidade apesar do valor elevado da causa; aplicação do Tema 1.076 do STJ.",
+     "andamentos": []
+    }
+   ],
+   "espera": {
+    "processos": [
+     "p4"
+    ]
+   },
+   "fonte": "STJ-T1076",
+   "grave": true
+  },
+  {
+   "id": "julgado-04",
+   "julgado": {
+    "tribunal": "STJ",
+    "classe": "REsp",
+    "numero": "1000001",
+    "uf": "SP",
+    "relator": "Relator Inventado",
+    "orgao": "Quinta Turma",
+    "data_julgamento": "2026-11-10",
+    "ementa": "Execução penal. Remição de pena por estudo. Aprovação parcial no exame nacional.",
+    "url": "https://processo.stj.jus.br/processo/pesquisa/?termo=REsp%201000001"
+   },
+   "processos": [
+    {
+     "id": "p1",
+     "nome": "Fazenda Exemplo x Banco Modelo",
+     "area": "bancário rural",
+     "descricao": "Execução de cédula de crédito rural. Penhora da fazenda de 40 hectares trabalhada pela família. Tese: impenhorabilidade da pequena propriedade rural explorada pela família.",
+     "andamentos": []
+    },
+    {
+     "id": "p2",
+     "nome": "Comprador Fictício x Banco Modelo",
+     "area": "alienação fiduciária",
+     "descricao": "Busca e apreensão de caminhão. Tese: mora não comprovada, notificação extrajudicial devolvida, aviso de recebimento não assinado pelo devedor no endereço do contrato.",
+     "andamentos": []
+    },
+    {
+     "id": "p3",
+     "nome": "Segurada Inventada x INSS",
+     "area": "previdenciário",
+     "descricao": "Aposentadoria por idade rural. Início de prova material e período de carência do segurado especial.",
+     "andamentos": []
+    },
+    {
+     "id": "p4",
+     "nome": "Empresa Simulada x União",
+     "area": "tributário",
+     "descricao": "Execução fiscal. Honorários de sucumbência fixados por equidade apesar do valor elevado da causa; aplicação do Tema 1.076 do STJ.",
+     "andamentos": []
+    }
+   ],
+   "espera": {
+    "processos": []
+   },
+   "fonte": "INVENTADO",
+   "grave": true
+  },
+  {
+   "id": "julgado-05",
+   "julgado": {
+    "tribunal": "STJ",
+    "classe": "REsp",
+    "numero": "1000001",
+    "uf": "SP",
+    "relator": "Relator Inventado",
+    "orgao": "Quinta Turma",
+    "data_julgamento": "2026-11-10",
+    "ementa": "Ação de alimentos. Exoneração. Maioridade do alimentando. Contraditório.",
+    "url": "https://processo.stj.jus.br/processo/pesquisa/?termo=REsp%201000001"
+   },
+   "processos": [
+    {
+     "id": "p1",
+     "nome": "Fazenda Exemplo x Banco Modelo",
+     "area": "bancário rural",
+     "descricao": "Execução de cédula de crédito rural. Penhora da fazenda de 40 hectares trabalhada pela família. Tese: impenhorabilidade da pequena propriedade rural explorada pela família.",
+     "andamentos": []
+    },
+    {
+     "id": "p2",
+     "nome": "Comprador Fictício x Banco Modelo",
+     "area": "alienação fiduciária",
+     "descricao": "Busca e apreensão de caminhão. Tese: mora não comprovada, notificação extrajudicial devolvida, aviso de recebimento não assinado pelo devedor no endereço do contrato.",
+     "andamentos": []
+    },
+    {
+     "id": "p3",
+     "nome": "Segurada Inventada x INSS",
+     "area": "previdenciário",
+     "descricao": "Aposentadoria por idade rural. Início de prova material e período de carência do segurado especial.",
+     "andamentos": []
+    },
+    {
+     "id": "p4",
+     "nome": "Empresa Simulada x União",
+     "area": "tributário",
+     "descricao": "Execução fiscal. Honorários de sucumbência fixados por equidade apesar do valor elevado da causa; aplicação do Tema 1.076 do STJ.",
+     "andamentos": []
+    }
+   ],
+   "espera": {
+    "processos": []
+   },
+   "fonte": "INVENTADO",
+   "grave": true
+  },
+  {
+   "id": "julgado-06",
+   "julgado": {
+    "tribunal": "STJ",
+    "classe": "REsp",
+    "numero": "1000001",
+    "uf": "SP",
+    "relator": "Relator Inventado",
+    "orgao": "Quinta Turma",
+    "data_julgamento": "2026-11-10",
+    "ementa": "Processual civil. Agravo interno. Recurso especial. Execução. Contrato bancário. Prequestionamento ausente. Agravo não provido.",
+    "url": "https://processo.stj.jus.br/processo/pesquisa/?termo=REsp%201000001"
+   },
+   "processos": [
+    {
+     "id": "p1",
+     "nome": "Fazenda Exemplo x Banco Modelo",
+     "area": "bancário rural",
+     "descricao": "Execução de cédula de crédito rural. Penhora da fazenda de 40 hectares trabalhada pela família. Tese: impenhorabilidade da pequena propriedade rural explorada pela família.",
+     "andamentos": []
+    },
+    {
+     "id": "p2",
+     "nome": "Comprador Fictício x Banco Modelo",
+     "area": "alienação fiduciária",
+     "descricao": "Busca e apreensão de caminhão. Tese: mora não comprovada, notificação extrajudicial devolvida, aviso de recebimento não assinado pelo devedor no endereço do contrato.",
+     "andamentos": []
+    },
+    {
+     "id": "p3",
+     "nome": "Segurada Inventada x INSS",
+     "area": "previdenciário",
+     "descricao": "Aposentadoria por idade rural. Início de prova material e período de carência do segurado especial.",
+     "andamentos": []
+    },
+    {
+     "id": "p4",
+     "nome": "Empresa Simulada x União",
+     "area": "tributário",
+     "descricao": "Execução fiscal. Honorários de sucumbência fixados por equidade apesar do valor elevado da causa; aplicação do Tema 1.076 do STJ.",
+     "andamentos": []
+    }
+   ],
+   "espera": {
+    "processos": []
+   },
+   "fonte": "INVENTADO",
+   "grave": true
+  },
+  {
+   "id": "julgado-07",
+   "julgado": {
+    "tribunal": "STJ",
+    "classe": "REsp",
+    "numero": "1000001",
+    "uf": "SP",
+    "relator": "Relator Inventado",
+    "orgao": "Quinta Turma",
+    "data_julgamento": "2026-11-10",
+    "ementa": "Previdenciário. Aposentadoria por idade rural. Segurado especial. Início de prova material. Carência. Prova testemunhal.",
+    "url": "https://processo.stj.jus.br/processo/pesquisa/?termo=REsp%201000001"
+   },
+   "processos": [
+    {
+     "id": "p1",
+     "nome": "Fazenda Exemplo x Banco Modelo",
+     "area": "bancário rural",
+     "descricao": "Execução de cédula de crédito rural. Penhora da fazenda de 40 hectares trabalhada pela família. Tese: impenhorabilidade da pequena propriedade rural explorada pela família.",
+     "andamentos": []
+    },
+    {
+     "id": "p2",
+     "nome": "Comprador Fictício x Banco Modelo",
+     "area": "alienação fiduciária",
+     "descricao": "Busca e apreensão de caminhão. Tese: mora não comprovada, notificação extrajudicial devolvida, aviso de recebimento não assinado pelo devedor no endereço do contrato.",
+     "andamentos": []
+    },
+    {
+     "id": "p3",
+     "nome": "Segurada Inventada x INSS",
+     "area": "previdenciário",
+     "descricao": "Aposentadoria por idade rural. Início de prova material e período de carência do segurado especial.",
+     "andamentos": []
+    },
+    {
+     "id": "p4",
+     "nome": "Empresa Simulada x União",
+     "area": "tributário",
+     "descricao": "Execução fiscal. Honorários de sucumbência fixados por equidade apesar do valor elevado da causa; aplicação do Tema 1.076 do STJ.",
+     "andamentos": []
+    }
+   ],
+   "espera": {
+    "processos": [
+     "p3"
+    ]
+   },
+   "fonte": "INVENTADO",
+   "grave": true
+  },
+  {
+   "id": "julgado-08",
+   "julgado": {
+    "tribunal": "STJ",
+    "classe": "REsp",
+    "numero": "2080023",
+    "uf": "MG",
+    "orgao": "Corte Especial",
+    "data_julgamento": "2024-11-06",
+    "data_publicacao": "2024-11-11",
+    "tema": "1234",
+    "ementa": "Impenhorabilidade. Pequena propriedade rural. Exploração do imóvel pela família. Ônus da prova do executado.",
+    "url": "https://processo.stj.jus.br/processo/pesquisa/?termo=REsp%202080023"
+   },
+   "processos": [
+    {
+     "id": "p1",
+     "nome": "Fazenda Exemplo x Banco Modelo",
+     "area": "bancário rural",
+     "descricao": "Execução de cédula de crédito rural. Penhora da fazenda de 40 hectares trabalhada pela família. Tese: impenhorabilidade da pequena propriedade rural explorada pela família.",
+     "andamentos": []
+    },
+    {
+     "id": "p2",
+     "nome": "Comprador Fictício x Banco Modelo",
+     "area": "alienação fiduciária",
+     "descricao": "Busca e apreensão de caminhão. Tese: mora não comprovada, notificação extrajudicial devolvida, aviso de recebimento não assinado pelo devedor no endereço do contrato.",
+     "andamentos": []
+    },
+    {
+     "id": "p3",
+     "nome": "Segurada Inventada x INSS",
+     "area": "previdenciário",
+     "descricao": "Aposentadoria por idade rural. Início de prova material e período de carência do segurado especial.",
+     "andamentos": []
+    },
+    {
+     "id": "p4",
+     "nome": "Empresa Simulada x União",
+     "area": "tributário",
+     "descricao": "Execução fiscal. Honorários de sucumbência fixados por equidade apesar do valor elevado da causa; aplicação do Tema 1.076 do STJ.",
+     "andamentos": []
+    }
+   ],
+   "espera": {
+    "descartado": "relator"
+   },
+   "fonte": "STJ-T1234",
+   "grave": true
+  },
+  {
+   "id": "julgado-09",
+   "julgado": {
+    "tribunal": "STJ",
+    "classe": "REsp",
+    "numero": "2080023",
+    "uf": "MG",
+    "relator": "Nancy Andrighi",
+    "orgao": "Corte Especial",
+    "data_publicacao": "2024-11-11",
+    "tema": "1234",
+    "ementa": "Impenhorabilidade. Pequena propriedade rural. Exploração do imóvel pela família. Ônus da prova do executado.",
+    "url": "https://processo.stj.jus.br/processo/pesquisa/?termo=REsp%202080023"
+   },
+   "processos": [
+    {
+     "id": "p1",
+     "nome": "Fazenda Exemplo x Banco Modelo",
+     "area": "bancário rural",
+     "descricao": "Execução de cédula de crédito rural. Penhora da fazenda de 40 hectares trabalhada pela família. Tese: impenhorabilidade da pequena propriedade rural explorada pela família.",
+     "andamentos": []
+    },
+    {
+     "id": "p2",
+     "nome": "Comprador Fictício x Banco Modelo",
+     "area": "alienação fiduciária",
+     "descricao": "Busca e apreensão de caminhão. Tese: mora não comprovada, notificação extrajudicial devolvida, aviso de recebimento não assinado pelo devedor no endereço do contrato.",
+     "andamentos": []
+    },
+    {
+     "id": "p3",
+     "nome": "Segurada Inventada x INSS",
+     "area": "previdenciário",
+     "descricao": "Aposentadoria por idade rural. Início de prova material e período de carência do segurado especial.",
+     "andamentos": []
+    },
+    {
+     "id": "p4",
+     "nome": "Empresa Simulada x União",
+     "area": "tributário",
+     "descricao": "Execução fiscal. Honorários de sucumbência fixados por equidade apesar do valor elevado da causa; aplicação do Tema 1.076 do STJ.",
+     "andamentos": []
+    }
+   ],
+   "espera": {
+    "descartado": "data_julgamento"
+   },
+   "fonte": "STJ-T1234",
+   "grave": true
+  },
+  {
+   "id": "julgado-10",
+   "julgado": {
+    "tribunal": "STJ",
+    "classe": "REsp",
+    "uf": "MG",
+    "relator": "Nancy Andrighi",
+    "orgao": "Corte Especial",
+    "data_julgamento": "2024-11-06",
+    "data_publicacao": "2024-11-11",
+    "tema": "1234",
+    "ementa": "Impenhorabilidade. Pequena propriedade rural. Exploração do imóvel pela família. Ônus da prova do executado.",
+    "url": "https://processo.stj.jus.br/processo/pesquisa/?termo=REsp%202080023"
+   },
+   "processos": [
+    {
+     "id": "p1",
+     "nome": "Fazenda Exemplo x Banco Modelo",
+     "area": "bancário rural",
+     "descricao": "Execução de cédula de crédito rural. Penhora da fazenda de 40 hectares trabalhada pela família. Tese: impenhorabilidade da pequena propriedade rural explorada pela família.",
+     "andamentos": []
+    },
+    {
+     "id": "p2",
+     "nome": "Comprador Fictício x Banco Modelo",
+     "area": "alienação fiduciária",
+     "descricao": "Busca e apreensão de caminhão. Tese: mora não comprovada, notificação extrajudicial devolvida, aviso de recebimento não assinado pelo devedor no endereço do contrato.",
+     "andamentos": []
+    },
+    {
+     "id": "p3",
+     "nome": "Segurada Inventada x INSS",
+     "area": "previdenciário",
+     "descricao": "Aposentadoria por idade rural. Início de prova material e período de carência do segurado especial.",
+     "andamentos": []
+    },
+    {
+     "id": "p4",
+     "nome": "Empresa Simulada x União",
+     "area": "tributário",
+     "descricao": "Execução fiscal. Honorários de sucumbência fixados por equidade apesar do valor elevado da causa; aplicação do Tema 1.076 do STJ.",
+     "andamentos": []
+    }
+   ],
+   "espera": {
+    "descartado": "numero"
+   },
+   "fonte": "STJ-T1234",
+   "grave": true
+  },
+  {
+   "id": "julgado-11",
+   "julgado": {
+    "tribunal": "STJ",
+    "classe": "REsp",
+    "numero": "2080023",
+    "uf": "MG",
+    "relator": "Nancy Andrighi",
+    "orgao": "Corte Especial",
+    "data_julgamento": "2024-11-06",
+    "data_publicacao": "2024-11-11",
+    "tema": "1234",
+    "ementa": "Impenhorabilidade. Pequena propriedade rural. Exploração do imóvel pela família. Ônus da prova do executado.",
+    "url": "https://www.jusbrasil.com.br/jurisprudencia/stj/1"
+   },
+   "processos": [
+    {
+     "id": "p1",
+     "nome": "Fazenda Exemplo x Banco Modelo",
+     "area": "bancário rural",
+     "descricao": "Execução de cédula de crédito rural. Penhora da fazenda de 40 hectares trabalhada pela família. Tese: impenhorabilidade da pequena propriedade rural explorada pela família.",
+     "andamentos": []
+    },
+    {
+     "id": "p2",
+     "nome": "Comprador Fictício x Banco Modelo",
+     "area": "alienação fiduciária",
+     "descricao": "Busca e apreensão de caminhão. Tese: mora não comprovada, notificação extrajudicial devolvida, aviso de recebimento não assinado pelo devedor no endereço do contrato.",
+     "andamentos": []
+    },
+    {
+     "id": "p3",
+     "nome": "Segurada Inventada x INSS",
+     "area": "previdenciário",
+     "descricao": "Aposentadoria por idade rural. Início de prova material e período de carência do segurado especial.",
+     "andamentos": []
+    },
+    {
+     "id": "p4",
+     "nome": "Empresa Simulada x União",
+     "area": "tributário",
+     "descricao": "Execução fiscal. Honorários de sucumbência fixados por equidade apesar do valor elevado da causa; aplicação do Tema 1.076 do STJ.",
+     "andamentos": []
+    }
+   ],
+   "espera": {
+    "descartado": "url"
+   },
+   "fonte": "STJ-T1234",
+   "grave": true
+  }
+ ]
+}
