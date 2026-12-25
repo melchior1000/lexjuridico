@@ -120,3 +120,43 @@ test('publicação no DJEN respeita o calendário do tribunal',()=>{
   assert.equal(publicacaoDjen('2027-02-05'),'2027-02-08');
   assert.equal(publicacaoDjen('2027-02-05',[],'TRF1'),'2027-02-10');
 });
+
+// Publicação durante a suspensão (CPC, art. 220). Antes: o LEX adiava a publicação para depois de
+// 20/01 e a data proposta saía um dia útil mais tarde que a certa.
+test('publicado de 7 a 20 de janeiro: a publicação vale e o prazo começa no 1º dia útil depois do dia 20',()=>{
+  const p=proposeDjenDeadline({regime:'cpc',data_disponibilizacao:'2027-01-08',dias:15,calendario_verificado:true});
+  assert.equal(p.data_publicacao,'2027-01-11');
+  assert.equal(p.termo_inicial,'2027-01-21');
+  assert.equal(p.due_at_proposto,'2027-02-10');
+  assert.match(p.warnings.join(' '),/acórdão 1955121/);
+});
+test('disponibilizado no recesso (22/12): publicação em 07/01, primeiro dia do prazo em 21/01',()=>{
+  const p=proposeDjenDeadline({regime:'clt',data_disponibilizacao:'2026-12-22',dias:8,calendario_verificado:true});
+  assert.equal(p.data_publicacao,'2027-01-07');assert.equal(p.termo_inicial,'2027-01-21');assert.equal(p.due_at_proposto,'2027-02-01');
+  assert.equal(p.recesso_aplicado,true);
+});
+test('intimado em 16/01/2023, 15 úteis vencem em 10/02/2023, não em 13/02; intimado em 07/01/2025, vencem em 10/02/2025',()=>{
+  const p=proposeDjenDeadline({regime:'cpc',data_disponibilizacao:'2023-01-13',dias:15,calendario_verificado:true});
+  assert.equal(p.data_publicacao,'2023-01-16');assert.equal(p.termo_inicial,'2023-01-23');assert.equal(p.due_at_proposto,'2023-02-10');
+  const q=proposeDjenDeadline({regime:'cpc',data_disponibilizacao:'2024-12-20',dias:15,calendario_verificado:true});
+  assert.equal(q.data_publicacao,'2025-01-07');assert.equal(q.termo_inicial,'2025-01-21');assert.equal(q.due_at_proposto,'2025-02-10');
+});
+test('limites da suspensão: disponibilizado em 19/01 começa em 21/01; em 20/01 começa em 22/01',()=>{
+  const t=d=>proposeDjenDeadline({regime:'cpc',data_disponibilizacao:d,dias:5,calendario_verificado:true});
+  assert.equal(t('2027-01-19').termo_inicial,'2027-01-21');
+  assert.equal(t('2027-01-20').data_publicacao,'2027-01-21');assert.equal(t('2027-01-20').termo_inicial,'2027-01-22');
+});
+test('a data proposta nunca fica depois da conta feita dia a dia, por fora, em três anos seguidos',()=>{
+  // Conta independente, só com as regras escritas: serve de contraprova do motor.
+  const fer=new Set(['01-01','04-21','05-01','09-07','10-12','11-02','11-15','11-20','12-25']);
+  const D=s=>new Date(s+'T12:00:00Z'),I=d=>d.toISOString().slice(0,10),mais=(d,n)=>new Date(d.getTime()+n*864e5);
+  const semana=d=>[0,6].includes(d.getUTCDay()),md=d=>I(d).slice(5);
+  const semExp=d=>semana(d)||fer.has(md(d))||md(d)>='12-20'||md(d)<='01-06';
+  const naoConta=d=>semana(d)||fer.has(md(d))||md(d)>='12-20'||md(d)<='01-20';
+  for(let d=D('2026-01-02');I(d)<'2029-01-01';d=mais(d,1))for(const n of [5,8,15]){
+    let p=mais(d,1);while(semExp(p))p=mais(p,1);
+    let c=p,k=0;while(k<n){c=mais(c,1);if(!naoConta(c))k++}
+    const r=proposeDjenDeadline({regime:'cpc',data_disponibilizacao:I(d),dias:n,calendario_verificado:true});
+    assert.equal(r.data_publicacao,I(p),'publicação de '+I(d));assert.equal(r.due_at_proposto,I(c),n+' dias de '+I(d));
+  }
+});
