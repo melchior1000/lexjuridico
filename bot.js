@@ -11799,7 +11799,7 @@ const server = http.createServer(async (req, res) => {
       const bodyAgv = req.method === 'POST' ? await lerBody(req) : {};
       const vivoUrl = url === '/api/agente-vivo' ? '/api/vivo/conversar' : url;
       // Sem IA (sem crédito): o chat do app responde pelo executor de ordens, como o WhatsApp.
-      if(vivoUrl==='/api/vivo/conversar' && req.method==='POST' && process.env.LEX_AI_NO_CREDIT==='1'){
+      if(vivoUrl==='/api/vivo/conversar' && req.method==='POST' && process.env.LEX_AI_NO_CREDIT==='1' && !_pedidoDeAuditoria(bodyAgv?.mensagem)){
         const mensagem=String(bodyAgv?.mensagem||'').trim();
         let texto=mensagemSemIA();
         if(mensagem){
