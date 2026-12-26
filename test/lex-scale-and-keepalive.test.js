@@ -14,8 +14,8 @@ test('keep-alive externo do Render roda a cada 5 minutos',()=>{
 test('contexto de processo usa busca escalável e nunca renderiza milhares de options',()=>{
   const src=fs.readFileSync('lex2-coordinator-ui.js','utf8');
   assert.match(src,/searchProcesses\(query,12\)/);
-  assert.match(src,/Buscar por CNJ, cliente, parte ou nome/);
-  assert.match(src,/Mostrando no máximo 12 resultados/);
+  assert.match(src,/Número, cliente ou parte/);
+  assert.match(src,/Mostrando 12\. Escreva mais/);
   assert.match(src,/lexChooseProcessContext/);
   assert.match(src,/lex_recent_processes/);
   assert.doesNotMatch(src,/<select id="lex-chat-process"[^>]*>[\s\S]*procs\(\)\.map/);
@@ -25,7 +25,7 @@ test('contexto de processo usa busca escalável e nunca renderiza milhares de op
 test('busca mantém identidade não confirmada protegida na exibição',()=>{
   const src=fs.readFileSync('lex2-coordinator-ui.js','utf8');
   assert.match(src,/safeLabel\(p\)/);
-  assert.match(src,/dados a conferir/);
+  assert.match(src,/Processo a conferir/);
   assert.match(src,/processSearchText/,'nome/parte podem servir de índice interno sem virar rótulo oficial');
 });
 

@@ -18,7 +18,7 @@ const task={id:'a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4',tipo:'contestacao',agente:'LEX
 
 test('linha do tempo segue os carimbos reais, em ordem, e o status atual fecha a lista',()=>{
   const ev=base.lexTaskTimeline({...task,status:'executando'});
-  assert.equal(ev.map(e=>e.titulo).join('|'),'Recebi a ordem|Identifiquei o processo|Comecei a executar|Conferi cabimento e fontes|Executando agora');
+  assert.equal(ev.map(e=>e.titulo).join('|'),'Pedido recebido|Processo identificado|Trabalho iniciado|Material conferido|Executando agora');
   assert.equal(ev[0].estado,'feito');assert.equal(ev.at(-1).estado,'agora');
   assert.match(ev[1].detalhe,/Banco Alfa/);
   assert.ok(ev[0].hora,'evento com carimbo tem hora');assert.equal(ev.at(-1).hora,'','evento sem carimbo não inventa hora');
@@ -26,21 +26,21 @@ test('linha do tempo segue os carimbos reais, em ordem, e o status atual fecha a
 
 test('Precisa de você aparece só quando o motor espera o humano, com quem/o quê/por quê e ação real',()=>{
   const waiting=base.lexTaskDetailHtml({...task,status:'aguardando_revisao',tem_documento:true});
-  assert.match(waiting,/PRECISA DE VOCÊ/);
+  assert.match(waiting,/Falta você/);
   assert.match(waiting,/<dt>Quem<\/dt><dd>Banco Alfa/);
   assert.match(waiting,/<dt>O quê<\/dt><dd>Revisar a minuta/);
   assert.match(waiting,/lexReviewTask\('a1b2c3d4/);
   assert.match(waiting,/lexReturnTaskDetail\('a1b2c3d4/);
   assert.match(waiting,/lexDownloadTask\('a1b2c3d4/);
-  assert.match(waiting,/Minuta pronta — aguarda sua revisão/);
-  assert.match(waiting,/ETAPA<\/small><strong>3 de 4/);
+  assert.match(waiting,/Minuta pronta para a sua revisão/);
+  assert.match(waiting,/Etapa<\/small><strong>3 de 4/);
   const running=base.lexTaskDetailHtml({...task,status:'executando'});
-  assert.doesNotMatch(running,/PRECISA DE VOCÊ|Pausar|Parar/,'sem rota de pausa não há botão');
+  assert.doesNotMatch(running,/Falta você|Pausar|Parar/,'sem rota de pausa não há botão');
   assert.match(running,/Executando agora/);
   const failed=base.lexTaskDetailHtml({...task,status:'falhou',pendencia:'Fonte indisponível'});
-  assert.match(failed,/PRECISA DE VOCÊ[\s\S]*Fonte indisponível[\s\S]*lexRetryTask/);
+  assert.match(failed,/Falta você[\s\S]*Fonte indisponível[\s\S]*lexRetryTask/);
   const done=base.lexTaskDetailHtml({...task,status:'concluida',revisado_em:'2026-09-26T14:00:00Z',revisado_por:'admin',resultado:'x'});
-  assert.match(done,/Aprovada por você/);assert.doesNotMatch(done,/PRECISA DE VOCÊ/);
+  assert.match(done,/Conferida por você/);assert.doesNotMatch(done,/Falta você/);
 });
 
 test('conteúdo da tarefa é escapado antes de ir ao HTML',()=>{
@@ -60,7 +60,7 @@ test('tela de tarefas abre uma tarefa em detalhe e re-lê a cada 15 s só enquan
   assert.match(nodes['#lex-task-detail'].innerHTML,/Executando agora/);
   assert.equal(intervals.filter(Boolean).length,1);assert.equal(intervals[0].ms,15000);
   status='aguardando_revisao';await intervals[0].fn();
-  assert.match(nodes['#lex-task-detail'].innerHTML,/PRECISA DE VOCÊ/);
+  assert.match(nodes['#lex-task-detail'].innerHTML,/Falta você/);
   assert.equal(intervals.filter(Boolean).length,0,'relógio para quando a tarefa deixa de executar');
   await ctx.lexTarefas();
   assert.match(nodes['#lex-task-detail'].innerHTML,/lex-task-row/);

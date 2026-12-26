@@ -65,7 +65,7 @@ test('falha do Diário após corrigir CNJ é devolvida ao usuário, nunca engoli
   const out=await Audit.correctAndRefresh({processStore:ps,processId:'w',numero,dbReq:async()=>{throw new Error('DJEN indisponível')}});
   assert.equal(out.diario_ok,false);
   assert.match(out.diario_erro,/DJEN indisponível/);
-  assert.match(Audit.correctionMessage(out),/⚠️ Diário: DJEN indisponível/);
+  assert.match(Audit.correctionMessage(out),/Atenção: Diário: DJEN indisponível/);
   assert.equal(ps.snapshot()[0].numero,numero,'a correção do CNJ continua gravada');
 });
 

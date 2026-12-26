@@ -36,47 +36,46 @@ const api=async path=>{
   return{contatos:[{id:'c1',status:'novo'}]};
 };
 
-test('lexHome e lexChat abrem a mesma conversa; avisos do LEX entram no topo com botão que executa',async()=>{
+test('Início e conversa são telas próprias; na conversa os avisos do LEX entram no topo com botão que executa',async()=>{
   const b=boot(api);
-  await b.flush(); // patch(): lexHome=lexChat=render
-  assert.equal(b.ctx.window.lexHome,b.ctx.window.lexChat);
-  b.ctx.window.lexHome();
-  assert.match(b.host.innerHTML,/EXECUTA · APROVA/);
+  await b.flush();
+  assert.notEqual(b.ctx.window.lexHome,b.ctx.window.lexChat);
+  b.ctx.window.lexChat('');
   assert.match(b.host.innerHTML,/id="lex2-briefing"/);
-  assert.match(b.host.innerHTML,/<details class="lex2-tools-details"><summary>Setores e especialistas/,'mapas recolhidos');
-  assert.match(b.host.innerHTML,/Dê uma ordem ao LEX/);
-  await b.flush(); // renderBriefing + refreshOperationalStatus
+  assert.doesNotMatch(b.host.innerHTML,/Setores e especialistas/,'o mapa de setores saiu da conversa: fica em Mais');
+  assert.match(b.host.innerHTML,/Peça ao LEX/);
+  await b.flush(); // renderBriefing
   const briefing=b.byId('lex2-briefing').innerHTML;
-  assert.match(briefing,/1 prazo oficial venceu[\s\S]*onclick="lexPrazosVencidos\(\)">Resolver agora/);
-  // Intimação do Diário sem decisão leva para Prazos › Diário (antes ia para "Revisar", que lista outra coisa).
-  assert.match(briefing,/1 intimação do Diário a tratar[\s\S]*onclick="lexSetPrazoTab\(&#39;diario&#39;\)">Tratar agora/);
-  assert.match(briefing,/1 entrega está aguardando sua revisão[\s\S]*onclick="lexTarefas\(\)">Revisar/);
+  assert.match(briefing,/1 prazo confirmado venceu[\s\S]*onclick="lexPrazosVencidos\(\)">Resolver agora/);
+  // Publicação sem decisão leva para a tela de Publicações.
+  assert.match(briefing,/1 publicação espera você[\s\S]*onclick="lexPublicacoes\(\)">Ver publicações/);
+  assert.match(briefing,/1 trabalho pronto para a sua revisão[\s\S]*onclick="lexTarefas\(\)">Revisar/);
   assert.match(briefing,/1 conversa de cliente[\s\S]*onclick="lexChannel\(&#39;all&#39;\)">Abrir/);
   assert.match(briefing,/TJMG[\s\S]*Atualizar no tribunal/);
-  assert.doesNotMatch(briefing,/Nada exige você agora/);
+  assert.doesNotMatch(briefing,/Nada espera você agora/);
   const status=b.byId('lex2-operational-status').innerHTML;
-  assert.match(status,/2 tarefas em andamento · 1 aguarda você/);
+  assert.match(status,/2 tarefas em andamento, 1 espera você/);
 });
 
-test('sem pendências o LEX diz que nada exige você; com falha de leitura não finge escritório em dia',async()=>{
+test('sem pendências o LEX diz que nada espera você; com falha de leitura não finge escritório em dia',async()=>{
   // Conexões ligadas, mas o servidor não devolve nada: só sobra o aviso informativo do PJe.
   const calm=boot(async path=>path==='/api/trabalho'?{tarefas:[],prazos:{cunhar:[],correndo:[]}}:path==='/api/escritorio/oab'?{oabs:[{oab:'1',uf:'MG'}],pje:{configurado:true,tribunais:['TJMG']}}:{contatos:[]});
-  await calm.flush();calm.ctx.window.lexHome();await calm.flush();
+  await calm.flush();calm.ctx.window.lexChat('');await calm.flush();
   const html=calm.byId('lex2-briefing').innerHTML;
-  assert.doesNotMatch(html,/venceu|aguardando sua revisão|conversa de cliente|publicação aguardando/);
+  assert.doesNotMatch(html,/venceu|para a sua revisão|conversa de cliente|publicação espera/);
   assert.match(html,/lex2-says ok[\s\S]*Atualizar no tribunal/);
-  assert.match(html,/Nada exige você agora/,'o informativo do PJe não elimina o estado de escritório em dia');
+  assert.match(html,/Nada espera você agora/,'o informativo do PJe não elimina o estado de escritório em dia');
   assert.equal((html.match(/class="lex-msg bot/g)||[]).length,2,'um aviso informativo e um all-clear');
-  assert.match(calm.byId('lex2-operational-status').innerHTML,/nenhuma tarefa em andamento · nada aguarda você/);
+  assert.match(calm.byId('lex2-operational-status').innerHTML,/Nenhuma tarefa em andamento, nada espera você/);
   const broken=boot(async()=>{throw new Error('indisponível')});
-  await broken.flush();broken.ctx.window.lexHome();await broken.flush();
+  await broken.flush();broken.ctx.window.lexChat('');await broken.flush();
   assert.match(broken.byId('lex2-briefing').innerHTML,/Não consegui ler/);
-  assert.doesNotMatch(broken.byId('lex2-briefing').innerHTML,/Nada exige você agora/);
+  assert.doesNotMatch(broken.byId('lex2-briefing').innerHTML,/Nada espera você agora/);
 });
 
 test('com processo em contexto a conversa não repete o briefing do escritório',async()=>{
   const b=boot(api,[{id:'p1',nome:'Caso',numero:'5004158-61.2024.8.13.0704',status:'ATIVO',last_court_sync_at:'2026-09-24T10:00:00Z'}]);
   await b.flush();b.ctx.window.lexChat('p1');
   assert.doesNotMatch(b.host.innerHTML,/id="lex2-briefing"/);
-  assert.match(b.host.innerHTML,/PROCESSO EM CONTEXTO/);
+  assert.match(b.host.innerHTML,/Processo desta conversa/);
 });

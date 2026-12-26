@@ -38,7 +38,7 @@ test('pelo WhatsApp: advogado liga a OAB e recebe o resumo do Diário; secretari
 
 test('tela tem "Ligar ao tribunal" no menu Mais',()=>{
   const ui=require('node:fs').readFileSync(require('node:path').join(__dirname,'..','office-ui-v2.js'),'utf8');
-  assert.match(ui,/onclick="lexOab\(\)">⚖<span>Diário e PJe \(conexões\)/);
+  assert.match(ui,/window\.lexOab=async function/);
   assert.match(ui,/lexApi\('\/api\/escritorio\/oab',\{method:'POST'/);
 });
 

@@ -13,8 +13,8 @@ test('dossiê comercial mostra documentos, origem e estado de conferência',()=>
   assert.match(ui,/arquivos/);
   assert.match(ui,/recebimentos/);
   assert.match(ui,/originLabel/);
-  assert.match(ui,/Precisa conferência/);
-  assert.match(ui,/Provável duplicado/);
+  assert.match(ui,/A conferir/);
+  assert.match(ui,/Pode ser repetido/);
 });
 
 test('dossiê liga PJe, encaminhamento, produção e anexo ao processo selecionado; nunca Datajud',()=>{

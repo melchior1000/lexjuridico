@@ -20,7 +20,7 @@ test('handoff usa id determinístico para retry não duplicar o mesmo atendiment
 });
 
 test('Recepção explica o novo fluxo e toast não depende de identificador global solto',()=>{
-  assert.match(ui,/Encaminhe ao Cadastro quando a demanda virar caso/);
+  assert.match(ui,/Quando virar caso, encaminhe ao Cadastro/);
   assert.match(ui,/typeof window\.toast==='function'/);
   assert.doesNotMatch(ui,/(?<!window\.)toast\?\./);
 });
