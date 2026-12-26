@@ -35,7 +35,7 @@ function safeBody(body) {
 
 async function ensureWebhook() {
   const webhookSecret=String(process.env.WHATSAPP_WEBHOOK_SECRET||'').trim();
-  const publicUrl=String(process.env.LEX_PUBLIC_URL||process.env.RENDER_EXTERNAL_URL||'').trim();
+  const publicUrl=require('../lib/hospedagem').enderecoPublico();
   if(!webhookSecret||!publicUrl){
     console.log('[LEX Evolution] webhook não revalidado: segredo ou URL pública ausente');
     return false;

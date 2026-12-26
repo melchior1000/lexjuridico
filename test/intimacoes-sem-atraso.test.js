@@ -300,7 +300,10 @@ test('servidor: /health/versao diz qual commit está no ar (prova de deploy), se
   const i=bot.indexOf("if(url==='/health/versao')");
   assert.ok(i>0,'rota existe');
   const rota=bot.slice(i,bot.indexOf('return;',i));
-  assert.match(rota,/RENDER_GIT_COMMIT\|\|''\)\.slice\(0,7\)/);
+  assert.match(rota,/commit:require\('\.\/lib\/hospedagem'\)\.commitNoAr\(\)/);
+  // Render (RENDER_GIT_COMMIT) ou Railway (RAILWAY_GIT_COMMIT_SHA): sete primeiros caracteres.
+  const h=require('../lib/hospedagem');
+  assert.equal(h.commitNoAr({RENDER_GIT_COMMIT:'8dca9d8941'}),'8dca9d8');assert.equal(h.commitNoAr({RAILWAY_GIT_COMMIT_SHA:'495a72343e'}),'495a723');
   assert.doesNotMatch(rota,/KEY|TOKEN|SECRET|SENHA/i);
   assert.ok(i<bot.indexOf('// Negação por padrão: toda rota /api/* exige sessão válida'),'pública, antes da exigência de sessão (não é /api)');
 });

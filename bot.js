@@ -151,9 +151,12 @@ try {
 }
 
 
-const TK = process.env.TELEGRAM_TOKEN || '';
+// Modo ensaio (lib/modo-ensaio.js): cópia de teste numa hospedagem nova. Não lê nem manda
+// mensagens no Telegram, não chama a IA e não grava no banco.
+const LEX_ENSAIO = require('./lib/modo-ensaio').ativo();
+const TK = LEX_ENSAIO ? '' : (process.env.TELEGRAM_TOKEN || '');
 const CHAT_ID = process.env.TELEGRAM_ADMIN || process.env.TELEGRAM_ADMIN_CHAT_ID || '';
-const AK = process.env.ANTHROPIC_KEY || '';
+const AK = LEX_ENSAIO ? '' : (process.env.ANTHROPIC_KEY || '');
 const OPENAI_API_KEY = process.env.OPENAI_API_KEY || '';
 const GOOGLE_API_KEY = process.env.GOOGLE_API_KEY || '';
 const WHATSAPP_WEBHOOK_SECRET = process.env.WHATSAPP_WEBHOOK_SECRET || '';
@@ -286,7 +289,7 @@ let AUTH_SECRET = process.env.AUTH_SECRET || CRYPTO.randomBytes(32).toString('he
 // Por isso, no boot, o LEX lê (ou cria na primeira vez) o segredo guardado no banco
 // (lib/segredo-sessao.js). Só avisa em vermelho se nem isso der certo — sem derrubar o deploy.
 function _avisarSegredoTemporarioLex(motivo) {
-  if(process.env.AUTH_SECRET || !(process.env.NODE_ENV === 'production' || process.env.RENDER)) return false;
+  if(process.env.AUTH_SECRET || !(process.env.NODE_ENV === 'production' || process.env.RENDER || process.env.RAILWAY_ENVIRONMENT || process.env.RAILWAY_ENVIRONMENT_NAME)) return false;
   console.error('\x1b[31m[LEX][SEGURANÇA] AUTH_SECRET não definido e não foi possível usar o segredo guardado no banco'+(motivo?' ('+motivo+')':'')+': o segredo das sessões está sendo gerado a cada reinício e todos os logins caem quando o servidor reinicia. Defina AUTH_SECRET (mínimo 32 bytes aleatórios) nas variáveis de ambiente — veja config/lex.env.example.\x1b[0m');
   return true;
 }
@@ -798,7 +801,7 @@ const _PJE_INTERVALO_PADRAO_HORAS = 6;
 // ════════════════════════════════════════════════════════════════════════════
 // Modo comercial: um processo = um escritório, banco com RLS. Não liga fora disso.
 require('./lib/tenant-guard').enforceTenantBoot();
-const sbRaw = createSupabaseRequest({url: SB_URL, key: SB_KEY, https});
+const sbRaw = require('./lib/modo-ensaio').protegerBanco(createSupabaseRequest({url: SB_URL, key: SB_KEY, https}));
 const processStore = new ProcessStore(sbRaw, {onCommit:(rows,version,device)=>{
   processos.splice(0,processos.length,...rows);
   processosVersao=version;
@@ -10791,10 +10794,11 @@ const server = http.createServer(async (req, res) => {
     return;
   }
   // Qual versão está no ar (prova de deploy no commit certo para a homologação). Sem segredo:
-  // só o início do commit (Render informa em RENDER_GIT_COMMIT) e a hora em que o servidor subiu.
+  // só o início do commit (Render: RENDER_GIT_COMMIT; Railway: RAILWAY_GIT_COMMIT_SHA), a hora em que o
+  // servidor subiu e em qual hospedagem ele está.
   if(url==='/health/versao') {
     res.writeHead(200,{'Content-Type':'application/json',..._corsOriginHeader(req)});
-    res.end(JSON.stringify({ok:true,commit:String(process.env.RENDER_GIT_COMMIT||'').slice(0,7)||null,iniciado_em:new Date(Date.now()-process.uptime()*1000).toISOString()}));
+    res.end(JSON.stringify({ok:true,commit:require('./lib/hospedagem').commitNoAr(),hospedagem:require('./lib/hospedagem').nomeHospedagem(),ensaio:LEX_ENSAIO,iniciado_em:new Date(Date.now()-process.uptime()*1000).toISOString()}));
     return;
   }
 
@@ -11726,7 +11730,7 @@ if(url==='/api/memoria' && req.method==='GET') {
     try {
       const out=await require('./lib/whatsapp-pairing').pairing({url:EVO_URL,key:EVO_KEY,instance:EVO_INST,
         webhookSecret:WHATSAPP_WEBHOOK_SECRET||_configRuntime.whatsapp.webhook_secret,
-        publicUrl:process.env.RENDER_EXTERNAL_URL});
+        publicUrl:String(process.env.LEX_SERVIDOR_URL||process.env.LEX_PUBLIC_URL||process.env.RENDER_EXTERNAL_URL||(process.env.RAILWAY_PUBLIC_DOMAIN?'https://'+process.env.RAILWAY_PUBLIC_DOMAIN:'')).replace(/\/+$/,'')});
       res.writeHead(200,{...corsHeaders(req),'Cache-Control':'no-store'});res.end(JSON.stringify(out));
     } catch(e) {
       res.writeHead(502,{...corsHeaders(req),'Cache-Control':'no-store'});
@@ -14407,6 +14411,24 @@ async function bootInicio() {
     console.log('Boot: '+processos.length+' processos; versão '+processosVersao);
   } catch(e) { console.error('Banco indisponível; sincronização bloqueada até recuperação.'); }
 
+  if(LEX_ENSAIO) {
+    // Cópia de teste: confere Telegram (sem ler mensagens) e grava o batimento a cada 4 min. No Railway
+    // grátis o serviço dorme após 5 a 10 min sem tráfego de SAÍDA; o LEX de verdade sai o tempo todo
+    // (leitura do Telegram), e o batimento faz o papel dela no ensaio, para o teste valer.
+    const ensaio=require('./lib/modo-ensaio'), hosp=require('./lib/hospedagem');
+    const iniciado=new Date().toISOString();
+    const tg=await ensaio.checarTelegram({token:process.env.TELEGRAM_TOKEN||'',requestJson});
+    console.log('[LEX] MODO ENSAIO em '+hosp.nomeHospedagem()+': gravação no banco bloqueada; Telegram '+(tg.ok?'alcançado':'não alcançado ('+(tg.motivo||'?')+')')+'; '+processos.length+' processos lidos.');
+    const bater=async()=>{
+      try {
+        await ensaio.gravarBatimento({request:sbRaw,estado:{hospedagem:hosp.nomeHospedagem(),commit:hosp.commitNoAr(),iniciado_em:iniciado,
+          agora:new Date().toISOString(),processos:processos.length,memoria_mb:Math.round(process.memoryUsage().rss/1048576),telegram_ok:tg.ok}});
+      } catch(e) { console.warn('[LEX] Batimento do ensaio não gravado: '+e.message); }
+    };
+    await bater();
+    setInterval(()=>{bater().catch(()=>{})},4*60*1000).unref?.();
+  }
+
   await telegramPoller.start();
   // Vigia do Telegram: se a leitura parou (token recusado, webhook de outro programa, erro na
   // partida), tenta de novo a cada 10 min. Antes só religava num novo boot do servidor.
@@ -14417,7 +14439,7 @@ async function bootInicio() {
   // Plano gratuito do Render: o serviço dorme após ~15 min sem visita. A rotina do GitHub
   // atrasa (rodou a cada 2–5 h), então o próprio LEX visita o endereço público a cada 10 min
   // enquanto está acordado e não chega a dormir. Desligar: LEX_MANTER_ACORDADO=0.
-  const keepAwake=require('./lib/keep-awake').createKeepAwake({url:process.env.LEX_SERVIDOR_URL||process.env.RENDER_EXTERNAL_URL,desligado:process.env.LEX_MANTER_ACORDADO==='0',log:msg=>console.warn(msg)});
+  const keepAwake=require('./lib/keep-awake').createKeepAwake({url:require('./lib/hospedagem').enderecoPublico(),desligado:process.env.LEX_MANTER_ACORDADO==='0',log:msg=>console.warn(msg)});
   keepAwake.start();
   creditGuard.start();
   if(keepAwake.ativo)console.log('[LEX] Manter acordado: visita ao próprio /health a cada 10 min.');

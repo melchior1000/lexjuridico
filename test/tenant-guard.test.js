@@ -19,7 +19,7 @@ test('modo comercial só liga com escritório, tenancy obrigatória e banco com 
   let code=null;
   enforceTenantBoot({...OK,LEX_DB_MODE:'rest'},{exit:c=>{code=c},log:()=>{}});
   assert.equal(code,1);
-  assert.match(fs.readFileSync(path.join(__dirname,'..','bot.js'),'utf8'),/require\('\.\/lib\/tenant-guard'\)\.enforceTenantBoot\(\);\nconst sbRaw = createSupabaseRequest/);
+  assert.match(fs.readFileSync(path.join(__dirname,'..','bot.js'),'utf8'),/require\('\.\/lib\/tenant-guard'\)\.enforceTenantBoot\(\);\nconst sbRaw = (?:require\('\.\/lib\/modo-ensaio'\)\.protegerBanco\()?createSupabaseRequest/);
 });
 
 test('trava permanente: toda tabela usada no código está isolada por escritório',()=>{
