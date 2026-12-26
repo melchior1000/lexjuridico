@@ -7,8 +7,8 @@ const vm=require('node:vm');
 const JSZip=require('jszip');
 const {source}=require('./runtime');
 const canal=require('../lib/documento-canal');
+const {escritorio:mesaDeMentira}=require('./apoio/telegram-de-mentira');
 const Documentos=require('../lib/documentos-processo');
-const {cnjDigits}=require('../lib/pje-sync');
 
 function numero(seq){const s=String(seq).padStart(7,'0'),r=98n-BigInt(s+'2026'+'813'+'0001'+'00')%97n;return s+'-'+String(r).padStart(2,'0')+'.2026.8.13.0001'}
 const N1=numero(1000101),N2=numero(1000102);
@@ -23,48 +23,49 @@ const pdfDigitalizado=()=>pdf(['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pa
 async function word(t){const z=new JSZip();z.file('[Content_Types].xml','<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>');
   z.file('word/document.xml','<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'+t.map(l=>'<w:p><w:r><w:t>'+l+'</w:t></w:r></w:p>').join('')+'</w:body></w:document>');return z.generateAsync({type:'nodebuffer'})}
 const FOTO=Buffer.from('/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q==','base64');
-const registros=()=>{const m=new Map();return{m,change:async(k,f)=>{const v=f(m.get(k));m.set(k,v);return v}}};
 const DOCX='application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
-// O caminho de verdade do bot.js: entrada do Telegram e do WhatsApp até a resposta ao advogado.
-function escritorio({env={LEX_AI_NO_CREDIT:'1'},arquivos={},buscar}={}){
-  const enviados=[],recordStore=registros(),mem={hist:[]};
-  const c=vm.createContext({console:{log(){},warn(){},error(){}},Buffer,encodeURIComponent,String,Number,Math,URL,process:{env:{LEX_OPERATOR_WHATSAPP:'5500000000001',...env}},documentoCanal:canal,recordStore,processos:PROCESSOS,
-    aiAvailable:()=>env.LEX_AI_NO_CREDIT!=='1'&&env.SEM_CHAVE!=='1',salvarMemoria(){},logAtividade(){},EVO_INST:'LEX',EVO_URL:'https://evo.invalid',EVO_KEY:'x',CHAT_ID:'123',
-    env:async t=>{enviados.push(t);return true},isTelegramOwner:()=>true,telegramReception:{ownerCommand:async()=>false},baixarTelegram:async id=>{if(!arquivos[id])throw new Error('Arquivo inacessível');return arquivos[id]},
+// O caminho de verdade do bot.js: entrada do Telegram e do WhatsApp até a mesa e a resposta ao advogado.
+function escritorio({arquivos={},buscar}={}){
+  const e=mesaDeMentira({credito:false,leitoresReais:true,processos:structuredClone(PROCESSOS),arquivos:new Map(Object.entries(arquivos))}),enviados=[];
+  const c=vm.createContext({console:{log(){},warn(){},error(){}},Buffer,encodeURIComponent,String,Number,Math,URL,process:{env:{LEX_OPERATOR_WHATSAPP:'5500000000001'}},documentoCanal:canal,processos:PROCESSOS,mesaTelegram:e.mesa,
+    getMem:()=>({hist:[]}),andamentoConversa:{fecharJanela:async()=>{}},EVO_INST:'LEX',EVO_URL:'https://evo.invalid',EVO_KEY:'x',CHAT_ID:'123',
+    env:async t=>{enviados.push(t);return true},isTelegramOwner:()=>true,telegramReception:{ownerCommand:async()=>false},
     claimWhatsappEvent:async()=>true,isWhatsappOperator:()=>true,handleWhatsappOperatorCommand:async()=>false,evolutionEndpoint:(u,p)=>u+'/'+p,requestJson:buscar||(async()=>({})),_lexConversaAtiva:()=>false});
   const corte=(a,b)=>source.slice(source.indexOf(a),source.indexOf(b,source.indexOf(a)));
-  vm.runInContext(corte('function _motivoSemIa(','\n// ═'),c);
   vm.runInContext(corte('async function adapterTelegram(','// ── EVOLUTION (WhatsApp) adapter')+corte('async function adapterEvolution(','\n// ═'),c);
-  c.processarMensagem=async(ctx,d)=>d.arquivo?c._processarArquivo(ctx,mem,d.arquivo):d.imagem?c._processarImagem(ctx,mem,d.imagem):enviados.push('texto:'+d.texto);
-  return{c,enviados,guardados:recordStore.m,
-    telegram:o=>c.adapterTelegram({chat:{id:123,type:'private'},from:{id:123},message_id:1,...o}),
-    whatsapp:message=>c.adapterEvolution({data:{key:{id:'m1',remoteJid:'5500000000001@s.whatsapp.net'},message}})};
+  // Mesmo repasse de processarMensagem para o operador.
+  let n=0;c.processarMensagem=async(ctx,d)=>{const a=d.arquivo||d.imagem;return a?e.mesa.receber({...ctx,perfil:'admin'},{message_id:ctx.eventId||'w'+(++n),nome:a.nome,mime:a.mime,midia:d.imagem?'foto':'documento',legenda:a.legenda,buffer:a.buffer,file_id:a.origem_id}):enviados.push('texto:'+d.texto)};
+  const ultima=()=>e.mensagens.at(-1)?.texto||enviados.at(-1);
+  return{e,enviados,ultima,guardados:async()=>(await e.records.list('lex_documento:')),
+    telegram:async o=>{await c.adapterTelegram({chat:{id:123,type:'private'},from:{id:123},message_id:++n,...o});await e.mesa.ocioso()},
+    whatsapp:async(message,id='m'+(++n))=>{await c.adapterEvolution({data:{key:{id,remoteJid:'5500000000001@s.whatsapp.net'},message}});await e.mesa.ocioso()}};
 }
 const tg=(nome,mime,id='a')=>({document:{file_id:id,file_name:nome,mime_type:mime,file_size:1000}});
 
 test('PDF com texto: lê, acha o processo pelo número e guarda, pelos dois canais',async()=>{
   const b=pdfTexto(linhas(N1));
-  const e=escritorio({arquivos:{a:b}});await e.telegram(tg('contestacao.pdf','application/pdf'));
-  assert.match(e.enviados.at(-1),/li 1 página\. Ele cita o processo Cliente Modelo Um x Banco Exemplo/);assert.match(e.enviados.at(-1),/Guardei o texto na ficha/);assert.match(e.enviados.at(-1),/sem crédito/);
-  assert.equal(e.guardados.size,1);assert.match([...e.guardados.values()][0].texto,/revisao do contrato/);
+  const t=escritorio({arquivos:{a:b}});await t.telegram(tg('contestacao.pdf','application/pdf'));
+  assert.match(t.ultima(),/do caso Cliente Modelo Um x Banco Exemplo|Cliente Modelo Um/);
+  let g=await t.guardados();
+  assert.equal(g.length,0,'sem a OAB de quem assina, pergunta de quem é a peça');
+  t.e.ctx={...t.e.ctx,chatId:'123'};await t.e.toca('É nossa');g=await t.guardados();
+  assert.equal(g.length,1);assert.equal(g[0].processo_id,'p1');assert.match(g[0].texto,/revisao do contrato/);
   const w=escritorio();await w.whatsapp({documentMessage:{fileName:'contestacao.pdf',mimetype:'application/pdf'},base64:b.toString('base64')});
-  assert.match(w.enviados.at(-1),/Guardei o texto na ficha/);assert.equal(w.guardados.size,1);
+  assert.match(w.ultima(),/Cliente Modelo Um/);
 });
-test('Word: lê e guarda, pelos dois canais, com e sem legenda',async()=>{
+test('Word: lê pelos dois canais, com e sem legenda',async()=>{
   const b=await word(linhas(N2));
-  const e=escritorio({arquivos:{a:b}});await e.telegram(tg('peticao.docx',DOCX));
-  assert.match(e.enviados.at(-1),/Cliente Modelo Dois x Loja Exemplo/);assert.equal(e.guardados.size,1);
+  const t=escritorio({arquivos:{a:b}});await t.telegram(tg('peticao.docx',DOCX));assert.match(t.ultima(),/Cliente Modelo Dois x Loja Exemplo/);
   const w=escritorio();await w.whatsapp({documentWithCaptionMessage:{message:{documentMessage:{fileName:'peticao.docx',mimetype:DOCX,caption:'segue'}}},base64:b.toString('base64')});
-  assert.match(w.enviados.at(-1),/li o texto todo/);assert.equal(w.guardados.size,1);
+  assert.match(w.ultima(),/Cliente Modelo Dois x Loja Exemplo/);
 });
-test('PDF digitalizado e foto: não inventa, diz o que falta e o que mandar',async()=>{
+test('PDF digitalizado e foto: não inventa, guarda na fila e diz por quê',async()=>{
   const d=pdfDigitalizado();
-  const e=escritorio({arquivos:{a:d,f:FOTO}});await e.telegram(tg('digitalizado.pdf','application/pdf'));
-  assert.match(e.enviados.at(-1),/digitalizado/);assert.match(e.enviados.at(-1),/Word ou o PDF gerado direto do editor/);
-  await e.telegram({photo:[{file_id:'f'}]});assert.match(e.enviados.at(-1),/Recebi a foto, mas não li/);assert.equal(e.guardados.size,0);
-  const w=escritorio();await w.whatsapp({documentMessage:{fileName:'digitalizado.pdf',mimetype:'application/pdf'},base64:d.toString('base64')});assert.match(w.enviados.at(-1),/digitalizado/);
-  await w.whatsapp({imageMessage:{mimetype:'image/jpeg'},base64:FOTO.toString('base64')});assert.match(w.enviados.at(-1),/Recebi a foto, mas não li/);assert.equal(w.guardados.size,0);
+  const t=escritorio({arquivos:{a:d,f:FOTO}});await t.telegram(tg('digitalizado.pdf','application/pdf'));
+  assert.match(t.ultima(),/Guardei digitalizado\.pdf\. É imagem, a IA está sem crédito/);
+  await t.telegram({photo:[{file_id:'f'}]});assert.match(t.ultima(),/Guardei a foto/);assert.equal((await t.guardados()).length,0);assert.equal(await t.e.mesa.temEspera(),true);
+  const w=escritorio();await w.whatsapp({imageMessage:{mimetype:'image/jpeg'},base64:FOTO.toString('base64')});assert.match(w.ultima(),/Guardei a foto/);
 });
 test('tela: a mesma leitura vale para os quatro arquivos',async()=>{
   const l=(nome,mimeType,buffer)=>Documentos.lerTexto({nome,mimeType,buffer});
@@ -73,25 +74,22 @@ test('tela: a mesma leitura vale para os quatro arquivos',async()=>{
   assert.match((await l('a.pdf','application/pdf',pdfDigitalizado())).motivo,/digitalizado/);
   assert.match((await l('a.jpg','image/jpeg',FOTO)).motivo,/É uma imagem/);
 });
-test('sem número, ou com dois processos seus: lê mas não escolhe sozinho',async()=>{
-  const e=escritorio({arquivos:{a:await word(linhas('sem numero')),b:await word([...linhas(N1),'Apenso ao processo '+N2])}});
-  await e.telegram(tg('a.docx',DOCX));assert.match(e.enviados.at(-1),/Não achei nele o número/);
-  await e.telegram(tg('b.docx',DOCX,'b'));assert.match(e.enviados.at(-1),/cita 2 processos seus/);assert.equal(e.guardados.size,0);
+test('sem número, ou com dois processos seus: lê, guarda e pergunta',async()=>{
+  const t=escritorio({arquivos:{a:await word(linhas('sem numero').map(l=>l.replace('Cliente Modelo Um','O autor'))),b:await word([...linhas(N1),'Apenso ao processo '+N2])}});
+  await t.telegram(tg('a.docx',DOCX));assert.match(t.ultima(),/De qual caso é a\.docx/);
+  await t.telegram(tg('b.docx',DOCX,'b'));assert.match(t.ultima(),/mais de um caso/);assert.equal((await t.guardados()).length,0);
 });
 test('WhatsApp: acha o conteúdo em message.base64, busca na Evolution quando falta e avisa se não veio',async()=>{
   const pdf64=pdfTexto(linhas(N1)).toString('base64'),pedidos=[];
   const w=escritorio({buscar:async(u,o)=>{pedidos.push([u,o.data.message.key.id]);return{base64:pdf64}}});
-  await w.whatsapp({documentMessage:{fileName:'a.pdf',mimetype:'application/pdf'}});
-  assert.deepEqual(pedidos,[['https://evo.invalid/chat/getBase64FromMediaMessage/LEX','m1']]);assert.match(w.enviados.at(-1),/Guardei o texto/);
+  await w.whatsapp({documentMessage:{fileName:'a.pdf',mimetype:'application/pdf'}},'m1');
+  assert.deepEqual(pedidos,[['https://evo.invalid/chat/getBase64FromMediaMessage/LEX','m1']]);assert.match(w.ultima(),/Cliente Modelo Um/);
   const n=escritorio();await n.whatsapp({documentMessage:{fileName:'a.pdf',mimetype:'application/pdf'}});assert.match(n.enviados.at(-1),/a\.pdf, mas o arquivo não chegou até mim/);
   const {audioPayloadFromEvolution}=require('../lib/audio-transcription');
   assert.equal(audioPayloadFromEvolution({message:{audioMessage:{mimetype:'audio/ogg'},base64:Buffer.from('som inventado').toString('base64')}}).buffer.toString(),'som inventado');
 });
-test('Telegram: acima de 20 MB e formato que não lê são avisados antes de baixar',async()=>{
-  const e=escritorio();await e.telegram({document:{file_id:'a',file_name:'autos.pdf',mime_type:'application/pdf',file_size:30*1048576}});assert.match(e.enviados.at(-1),/30 MB\. O Telegram só me entrega até 20 MB/);
-  await e.telegram({document:{file_id:'a',file_name:'x.heic',mime_type:'application/octet-stream',file_size:10}});assert.match(e.enviados.at(-1),/Não leio x\.heic/);
-  await e.telegram(tg('sumiu.pdf','application/pdf','nada'));assert.match(e.enviados.at(-1),/sumiu\.pdf não chegou até mim/);
-});
-test('o motivo da pausa é o verdadeiro',()=>{
-  assert.match(canal.porqueSemIa('teto'),/limite/);assert.match(canal.porqueSemIa('sem_chave'),/não está ligada/);assert.match(canal.porqueSemIa('falha'),/não respondeu/);assert.ok(cnjDigits(N1));
+test('Telegram: acima de 20 MB e formato que não lê são avisados antes de baixar; arquivo que sumiu também',async()=>{
+  const t=escritorio();await t.telegram({document:{file_id:'a',file_name:'autos.pdf',mime_type:'application/pdf',file_size:30*1048576}});assert.match(t.enviados.at(-1),/30 MB\. O Telegram só me entrega até 20 MB/);
+  await t.telegram({document:{file_id:'a',file_name:'x.heic',mime_type:'application/octet-stream',file_size:10}});assert.match(t.enviados.at(-1),/Não leio x\.heic/);
+  await t.telegram(tg('sumiu.pdf','application/pdf','nada'));assert.match(t.ultima(),/Não consegui tratar sumiu\.pdf/);
 });

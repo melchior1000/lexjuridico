@@ -391,7 +391,9 @@ test('arquivo mandado pelo titular fecha a prévia aberta: o "pode" seguinte nã
   const ini=source.indexOf('async function processarMensagem('),proc=source.slice(ini,source.indexOf('\nasync function ',ini+30));
   const fecha=proc.indexOf('andamentoConversa.fecharJanela(');
   assert.ok(fecha>0,'o servidor fecha a prévia quando chega arquivo ou foto do titular');
-  assert.ok(fecha<proc.indexOf('ehPlanilha(')&&fecha<proc.indexOf('ehModelo('),'antes de ler planilha ou modelo');
+  assert.ok(proc.indexOf('mesaTelegram.receber(')>fecha,'antes de ler planilha, modelo ou documento');
+  const ad=source.slice(source.indexOf('async function adapterTelegram('),source.indexOf('async function _botaoTelegram('));
+  assert.ok(ad.indexOf('andamentoConversa.fecharJanela(')>0&&ad.indexOf('andamentoConversa.fecharJanela(')<ad.indexOf('mesaTelegram.receber('),'e também na porta do Telegram');
 });
 
 test('número que veio da planilha importada aparece na prévia com aviso para conferir',async()=>{
