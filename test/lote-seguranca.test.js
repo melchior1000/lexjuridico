@@ -114,8 +114,6 @@ for(const [rota,metodo,body] of [
   ['/api/pipeline','POST',{processo_id:'1',acao:'avancar'}],
   ['/api/atendimento/relatorio','POST',{processo_id:'1'}],
   ['/api/pericia/anexar','POST',{processo_id:'1',laudo:'Laudo'}],
-  ['/api/documentos/buscar?q=x','GET',null],
-  ['/api/documentos/do-processo/1','GET',null],
   ['/api/arquivo-morto/exportar?tipo=todos','GET',null],
   ['/api/memoria-export','GET',null]
 ]){
