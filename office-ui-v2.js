@@ -327,10 +327,12 @@ function diarioCard(i){
   const quem=i.processo||(orfa?'Processo não cadastrado':naoLigada?'Processo a conferir':'Processo');
   const linha=[i.cnj_formatado,i.tribunal,i.oab?'OAB '+i.oab:null].filter(Boolean).join(' · ');
   const passou=i.dias_ate_prazo_proposto<0;
+  // O que o LEX não calcula (hora, ordem imediata, data marcada, em dobro) vem antes da data proposta.
+  const alerta=aTratar&&i.alerta_texto?'<p class="lex-diario-alerta" role="note">'+esc(i.alerta_texto)+'</p>':'';
   const prazo=!aTratar?'':i.prazo_proposto
     ?'<div class="lex-pub-prazo"><span>'+(i.dias_prazo?i.dias_prazo+' dias, ':'')+(passou?'venceu em':i.dias_ate_prazo_proposto===0?'vence hoje':'vence em')+'</span><b>'+diarioData(i.prazo_proposto)+(passou?' <em class="lex-vencido">vencido</em>':'')+'</b>'
       +(i.prazo_seguro?'<span>Data segura: '+diarioData(i.prazo_seguro)+', sem contar as suspensões do tribunal</span>':'')+'<span>Proposta do LEX. Confira no texto.</span></div>'
-    :'<div class="lex-pub-prazo"><span>O LEX não achou prazo no texto. Leia e informe a data.</span></div>';
+    :alerta?'':'<div class="lex-pub-prazo"><span>O LEX não achou prazo no texto. Leia e informe a data.</span></div>';
   const feito=i.tratamento?esc(i.tratamento.descricao||'Tratada')+' em '+diarioData(String(i.tratamento.em||'').slice(0,10)):i.situacao==='prazo_confirmado'?'Prazo confirmado':i.situacao==='cancelada'?'Cancelada no Diário':'';
   const conta=i.prazo_proposto&&i.dias_prazo&&['cpc','clt'].includes(i.regime)?'<button type="button" class="ghost" onclick="lexDiarioConta(\''+id+'\')">Ver a conta</button>':'';
   const botoes=!aTratar?'<span class="lex-pub-prazo">'+feito+'</span>':!id?'<small>Número inválido. Trate esta publicação pela conversa com o LEX.</small>':orfa
@@ -342,6 +344,7 @@ function diarioCard(i){
   return'<article class="lex-diario-item'+(i.urgente&&aTratar?' urgente':'')+'"><div class="lex-pub-quem"><b>'+esc(quem)+'</b><small>'+esc(linha)+'</small><small>'+esc(i.tipo)+' · disponibilizada em '+diarioData(i.disponibilizada_em)+(i.publicada_em?' · publicada em '+diarioData(i.publicada_em):'')+'</small></div>'
     +(i.achada_pelo_nome?'<p class="lex-pub-prazo">Achada pelo nome do advogado, sem a OAB. Confira se não é de homônimo.</p>':'')
     +(orfa&&aTratar?'<p class="lex-pub-prazo">Este processo não está no LEX.</p>':naoLigada&&aTratar?'<p class="lex-pub-prazo">O LEX não conseguiu ligar ao processo. Confira e anote o prazo.</p>':'')
+    +alerta
     +(trecho?'<p class="lex-pub-texto">'+esc(trecho)+'</p>':'')
     +(texto&&texto!==trecho?'<details><summary>Ler o texto</summary><p class="lex-pub-texto">'+esc(texto)+'</p></details>':'')
     +prazo+'<div class="lex-diario-acoes">'+botoes+'</div></article>';
@@ -428,9 +431,9 @@ function diarioFolhaHtml(i,ato){
   const a=DIARIO_ATOS[ato],confirmar=ato==='confirmar',iso=/^\d{4}-\d{2}-\d{2}/.test(String(i.prazo_proposto||''))?String(i.prazo_proposto).slice(0,10):'';
   const segura=i.prazo_seguro?String(i.prazo_seguro).slice(0,10):'';
   const campo=confirmar
-    ?'<label class="lex-diario-campo">Último dia do prazo<input type="date" data-diario-data value="'+esc(iso)+'"></label>'
+    ?(i.alerta_texto?'<p class="lex-diario-alerta" role="note">'+esc(i.alerta_texto)+'</p>':'')+'<label class="lex-diario-campo">Último dia do prazo<input type="date" data-diario-data value="'+esc(iso)+'"></label>'
       +'<p class="lex-diario-alerta" role="alert" data-diario-recesso'+(diarioNoRecesso(iso)?'':' hidden')+'>'+DIARIO_AVISO_RECESSO+'</p>'
-      +'<p class="lex-sheet-lead">'+(iso?'Proposta do LEX: <b>'+diarioData(iso)+'</b>'+(i.dias_prazo?', '+esc(i.dias_prazo)+' dias':'')+(['cpc','clt'].includes(i.regime)?', contados pela regra do '+i.regime.toUpperCase():'')+'. Confira no texto antes de confirmar.':'O LEX não achou prazo no texto. Leia e escolha a data.')+'</p>'
+      +'<p class="lex-sheet-lead">'+(iso?'Proposta do LEX: <b>'+diarioData(iso)+'</b>'+(i.dias_prazo?', '+esc(i.dias_prazo)+' dias':'')+(['cpc','clt'].includes(i.regime)?', contados pela regra do '+i.regime.toUpperCase():'')+'. Confira no texto antes de confirmar.':i.alerta_texto?'Leia o texto e escolha a data.':'O LEX não achou prazo no texto. Leia e escolha a data.')+'</p>'
       +(segura&&segura!==iso?'<button type="button" class="lex-diario-segura" data-diario-segura="'+esc(segura)+'">Usar a data segura: '+diarioData(segura)+'<small>Sem contar as suspensões do tribunal. Na dúvida, fique com esta.</small></button>':'')
     :'<p class="lex-sheet-lead">'+esc(a.pergunta)+' Ela sai do que falta tratar, fica registrada com o seu nome e pode ser reaberta.</p><label class="lex-diario-campo">Motivo (se quiser)<input type="text" data-diario-motivo maxlength="300" placeholder="Ex.: publicação só para ciência"></label>';
   return '<div class="lex-diario-folha"><section class="lex-diario-texto" aria-label="Texto da intimação"><b>'+esc(i.processo||i.cnj_formatado||'Processo não identificado')+'</b><small>'+esc([i.processo?i.cnj_formatado:null,i.tribunal,'intimação nº '+i.djen_id,'publicada '+diarioData(i.publicada_em)].filter(Boolean).join(' · '))+'</small><p>'+esc(i.texto||i.trecho||'O Diário não trouxe o texto. Abra no site do tribunal antes de decidir.')+'</p></section>'

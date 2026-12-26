@@ -30,8 +30,8 @@ test('regra de recência traz a data de hoje e exige datas e o julgado mais novo
 test('pesquisa da tela: pesquisador e revisor recebem a regra de recência',()=>{
   const src=fs.readFileSync(path.join(__dirname,'..','bot.js'),'utf8');
   const bloco=src.slice(src.indexOf("if(url==='/api/jurisprudencia'"),src.indexOf("if(url==='/api/gestor/chat'"));
-  assert.match(bloco,/const sysJuris = '[^\n]*'\+'\\n\\n'\+regraRecencia\(\);/);
-  assert.match(bloco,/const sysRevisor = '[^\n]*'\+'\\n\\n'\+regraRecencia\(\);/);
+  assert.match(bloco,/const sysJuris = PromptsIA\.PESQUISA\+'\\n\\n'\+regraRecencia\(\);/);
+  assert.match(bloco,/const sysRevisor = PromptsIA\.REVISOR\+'\\n\\n'\+regraRecencia\(\);/);
 });
 
 test('pesquisa pelo chat: busca só em fonte oficial, sem agregadores, com a regra de recência',()=>{

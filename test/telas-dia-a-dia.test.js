@@ -159,3 +159,28 @@ test('contato: falha do banco aparece como falha, e a leitura vazia não apaga a
   await ctx.r();assert.match(armario.lex_agenda,/Antigo/,'lista vazia do servidor não apaga o contato do aparelho');
   assert.match(el.innerHTML,/1 contato está só neste aparelho[\s\S]*Guardar no escritório/);
 });
+
+test('prazo que o LEX não calcula aparece na tela: no Início, na publicação e antes de confirmar',async()=>{
+  const {publicacoes}=await import('../navegador/dados.mjs');
+  const S=require('../lib/deadline-suggestion'),T=require('../lib/djen-tratamento');
+  const horas=publicacoes.find(p=>p.alerta==='prazo_em_horas');
+  // O dado do teste de tela é o que o servidor responde de verdade.
+  const row={djen_id:'1',status:'casada',processo_id:'p3',tribunal:'TJMG',data_disponibilizacao:'2027-02-01',texto:horas.texto};row.prazo_sugestao=await S.buildDeadlineSuggestion({communication:row});
+  const real=(await T.listarPendentes({sbReq:async()=>({ok:true,status:200,body:[row]}),records:{read:async()=>null,change:async()=>{}},processStore:{read:async()=>({processes:[]})}},{now:new Date('2027-02-01T14:00:00Z')})).pendentes[0];
+  assert.equal(real.alerta_texto,horas.alerta_texto);assert.equal(real.urgente,true);
+  const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),ctx={esc,window:{}};vm.createContext(ctx);
+  const i=V2.indexOf('function diarioData('),j=V2.indexOf('// Publicações: tudo o que saiu no Diário');
+  vm.runInContext(V2.slice(i,j)+';globalThis.card=diarioCard;',ctx);
+  const html=ctx.card(horas);
+  assert.match(html,/lex-diario-alerta[^>]*>Há prazo em HORAS/);
+  assert.doesNotMatch(html,/não achou prazo/,'dizer que não achou prazo desmente o aviso');
+  assert.ok(html.indexOf('HORAS')<html.indexOf('quarenta e oito'),'o aviso vem antes do texto');
+  assert.doesNotMatch(ctx.card({...horas,alerta_texto:'<img src=x>'}),/<img/);
+  assert.doesNotMatch(ctx.card({...horas,tratamento:{descricao:'Tratada',em:'2027-02-01'}}),/HORAS nesta/,'tratada não alarma');
+  assert.match(ctx.card({...horas,alerta_texto:null,alertas:[],alerta:null}),/não achou prazo/);
+  const c={esc};vm.createContext(c);const a=CORE.indexOf('const LADO_ALERTA'),b=CORE.indexOf('\n',CORE.indexOf('function diaMes('));
+  vm.runInContext(CORE.slice(a,b)+';globalThis.f=ladoDaPublicacao;',c);
+  assert.equal(c.f({alerta:'prazo_em_horas',prazo_proposto:'2027-02-10'}),'<strong>prazo em horas</strong>','hora vence antes da data proposta');
+  assert.equal(c.f({alerta:'prazo_com_data',data_marcada:'2027-02-26'}),'<strong>data marcada 26/02</strong>');
+  assert.equal(c.f({alerta:'prazo_em_dobro',prazo_proposto:'2027-02-10'}),'vence 10/02');assert.equal(c.f({}),'sem data');
+});

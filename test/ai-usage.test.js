@@ -126,7 +126,7 @@ test('toda chamada de IA do código passa pela medição',()=>{
     }
   })(ROOT);
   const comIA=files.filter(f=>HOSTS.test(fs.readFileSync(f,'utf8'))).map(f=>path.relative(ROOT,f).split(path.sep).join('/')).sort();
-  assert.deepEqual(comIA,['bot.js','lex_agente_vivo_core.js','lib/ai-usage.js','lib/audio-transcription.js','lib/document-reader.js'],
+  assert.deepEqual(comIA,['bot.js','lex_agente_vivo_core.js','lib/ai-usage.js','lib/audio-transcription.js','lib/document-reader.js','scripts/prova/ia.js'],
     'arquivo novo chamando IA: meça o consumo (lib/ai-usage.js) e inclua-o aqui');
   // Cada menção a um endereço de IA precisa ser: o 1º argumento de httpsPost (que mede por
   // dentro) ou ter recordAiResponse( logo em seguida (até 30 linhas).

@@ -199,6 +199,13 @@ function saudacao(agora=new Date()){
 }
 function hojePorExtenso(agora=new Date()){const t=new Intl.DateTimeFormat('pt-BR',{...SP,weekday:'long',day:'numeric',month:'long',year:'numeric'}).format(agora);return t.charAt(0).toUpperCase()+t.slice(1)}
 const TRABALHOS=[['peticao','Auditar uma peça','Fatos, pedidos e citações conferidos antes do protocolo','lexAuditarInicio()'],['prazos','Calcular um prazo','A data final, com a conta à mostra','lexContaPrazo()'],['pericia','Calcular uma dívida','Índices oficiais e memorial de cálculo','abrirPlanilhaDividaModal()']];
+// No Início, o que o LEX não calcula aparece com nome: "sem data" escondia o prazo em horas.
+const LADO_ALERTA={prazo_em_horas:'prazo em horas',cumprir_ja:'cumprir já',prazo_com_data:'data marcada',ato_com_data:'data marcada',prazo_em_meses:'prazo em meses'};
+function ladoDaPublicacao(i){
+ const agora=['prazo_em_horas','cumprir_ja'].includes(i.alerta),nome=LADO_ALERTA[i.alerta];
+ if(agora||(nome&&!i.prazo_proposto))return'<strong>'+nome+(i.data_marcada&&!agora?' '+esc(diaMes(i.data_marcada)):'')+'</strong>';
+ return i.prazo_proposto?'vence '+esc(diaMes(i.prazo_proposto)):'sem data';
+}
 function diaMes(v){const m=String(v||'').match(/^(\d{4})-(\d{2})-(\d{2})/);return m?m[3]+'/'+m[2]:String(v||'').slice(0,5)}
 function restaHtml(d){return d<0?'<span class="lex-vencido">vencido</span>':'<span class="lex-resta'+(d<=2?' perto':'')+'">'+(d===0?'hoje':d===1?'falta 1 dia':'faltam '+d+' dias')+'</span>'}
 function prazosDoInicio(trabalho){
@@ -234,7 +241,7 @@ async function inicio(){
  // Publicações: a contagem só aparece quando o servidor respondeu.
  por('[data-n="publicacoes"]',pub?String(Number(pub.total)||0):'?');
  const lida=pub?.leitura,emDia=!!lida&&!lida.erro&&list(lida.oabs).length>0&&lida.oabs.every(o=>o.lida_hoje);
- por('[data-l="publicacoes"]',!pub?vaga:list(pub.pendentes).slice(0,3).map(i=>'<button type="button" class="lex-linha" onclick="lexPublicacoes()"><div class="cima"><b>'+esc(i.processo||i.cnj_formatado||'Processo não cadastrado')+'</b><span class="lado">'+(i.prazo_proposto?'vence '+esc(diaMes(i.prazo_proposto)):'sem data')+'</span></div><small>'+esc([i.tipo,i.tribunal,i.oab?'OAB '+i.oab:null].filter(Boolean).join(' · '))+'</small></button>').join('')
+ por('[data-l="publicacoes"]',!pub?vaga:list(pub.pendentes).slice(0,3).map(i=>'<button type="button" class="lex-linha" onclick="lexPublicacoes()"><div class="cima"><b>'+esc(i.processo||i.cnj_formatado||'Processo não cadastrado')+'</b><span class="lado">'+ladoDaPublicacao(i)+'</span></div><small>'+esc([i.tipo,i.tribunal,i.oab?'OAB '+i.oab:null].filter(Boolean).join(' · '))+'</small></button>').join('')
   ||'<p class="lex-vazio">'+(emDia?'Diário lido hoje. Nenhuma publicação espera você.':'Nenhuma publicação gravada, mas o Diário ainda não foi lido hoje.')+'</p>');
  // IA parada: diz o que espera e o que continua, na primeira tela.
  const ia=b.trabalho?.ia_estado||(b.trabalho?.ia_configurada===false?'sem_chave':'disponivel'),porque={teto_atingido:'o gasto do mês chegou ao limite',sem_credito:'acabou o crédito',sem_chave:'não está ligada no servidor'}[ia];

@@ -118,7 +118,7 @@ const PASSOS=[
  ['Anexar PDF escaneado ou foto','No mesmo +, escolha uma foto.','O LEX avisa que não leu o que está escrito. Não inventa.','real'],
  ['Pedir a auditoria','Toque em Auditar antes do protocolo.','Sai a conferência do número, campos vazios, citações e prazo. Sem IA, ele diz que a análise jurídica não foi feita.','real'],
  ['Calcular um prazo','No Início, toque em Calcular um prazo. Ponha 18/12/2026, 15 dias, CPC, TJMG.','Vence em 10/02/2027, com o passo a passo.','real'],
- ['Ver publicações','Toque em Publicações, na barra de baixo. Troque entre cliente, advogado e OAB.','Mostra 3 publicações. O Diário não é lido nesta cópia.','dados'],
+ ['Ver publicações','Toque em Publicações, na barra de baixo. Troque entre cliente, advogado e OAB.','Mostra 4 publicações. A que tem prazo em horas traz um aviso. O Diário não é lido nesta cópia.','dados'],
  ['Responder um cliente','Em Conversas, abra Cliente Modelo Um e escreva: responda exatamente: recebi os documentos.','Mostra a mensagem para você confirmar. Ninguém recebe.','dados'],
  ['Calcular uma dívida','No Início, toque em Calcular uma dívida. Ponha a data, o valor e toque em Calcular.','Sai a planilha com o memorial. O índice é inventado; a conta é a de verdade.','indice'],
  ['Trocar o modo','Toque no círculo ao lado da lupa.','Muda só a cor. Tudo fica no mesmo lugar.','real'],

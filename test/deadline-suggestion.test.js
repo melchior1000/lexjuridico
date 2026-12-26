@@ -63,7 +63,7 @@ test('sugestão usa o calendário do tribunal da comunicação (Carnaval no TRF-
     communication:{texto:'Intimação. Manifeste-se no prazo de 5 dias úteis.',data_disponibilizacao:'2027-02-04',tribunal:'TRF1',tipo:'Intimação'},
     aiAnalyze:async()=>({candidate_index:0,regime:'cpc',confidence:.98,trecho:'Manifeste-se no prazo de 5 dias úteis.'})
   });
-  assert.equal(out.suggestion_version,4);
+  assert.equal(out.suggestion_version,5);
   assert.equal(out.tribunal,'TRF1');
   assert.equal(out.due_at_proposto,'2027-02-16');
   assert.equal(out.due_at_seguro,'2027-02-16');
