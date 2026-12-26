@@ -88,7 +88,7 @@ const {persistProcessChange} = require('./lib/process-persistence');
 const Workflow = require('./lib/workflow');
 const {ProcessStore} = require('./lib/process-store');
 const {RecordStore} = require('./lib/record-store');
-const {NotificationDigest} = require('./lib/notification-digest');
+const {NotificationDigest, dentroJanelaManha, dentroJanelaNotificacao} = require('./lib/notification-digest');
 const {TaskEngine,resolveCase} = require('./lib/task-engine');
 const {officeRoutes,executeNaturalOfficeCommand} = require('./lib/office-routes');
 const {pickChoice,dailyBriefText,executeOfficeQuery} = require('./lib/office-queries');
@@ -104,6 +104,10 @@ const {runDailyOfficeJobs} = require('./lib/office-daily-jobs');
 // Andamentos: o mais novo pela data real (nunca a posição no array); Datajud: a mesma leitura da rotina diária.
 const Andamentos = require('./lib/andamentos');
 const Datajud = require('./lib/datajud');
+// Prazos confirmados pelo titular (um por intimação): os avisos de "prazos urgentes" leem daqui.
+const PrazosAbertos = require('./lib/prazos-abertos');
+// Valor em reais digitado pelo titular: a mesma leitura sem ambiguidade dos honorários.
+const {centavos: centavosBR} = require('./lib/honorarios');
 const {createDeadlineScheduler} = require('./lib/deadline-scheduler');
 const { createSupabaseRequest, requireSuccess, rowsFromResult } = require('./lib/supabase');
 const { createLeituraEstrita } = require('./lib/config-estrita');
@@ -394,7 +398,6 @@ const PDF_STREAM_THRESHOLD_MB = parseInt(process.env.PDF_STREAM_THRESHOLD_MB || 
 const PDF_TMP_DIR = process.env.PDF_TMP_DIR || path.join(os.tmpdir(), 'lex-pdfs');
 const FILA_MAX_CONCURRENT = 1;
 const CHUNK_RETRY_MAX = parseInt(process.env.CHUNK_RETRY_MAX || '4', 10);
-const CHUNK_TIMEOUT_MS = parseInt(process.env.CHUNK_TIMEOUT_MS || '180000', 10); // 180s para chunks grandes
 
 // Jobs de analise assincrona (PDFs grandes — cliente faz polling)
 const _jobsAnalise = {};
@@ -841,10 +844,19 @@ const telegramReception = createTelegramReception({records:recordStore,owner:CHA
     if(op) await envWhatsApp(text,op).catch(()=>false);
     return tg;
   }});
-const notificationDigest = new NotificationDigest(recordStore,(...args)=>envTelegram(...args));
+// {detalhe:true}: o resumo distingue recusa certa do Telegram (tenta de novo na próxima janela)
+// de resultado incerto (rede/tempo: no máximo uma nova tentativa, para não duplicar).
+const notificationDigest = new NotificationDigest(recordStore,(texto,tId,chatId)=>envTelegram(texto,tId,chatId,{detalhe:true}));
 // Com a IA pausada pelo teto do mês, nenhuma parte do LEX conta com ela (tarefas esperam,
 // recepção usa as frases fixas).
 const aiAvailable=()=>!aiBloqueadaPorTeto()&&!!(IA_PROVIDER==='openai'?OPENAI_API_KEY:IA_PROVIDER==='google'?GOOGLE_API_KEY:AK);
+// Linha "IA:" do /status: o estado real e, fora do ar, o motivo (antes era sempre "IA: OK").
+function _statusIaTexto() {
+  if(process.env.LEX_AI_NO_CREDIT==='1') return 'IA: fora — '+(process.env.LEX_AI_SEM_IA_MOTIVO==='teto'?'teto de gasto de IA do mês atingido':'sem crédito no provedor')+'. Sigo pelo executor de ordens.';
+  if(aiBloqueadaPorTeto()) return 'IA: fora — teto de gasto de IA do mês atingido. Sigo pelo executor de ordens.';
+  if(!aiAvailable()) return 'IA: fora — chave do provedor ('+IA_PROVIDER+') não configurada no servidor. Sigo pelo executor de ordens.';
+  return 'IA: OK ('+IA_PROVIDER+')';
+}
 // Guarda do crédito da IA: recusa por falta de crédito liga sozinho o modo sem IA
 // (LEX_AI_NO_CREDIT), avisa o titular uma vez e, a cada 30 min, testa se o crédito voltou.
 const {createCreditGuard,mensagemSemIA}=require('./lib/ai-credit');
@@ -1177,6 +1189,19 @@ async function sbDelete(tabela, filtros) {
   const qs = {};
   if(filtros) Object.entries(filtros).forEach(([k,v])=>qs[k]='eq.'+v);
   return sbReq('DELETE', tabela, null, qs, null);
+}
+
+// /esquecer (LGPD): apaga o cliente pendente e diz quantos registros saíram. sbReq não lança
+// (devolve ok:false), então o resultado é conferido; antes respondia "removidos" com o banco
+// recusando ou sem cliente nenhum com esse número.
+async function _esquecerClientePendente(cid) {
+  const id = String(cid || '').trim();
+  if(!id) return { ok: false, removidos: 0, texto: 'Use: /esquecer <número ou chat do cliente>' };
+  const r = await sbReq('DELETE', 'clientes_pendentes', null, { chat_id: 'eq.' + id }, { Prefer: 'return=representation' });
+  if(!r?.ok) return { ok: false, removidos: 0, texto: '⚠️ Não consegui apagar os dados do cliente ' + id + ': o banco recusou' + (r?.status ? ' (código ' + r.status + ')' : '') + '. Nada foi apagado; tente de novo.' };
+  const n = Array.isArray(r.body) ? r.body.length : 0;
+  if(!n) return { ok: true, removidos: 0, texto: 'Não achei cliente com esse número (' + id + '). Nada foi apagado.' };
+  return { ok: true, removidos: n, texto: '🗑 ' + n + (n === 1 ? ' registro' : ' registros') + ' do cliente ' + id + ' removido' + (n === 1 ? '' : 's') + ' (LGPD).' };
 }
 
 function _configTabela() {
@@ -1568,8 +1593,13 @@ function _encerrarPreviasPorOutroAssunto(texto,canal){
   } catch(e) { return Promise.resolve(0); }
 }
 
-async function envTelegram(texto, tId, chatId, {daMesa=false}={}) {
-  if(!TK || !(chatId || CHAT_ID)) return false;
+// opts.detalhe: devolve {ok, incerto} em vez de true/false. incerto = rede caiu ou passou do
+// tempo depois de enviar (pode ter chegado); recusa com resposta do Telegram (HTTP) é certa.
+// opts.daMesa: mensagem da própria mesa de perguntas (não encerra a pergunta aberta).
+async function envTelegram(texto, tId, chatId, opts) {
+  const daMesa=opts?.daMesa===true;
+  const fim=(ok,incerto=false)=>opts?.detalhe===true?{ok,incerto:!ok&&incerto}:ok;
+  if(!TK || !(chatId || CHAT_ID)) return fim(false);
   const pay={chat_id:chatId||CHAT_ID, text:String(texto).substring(0,4000)};
   if(tId) pay.message_thread_id=tId;
   try {
@@ -1581,8 +1611,8 @@ async function envTelegram(texto, tId, chatId, {daMesa=false}={}) {
     // Outra mensagem do LEX por cima da pergunta: "1" ou "sim" escrito depois não responde à pergunta de antes.
     if(ok && !daMesa && typeof mesaTelegram!=='undefined') mesaTelegram.outroAssunto({canal:'telegram',chatId:String(chatId||CHAT_ID)});
     if(ok && String(chatId||CHAT_ID)===String(CHAT_ID)) { try { await _encerrarPreviasPorOutroAssunto(texto,'telegram'); } catch(_) { /* envio confirmado */ } }
-    return ok;
-  } catch(e) { console.warn('[Telegram] envio nao confirmado: '+String(e?.message||'erro').split(TK||'\u0000').join('***').slice(0,160)); return false; }
+    return fim(ok);
+  } catch(e) { console.warn('[Telegram] envio nao confirmado: '+String(e?.message||'erro').split(TK||'\u0000').join('***').slice(0,160)); return fim(false,!Number.isInteger(e?.status)); }
 }
 
 async function envTelegramArq(buf, nome, tId, chatId) {
@@ -1873,9 +1903,12 @@ function getSistema(chatId, mem, memoriaCasoTexto) {
 // ════════════════════════════════════════════════════════════════════════════
 // UTIL — prazos
 // ════════════════════════════════════════════════════════════════════════════
+// Aceita dd/mm/aaaa (cadastro antigo) e AAAA-MM-DD (o LEX vivo e a confirmação de prazo gravam assim).
 function calcDias(prazoStr) {
   if(!prazoStr) return null;
-  const m=prazoStr.match(/(\d{2})\/(\d{2})\/(\d{4})/);
+  const txt=String(prazoStr);
+  const iso=txt.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  const m=iso?[null,iso[3],iso[2],iso[1]]:txt.match(/(\d{2})\/(\d{2})\/(\d{4})/);
   if(!m) return null;
   const prazo=new Date(+m[3], +m[2]-1, +m[1]);
   const hoje=horaBrasilia(); hoje.setHours(0,0,0,0); prazo.setHours(0,0,0,0);
@@ -1928,19 +1961,29 @@ function _calcularPrescricao(area, dataFato) {
 function formatPrazos(lista) {
   if(!lista.length) return 'Nenhum prazo crítico.';
   return lista.map(p=>{
-    const d=calcDias(p.prazo);
-    if(d===null) return '• '+p.nome+' — '+p.prazo;
+    const data=p.prazoEfetivo||p.prazo;
+    const d=calcDias(data);
+    const mostra=PrazosAbertos.brData(data);
+    if(d===null) return '• '+p.nome+' — '+mostra;
     if(d<0) return '🔴 VENCIDO há '+Math.abs(d)+'d: '+p.nome;
     if(d===0) return '🚨 HOJE: '+p.nome;
-    if(d<=3) return '⚠️ '+d+'d: '+p.nome+' ('+p.prazo+')';
-    return '📅 '+d+'d: '+p.nome+' ('+p.prazo+')';
+    if(d<=3) return '⚠️ '+d+'d: '+p.nome+' ('+mostra+')';
+    return '📅 '+d+'d: '+p.nome+' ('+mostra+')';
   }).join('\n');
+}
+
+// Data que vale para os avisos: o prazo confirmado mais próximo (prazos_abertos; processo antigo:
+// prazoReal sem baixa); sem confirmação, a data anotada no processo (prazo).
+function _prazoEfetivo(p) {
+  const confirmado=PrazosAbertos.prazosAbertos(p)[0]?.due_at;
+  if(confirmado) return confirmado;
+  if(!Array.isArray(p?.prazos_abertos) && p?.prazoReal && !PrazosAbertos.resolvido(p)) return String(p.prazoReal);
+  return p?.prazo ? String(p.prazo) : '';
 }
 
 function getPrazos(maxDias) {
   return processos
-    .filter(p=>p.prazo)
-    .map(p=>({...p, dias:calcDias(p.prazo)}))
+    .map(p=>{ const prazoEfetivo=_prazoEfetivo(p); return {...p, prazoEfetivo, dias:prazoEfetivo?calcDias(prazoEfetivo):null}; })
     .filter(p=>p.dias!==null && p.dias <= (maxDias||30))
     .sort((a,b)=>a.dias-b.dias);
 }
@@ -1957,7 +2000,7 @@ function getProcPrep() {
 async function analisarDoc(buffer, isPdf, nome) {
   // PROMPT REFORCADO - extrai CABECALHO de processos judiciais E administrativos
   // Consumido por _pAnal/_pIntakeAgenteAnalisou no frontend para preencher o form.
-  const prompt=`Voce e o EXTRATOR JURIDICO ELITE do escritorio escritório configurado no LEX. Leia com ATENCAO TOTAL AO CABECALHO (todas as paginas, foco na 1a pagina) e extraia DADOS ESTRUTURADOS.
+  const prompt=`Voce e o EXTRATOR JURIDICO ELITE do ${_idLex().escritorioFrase}. Leia com ATENCAO TOTAL AO CABECALHO (todas as paginas, foco na 1a pagina) e extraia DADOS ESTRUTURADOS.
 
 ╔══════════════════════════════════════════════════════════════════════════╗
 ║  REGRA ABSOLUTA ANTI-ALUCINACAO (LEIA 3 VEZES):                         ║
@@ -2129,7 +2172,7 @@ function _validarEvidenciasContraTexto(obj, textoPdf, nomeArq){
 }
 
 async function analisarDocTexto(textoExtraido, nome, meta){
-  const prompt=`Voce e o EXTRATOR JURIDICO ELITE do escritorio escritório configurado no LEX. Sua missao: ler o texto abaixo (extraido via pdf.js do arquivo "${nome||'documento'}") e EXTRAIR SOMENTE dados que ESTAO LITERALMENTE ESCRITOS NO TEXTO.
+  const prompt=`Voce e o EXTRATOR JURIDICO ELITE do ${_idLex().escritorioFrase}. Sua missao: ler o texto abaixo (extraido via pdf.js do arquivo "${nome||'documento'}") e EXTRAIR SOMENTE dados que ESTAO LITERALMENTE ESCRITOS NO TEXTO.
 
 ╔══════════════════════════════════════════════════════════════════════════╗
 ║  REGRA ABSOLUTA ANTI-ALUCINACAO (LEIA 3 VEZES ANTES DE COMECAR):        ║
@@ -4486,10 +4529,13 @@ async function _carregarPerfilCliente(chatId, canal, nomeUsuario) {
   return _perfilClienteNovo(chatId, canal, nomeUsuario);
 }
 
+// sbUpsert não lança quando o banco recusa: devolve {ok:false,status}. Só é true com a
+// gravação confirmada (antes devolvia true com o banco recusando).
 async function _salvarPerfilCliente(perfil) {
   perfil.atualizado_em = new Date().toISOString();
   try {
-    await sbUpsert('clientes_pendentes', perfil, 'chat_id');
+    const r = await sbUpsert('clientes_pendentes', perfil, 'chat_id');
+    if(!r || r.ok !== true) { console.warn('salvarPerfilCliente: banco não confirmou (HTTP '+(r && r.status || 0)+')'); return false; }
     return true;
   } catch(e) { console.warn('salvarPerfilCliente erro:', e.message); return false; }
 }
@@ -4985,14 +5031,24 @@ async function _escalarParaAdvogado(processo, cliente, motivo, conversa) {
       
       // Avisa o cliente com tom humano
       const msgCliente = 'Oi' + (clienteNome !== 'cliente' ? ', ' + clienteNome.split(' ')[0] : '') + '! Estou tentando falar com ' + _titularCliente() + ' sobre o seu caso, mas deve estar em atendimento agora. Assim que eu conseguir falar com o advogado ou com a secretária, te dou um retorno, tá? Não vou te deixar sem resposta!';
+      // O aviso à equipe diz o que de fato aconteceu com o cliente (antes dizia "Já avisei" sempre).
+      let avisoCliente = 'falhou';
       try {
         // Contato pediu para não receber mensagens automáticas: só o titular fala com ele
         // (a cobrança da equipe, abaixo, continua).
         if(await whatsappAutomaticAllowed(clienteNum)) {
-          await envWhatsApp(msgCliente, clienteNum, { podeEnviar: () => whatsappAutomaticAllowed(clienteNum) });
-          _registrarMsgCentral('whatsapp', 'saida', clienteNum, 'Lex (auto)', msgCliente);
-        }
+          const enviado = await envWhatsApp(msgCliente, clienteNum, { podeEnviar: () => whatsappAutomaticAllowed(clienteNum) });
+          if(enviado) {
+            avisoCliente = 'enviado';
+            _registrarMsgCentral('whatsapp', 'saida', clienteNum, 'Lex (auto)', msgCliente);
+          }
+        } else avisoCliente = 'nao_quer';
       } catch(e) { console.warn('[Lex] Erro follow-up cliente:', e.message); }
+      const fraseCliente = avisoCliente === 'enviado'
+        ? '❗ O cliente está esperando retorno. Já avisei que estamos tentando falar com vocês.\n'
+        : avisoCliente === 'nao_quer'
+          ? '❗ O cliente está esperando retorno. Não mandei aviso: o cliente pediu para não receber mensagens automáticas.\n'
+          : '❗ O cliente está esperando retorno e NÃO consegui avisar o cliente pelo WhatsApp (o envio não foi confirmado).\n';
       
       // Cobra a equipe no Telegram (titular + Secretária)
       const cobranca = '⚠️ *RETORNO PENDENTE*\n\n'
@@ -5001,7 +5057,7 @@ async function _escalarParaAdvogado(processo, cliente, motivo, conversa) {
         + (processo ? '📁 Processo: ' + (processo.nome||processo.numero||'—') + '\n' : '')
         + '⏰ Escalonado há 5 minutos\n'
         + '💬 Motivo: ' + String(motivo||'escalonamento') + '\n\n'
-        + '❗ O cliente está esperando retorno. Já avisei que estamos tentando falar com vocês.\n'
+        + fraseCliente
         + 'Respondam pelo painel (Central de Mensagens) ou diretamente no WhatsApp.';
       try { await _notificarEquipe(cobranca); } catch(e) { console.warn('[Lex] Erro cobrança equipe:', e.message); }
     }, 5 * 60 * 1000); // 5 minutos
@@ -5237,7 +5293,7 @@ async function _conversarWhatsAppCliente(numero, mensagem, sessao) {
   }) : '{}';
   const historicoTxt = _resumoUltimasMensagensSessao(sessao, 10);
   const system = [
-    'Voce e o atendente do escritorio escritório configurado no LEX no WhatsApp.',
+    'Voce e o atendente do '+_idLex().escritorioFrase+' no WhatsApp.',
     'REGRA PRINCIPAL: Converse como um ser humano REAL — igual uma conversa no WhatsApp com um amigo profissional.',
     'Use linguagem natural, coloquial mas educada. Pode usar "vc", "tbm", "pq", contrações normais do dia a dia.',
     'Demonstre empatia REAL — "Entendo sua preocupação, é normal ficar ansioso com isso", "Imagino como deve ser difícil".',
@@ -5577,6 +5633,40 @@ async function _lembreteAutomatico(c, texto) {
   return r.enviado === true;
 }
 
+// Status de cliente pendente que o descarte automático (LGPD) nunca apaga: o caso está pronto
+// para a petição ou esperando o advogado.
+const _STATUS_CLIENTE_PROTEGIDO = new Set(['pronto_peticao','aguardando_advogado']);
+
+// Cópia do cliente no arquivo morto (mesmo registro de /api/arquivo-morto/limpar). true só com
+// a gravação confirmada pelo banco: sem cópia, ninguém apaga o cliente.
+async function _arquivarClienteMorto(c) {
+  try {
+    const r = await sbUpsert('arquivo_morto_indice', {
+      id_indice: 'cli_'+String(c.chat_id),
+      chat_id: String(c.chat_id),
+      nome: c.nome || c.nome_usuario_canal || '',
+      caso_tipo: c.caso_tipo || '',
+      status_original: c.status || '',
+      ultimo_contato: c.ultimo_contato || c.atualizado_em || c.criado_em || null,
+      resumo: (c.caso_descricao || '').substring(0,500),
+      arquivado_em: new Date().toISOString()
+    }, 'id_indice');
+    return !!r && r.ok === true;
+  } catch(e) { return false; }
+}
+
+// Marca ANTES de mandar e só manda se a marca gravou: com o banco recusando, o lembrete não sai
+// de novo a cada hora (antes saía, porque a marca nunca ficava gravada). Se o envio não sair, a
+// marca volta (a gravação do fim da rodada leva a volta), salvo mantemSeFalhar (aviso interno).
+async function _marcarEAvisar(c, campo, enviar, {mantemSeFalhar=false}={}) {
+  c[campo] = true;
+  if(!await _salvarPerfilCliente(c)) { c[campo] = false; console.warn('[followup] marca '+campo+' não gravou; aviso adiado ('+(c.nome||c.chat_id)+')'); return false; }
+  let ok = false;
+  try { ok = (await enviar()) === true; } catch(e) { ok = false; }
+  if(!ok && !mantemSeFalhar) c[campo] = false;
+  return ok;
+}
+
 let _followupClientesEmCurso = false;
 async function _executarFollowupClientesPendentes() {
   // Com o ritmo das automáticas a rodada pode demorar; nunca duas ao mesmo tempo.
@@ -5604,30 +5694,35 @@ async function _executarFollowupClientesPendentes() {
       const ultimo = new Date(c.ultimo_contato || c.atualizado_em || c.criado_em || _agoraIso()).getTime();
       const diffPrimeiroH = (agora - primeiro) / 3600000;
       const diffH = (agora - ultimo) / 3600000;
-      if(diffPrimeiroH >= 24*30) {
-        await sbDelete('clientes_pendentes', { chat_id: String(c.chat_id) }).catch(()=>{});
-        await envTelegram('LGPD: cliente '+(c.nome||c.chat_id)+' descartado automaticamente apos 30 dias sem resposta.', null, CHAT_ID).catch(()=>{});
+      // LGPD: 30 dias SEM CONTATO, contados do mais recente entre o 1º e o último contato
+      // (antes contava só do 1º e apagava quem tinha falado há horas). Cliente pronto para
+      // petição ou aguardando o advogado nunca é descartado aqui. atualizado_em não entra: a
+      // própria rodada o atualiza a cada hora.
+      const ultimoContatoReal = Math.max(primeiro, new Date(c.ultimo_contato || 0).getTime() || 0);
+      const semContatoH = (agora - ultimoContatoReal) / 3600000;
+      const protegido = _STATUS_CLIENTE_PROTEGIDO.has(String(c.status || ''));
+      if(!protegido && semContatoH >= 24*30) {
+        // Só apaga depois de gravar a cópia no arquivo morto, e só conta com exclusão confirmada.
+        if(!await _arquivarClienteMorto(c)) { console.warn('[followup] LGPD: arquivo morto não gravou; '+(c.nome||c.chat_id)+' não foi descartado'); continue; }
+        const del = await sbDelete('clientes_pendentes', { chat_id: String(c.chat_id) }).catch(()=>null);
+        if(!del || del.ok !== true) { console.warn('[followup] LGPD: exclusão não confirmada ('+(c.nome||c.chat_id)+')'); continue; }
+        await envTelegram('LGPD: cliente '+(c.nome||c.chat_id)+' descartado automaticamente apos 30 dias sem contato (copia no arquivo morto).', null, CHAT_ID).catch(()=>{});
         continue;
       } else if(diffPrimeiroH >= 24*5 && !c.perguntou_fechamento) {
-        await envTelegram('Vamos fechar acao com este cliente? Aguardando confirmacao.\nCliente: '+(c.nome||c.chat_id)+' | chat '+c.chat_id, null, CHAT_ID).catch(()=>{});
-        c.perguntou_fechamento = true;
+        await _marcarEAvisar(c, 'perguntou_fechamento', ()=>envTelegram('Vamos fechar acao com este cliente? Aguardando confirmacao.\nCliente: '+(c.nome||c.chat_id)+' | chat '+c.chat_id, null, CHAT_ID).catch(()=>false), {mantemSeFalhar:true});
       } else if(diffH >= 72 && !c.admin_notificado_sumico_72h) {
-        await envTelegram('👻 Cliente sem resposta há 72h: '+(c.nome||c.chat_id)+' | chat '+c.chat_id+'.', null, CHAT_ID).catch(()=>{});
-        c.admin_notificado_sumico_72h = true;
+        await _marcarEAvisar(c, 'admin_notificado_sumico_72h', ()=>envTelegram('👻 Cliente sem resposta há 72h: '+(c.nome||c.chat_id)+' | chat '+c.chat_id+'.', null, CHAT_ID).catch(()=>false), {mantemSeFalhar:true});
       } else if(diffH >= 24*10 && !(c.lembrete_docs_10d_enviado) && podeLembrar) {
         const nomeProc = c.nome || c.chat_id;
         const docsPend = Array.isArray(c.campos_verificar) && c.campos_verificar.length
           ? c.campos_verificar.slice(0,6).join(', ')
           : (String(c.docs_faltantes || c.docsPendentes || '').trim() || 'documentos pendentes do caso');
-        if(await _lembreteAutomatico(c,
-          'Lembrete de documentação: seguimos aguardando os documentos para avançar no seu caso ('+nomeProc+'). Pendências: '+docsPend+'.'))
-          c.lembrete_docs_10d_enviado = true;
+        await _marcarEAvisar(c, 'lembrete_docs_10d_enviado', ()=>_lembreteAutomatico(c,
+          'Lembrete de documentação: seguimos aguardando os documentos para avançar no seu caso ('+nomeProc+'). Pendências: '+docsPend+'.'));
       } else if(diffH >= 48 && !c.lembrete_48h_enviado && podeLembrar) {
-        if(await _lembreteAutomatico(c, 'Passando para reforçar: quando puder, me envie os dados/documentos pendentes para eu concluir seu atendimento jurídico 😊'))
-          c.lembrete_48h_enviado = true;
+        await _marcarEAvisar(c, 'lembrete_48h_enviado', ()=>_lembreteAutomatico(c, 'Passando para reforçar: quando puder, me envie os dados/documentos pendentes para eu concluir seu atendimento jurídico 😊'));
       } else if(diffH >= 24 && !c.lembrete_24h_enviado && podeLembrar) {
-        if(await _lembreteAutomatico(c, 'Oi! Só lembrando do seu atendimento jurídico. Assim que puder, me responda por aqui que eu sigo com sua triagem.'))
-          c.lembrete_24h_enviado = true;
+        await _marcarEAvisar(c, 'lembrete_24h_enviado', ()=>_lembreteAutomatico(c, 'Oi! Só lembrando do seu atendimento jurídico. Assim que puder, me responda por aqui que eu sigo com sua triagem.'));
       }
       await _salvarPerfilCliente(c);
     }
@@ -6114,16 +6209,39 @@ const _PIX_CONFIG = {
   celular: process.env.PIX_TELEFONE || ''
 };
 
-// Gera código PIX EMV estático (padrão Banco Central do Brasil)
+// Valor em reais digitado pelo titular ("1.500,00", "1500", "150.00", "R$ 1.500").
+// Antes "1.500,00" virava 1,50 (parseFloat com a vírgula trocada). O que não der para ler
+// sem adivinhar ("1,500.00", "mil reais", negativo) volta null e o comando pergunta de novo.
+function _lerValorReais(v) {
+  const c = centavosBR(v);
+  return c == null ? null : c / 100;
+}
+
+// Campo de texto do PIX (padrão EMV do Banco Central): sem acento, só caracteres comuns e
+// no tamanho máximo do campo (nome do recebedor 25, cidade 15).
+function _pixTexto(v, max, maiusculas = true) {
+  let t = String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\x20-\x7E]/g, '').replace(/\s+/g, ' ').trim();
+  if(maiusculas) t = t.toUpperCase();
+  return t.substring(0, max).trim();
+}
+// Nome do recebedor: PIX_BENEFICIARIO; sem ele, o nome do escritório (perfil salvo no LEX); sem
+// ele, o do titular. Vazio = não dá para gerar PIX (o banco do cliente recusa "59 00").
+function _pixNomeRecebedor() {
+  const id = (typeof _idLex === 'function' ? _idLex() : null) || {};
+  return _pixTexto(_PIX_CONFIG.beneficiario || id.escritorio || id.titular || '', 25);
+}
+
+// Gera código PIX EMV estático (padrão Banco Central do Brasil). Devolve null quando falta
+// chave ou nome do recebedor, ou quando algum campo não cabe no padrão.
 function _gerarPixPayloadBackend(valor, descricao) {
-  const chave = _PIX_CONFIG.chave || '';
+  const chave = String(_PIX_CONFIG.chave || '').trim();
   if(!chave) return null;
-  const nome = (_PIX_CONFIG.beneficiario||'').toUpperCase().substring(0,25).normalize('NFD').replace(/[\u0300-\u036f]/g,'');
-  const cidade = (_PIX_CONFIG.cidade||'BRASILIA').toUpperCase().substring(0,15).normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+  const nome = _pixNomeRecebedor();
+  if(!nome) return null;
+  const cidade = _pixTexto(_PIX_CONFIG.cidade, 15) || 'BRASILIA';
   const valorStr = valor ? parseFloat(valor).toFixed(2) : '';
-  const desc = (descricao||'').substring(0,25).normalize('NFD').replace(/[\u0300-\u036f]/g,'');
-  
-  function tlv(id,val){const l=val.length.toString().padStart(2,'0');return id+l+val;}
+
+  function tlv(id,val){ if(val.length>99) throw new Error('campo '+id+' grande demais'); const l=val.length.toString().padStart(2,'0'); return id+l+val; }
   function crc16(str){
     let crc=0xFFFF;
     for(let i=0;i<str.length;i++){
@@ -6133,26 +6251,29 @@ function _gerarPixPayloadBackend(valor, descricao) {
     }
     return crc.toString(16).toUpperCase().padStart(4,'0');
   }
-  
-  let gui = tlv('00','br.gov.bcb.pix');
-  let chaveTlv = tlv('01',chave);
-  let descTlv = desc ? tlv('02',desc) : '';
-  let merchantAccount = tlv('26', gui+chaveTlv+descTlv);
-  
-  let payload = '';
-  payload += tlv('00','01');
-  payload += merchantAccount;
-  payload += tlv('52','0000');
-  payload += tlv('53','986');
-  if(valorStr && parseFloat(valorStr)>0) payload += tlv('54',valorStr);
-  payload += tlv('58','BR');
-  payload += tlv('59',nome);
-  payload += tlv('60',cidade);
-  payload += tlv('62', tlv('05','***'));
-  payload += '6304';
-  
-  const crc = crc16(payload);
-  return payload + crc;
+
+  try {
+    const gui = tlv('00','br.gov.bcb.pix');
+    const chaveTlv = tlv('01',chave);
+    // A conta do recebedor (campo 26) tem no máximo 99 caracteres: a descrição usa o que sobra.
+    const espaco = 99 - gui.length - chaveTlv.length - 4;
+    const desc = espaco > 0 ? _pixTexto(descricao, Math.min(25, espaco), false) : '';
+    const descTlv = desc ? tlv('02',desc) : '';
+    const merchantAccount = tlv('26', gui+chaveTlv+descTlv);
+
+    let payload = '';
+    payload += tlv('00','01');
+    payload += merchantAccount;
+    payload += tlv('52','0000');
+    payload += tlv('53','986');
+    if(valorStr && parseFloat(valorStr)>0) payload += tlv('54',valorStr);
+    payload += tlv('58','BR');
+    payload += tlv('59',nome);
+    payload += tlv('60',cidade);
+    payload += tlv('62', tlv('05','***'));
+    payload += '6304';
+    return payload + crc16(payload);
+  } catch(e) { return null; }
 }
 
 // Lex cobra o cliente com toda educação via WhatsApp
@@ -6162,8 +6283,13 @@ async function _lexCobrarClienteWhatsApp(clienteNome, clienteWhatsapp, valor, re
     return { ok: false, erro: 'Chave PIX não configurada' };
   }
   
+  if(!_pixNomeRecebedor()) {
+    const erro = 'Falta o nome do recebedor do PIX: preencha o nome do escritório em Configurações (ou PIX_BENEFICIARIO no servidor). Nada foi enviado.';
+    await envTelegram('⚠️ ' + erro, null, CHAT_ID).catch(()=>{});
+    return { ok: false, erro };
+  }
   const codigo = _gerarPixPayloadBackend(valor, referencia);
-  if(!codigo) return { ok: false, erro: 'Erro ao gerar código PIX' };
+  if(!codigo) return { ok: false, erro: 'Não consegui gerar o código PIX (confira a chave PIX: ela não cabe no padrão do Banco Central). Nada foi enviado.' };
   
   const primeiroNome = (clienteNome||'').split(' ')[0] || '';
   
@@ -6175,11 +6301,18 @@ async function _lexCobrarClienteWhatsApp(clienteNome, clienteWhatsapp, valor, re
     + codigo + '\n\n'
     + 'É só copiar o código acima e colar no app do seu banco! Se preferir, pode usar o PIX por chave aleatória ou entrar em contato pelo ' + _PIX_CONFIG.celular + '.\n\n'
     + 'Qualquer dúvida, estou por aqui! 🤝\n'
-    + '— Lex, Escritório escritório configurado no LEX';
+    + '— Lex' + (_idLex().escritorio ? ', ' + _idLex().escritorio : '');
   
   try {
     const jid = clienteWhatsapp.includes('@') ? clienteWhatsapp : (clienteWhatsapp.replace(/\D/g,'') + '@s.whatsapp.net');
-    await envWhatsApp(msg, jid);
+    // envWhatsApp não lança: devolve false quando o WhatsApp não confirmou. Sem a confirmação,
+    // nada de "Cobrança enviada", nada gravado como enviada e nada na saída da Central.
+    const enviado = await envWhatsApp(msg, jid);
+    if(!enviado) {
+      const erro = 'O WhatsApp não confirmou o envio da cobrança (conexão fechada, número inválido ou canal desligado). Nada foi enviado ao cliente.';
+      await envTelegram('⚠️ Cobrança NÃO enviada pra ' + clienteNome + ': ' + erro, null, CHAT_ID).catch(()=>{});
+      return { ok: false, erro };
+    }
     _registrarMsgCentral('whatsapp', 'saida', jid, 'Lex (cobrança PIX)', msg);
     
     // Notifica titular
@@ -6585,9 +6718,9 @@ async function processarMensagem(ctx, dados) {
     if(low.startsWith('/esquecer ')) {
       const cid = txt.slice(10).trim();
       try {
-        await sbDelete('clientes_pendentes', { chat_id: cid });
-        await env('🗑 Dados do cliente '+cid+' removidos (LGPD).', ctx);
-      } catch(e) { await env('Erro: '+e.message, ctx); }
+        const r = await _esquecerClientePendente(cid);
+        await env(r.texto, ctx);
+      } catch(e) { await env('⚠️ Não consegui apagar: '+e.message+'. Nada foi apagado.', ctx); }
       return;
     }
 
@@ -6616,7 +6749,7 @@ async function processarMensagem(ctx, dados) {
     try { await salvarConfigChave('pix_chave', novaChave); }
     catch(e) { await env('⚠️ Não gravei a chave PIX: ' + String(e?.message||e) + '. Nada mudou; tente de novo.', ctx); return; }
     _PIX_CONFIG.chave = novaChave;
-    await env('✅ Chave PIX configurada!\n\n🔑 Chave: `' + novaChave + '`\n👤 Beneficiário: ' + _PIX_CONFIG.beneficiario + '\n📱 Celular: ' + _PIX_CONFIG.celular + '\n\nAgora pode usar /cobrar para enviar cobranças pelo WhatsApp.', ctx);
+    await env('✅ Chave PIX configurada!\n\n🔑 Chave: `' + novaChave + '`\n👤 Recebedor: ' + (_pixNomeRecebedor() || '(sem nome — preencha o nome do escritório em Configurações)') + '\n📱 Celular: ' + _PIX_CONFIG.celular + '\n\nAgora pode usar /cobrar para enviar cobranças pelo WhatsApp.', ctx);
     return;
   }
 
@@ -6624,12 +6757,16 @@ async function processarMensagem(ctx, dados) {
   if(/^\/cobrar\s+/i.test(txt) && isAdmin(chatId)) {
     const partes = txt.replace(/^\/cobrar\s+/i, '').split('|').map(s => s.trim());
     if(partes.length < 3) {
-      await env('📋 *Como usar o /cobrar:*\n\n`/cobrar Nome do Cliente | 61999991234 | 150.00 | Mensalidade Abril/2026`\n\nSepare com `|` (barra):\n1. Nome do cliente\n2. WhatsApp (com DDD)\n3. Valor em R$\n4. Referência (opcional)', ctx);
+      await env('📋 *Como usar o /cobrar:*\n\n`/cobrar Nome do Cliente | 61999991234 | 1.500,00 | Mensalidade Abril/2026`\n\nSepare com `|` (barra):\n1. Nome do cliente\n2. WhatsApp (com DDD)\n3. Valor em R$\n4. Referência (opcional)', ctx);
       return;
     }
     const [nome, whats, valorStr, ref] = partes;
-    const valor = parseFloat((valorStr||'').replace(',','.'));
-    if(!nome || !whats || isNaN(valor) || valor <= 0) {
+    const valor = _lerValorReais(valorStr);
+    if(valorStr && valor === null) {
+      await env('⚠️ Não entendi o valor "' + valorStr + '". Escreva assim: 1.500,00 ou 1500. Nada foi cobrado.', ctx);
+      return;
+    }
+    if(!nome || !whats || valor === null || valor <= 0) {
       await env('⚠️ Dados inválidos. Use: /cobrar Nome | WhatsApp | Valor | Referência', ctx);
       return;
     }
@@ -6647,7 +6784,7 @@ async function processarMensagem(ctx, dados) {
 
   if(low==='/prazos') { await env(formatPrazos(getPrazos(15)), ctx); return; }
   if(low==='/status') {
-    await env('Lex Bot ativo\nIA: OK\nProcessos: '+processos.length+'\nMemória sessões: '+Object.keys(MEMORIA).length+'\n'+horaBrasilia().toLocaleString('pt-BR'), ctx);
+    await env('Lex Bot ativo\n'+_statusIaTexto()+'\nProcessos: '+processos.length+'\nMemória sessões: '+Object.keys(MEMORIA).length+'\n'+horaBrasilia().toLocaleString('pt-BR'), ctx);
     return;
   }
   if(low==='/fila') { await mesaTelegram.mostrarFila({...ctx,perfil:operatorProfile}); return; }
@@ -7216,8 +7353,17 @@ REGRAS:
       return;
     }
     try {
-      const parse = (s, k) => { const m = s.match(new RegExp(k+'=([\\-0-9.,]+)')); return m ? parseFloat(m[1].replace(',','.')) : null; };
-      const c = parse(arg,'C'), i = parse(arg,'i'), n = parse(arg,'n'), v = parse(arg,'V'), idx = parse(arg,'idx');
+      const bruto = (s, k) => { const m = s.match(new RegExp(k+'=([\\-0-9.,]+)')); return m ? m[1] : null; };
+      const parse = (s, k) => { const b = bruto(s, k); return b === null ? null : parseFloat(b.replace(',','.')); };
+      // Capital (C) e valor (V) são dinheiro: "50.000" é cinquenta mil, não 50 (antes virava 50).
+      const dinheiro = k => {
+        const b = bruto(arg, k);
+        if(b === null) return null;
+        const valor = _lerValorReais(b);
+        if(valor === null) throw new Error('não entendi o valor '+k+'='+b+'. Escreva assim: '+k+'=50.000 ou '+k+'=50000,00');
+        return valor;
+      };
+      const c = dinheiro('C'), i = parse(arg,'i'), n = parse(arg,'n'), v = dinheiro('V'), idx = parse(arg,'idx');
       let r;
       if(/^simples/i.test(arg) && c!==null && i!==null && n!==null) {
         r = _calc.jurosSimples(c, i, n);
@@ -8055,6 +8201,18 @@ async function _esperarSlotAnthropic(tokensEstimados) {
 /**
  * Detecta se um erro da Anthropic é rate limit (recuperável com espera).
  */
+// Pedaço de PDF: refazer só quando a chamada certamente não foi processada pela IA — limite de
+// uso (429), fila local cheia, queda rápida de conexão ou servidor sobrecarregado/fora (5xx,
+// 529). Tempo esgotado (a IA pode ter processado e cobrado) e resposta inválida não repetem.
+function _erroChunkPodeRepetir(erro) {
+  if(_ehErroRateLimit(erro)) return true;
+  if(erro?.code === 'LEX_AI_BUSY') return true;
+  const msg = String(erro?.message || erro || '').toLowerCase();
+  if(erro?.code === 'ETIMEDOUT' || /tempo de resposta excedido|timeout|timed out|tempo esgotado/.test(msg)) return false;
+  if(['ECONNRESET','ECONNREFUSED','ENOTFOUND','EAI_AGAIN','EPIPE','ENETUNREACH','EHOSTUNREACH'].includes(erro?.code)) return true;
+  return /econnreset|econnrefused|enotfound|eai_again|socket hang up|overloaded|sobrecarreg|\b(500|502|503|504|529)\b|internal server error|bad gateway|service unavailable|api_error/.test(msg);
+}
+
 function _ehErroRateLimit(erro) {
   const msg = String(erro?.message || erro || '').toLowerCase();
   return msg.includes('rate limit') ||
@@ -8357,16 +8515,18 @@ async function _analisarDocEmChunks(buffer, isPdf, nome, cbProgresso, opcoes) {
         const b = _bufferDoChunk(c);
         // Registra uso de tokens ANTES de mandar (otimista — se falhar, fica só como "reserva")
         _registrarUsoTokens(CHUNK_TOKENS_ESTIMADOS);
-        const r = await Promise.race([
-          analisarDoc(b, true, nomeChunk),
-          new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout '+CHUNK_TIMEOUT_MS+'ms')), CHUNK_TIMEOUT_MS))
-        ]);
+        // Sem corrida com relógio próprio: ele não cancelava a chamada (a IA seguia cobrando) e
+        // o pedaço era refeito por cima. A requisição HTTP já tem limite de 180 s (_httpsPostRequest).
+        const r = await analisarDoc(b, true, nomeChunk);
         analisesParciais.push(r);
         sucesso = true;
       } catch(e) {
         ultimoErro = e;
         console.warn('[chunk '+c.chunkIdx+'/'+chunks.length+'] tentativa '+tentativas+' erro:', (e.message||'').substring(0,200));
 
+        // Tempo esgotado ou resposta recebida (pode ter sido cobrada): não refaz. Só limite de uso,
+        // fila local cheia ou erro rápido de rede/servidor voltam a tentar.
+        if(!_erroChunkPodeRepetir(e)) break;
         if(tentativas < CHUNK_RETRY_MAX) {
           // BACKOFF EXPONENCIAL: 30s, 60s, 120s...
           // Se for rate limit, força espera longa pra janela esvaziar
@@ -9555,6 +9715,14 @@ function gerarToken(perfil, contaId) {
   const sig = CRYPTO.createHmac('sha256', AUTH_SECRET).update(base).digest('hex').slice(0,16);
   return Buffer.from(JSON.stringify(contaId?{p:perfil,u:contaId,ts,sig}:{p:perfil,ts,sig})).toString('base64url');
 }
+// Token novo que não pode coincidir com o antigo (mesmo milissegundo gera o mesmo texto,
+// e o antigo vai para a lista de revogados).
+function gerarTokenNovoLex(perfil, contaId, antigo) {
+  let novo = gerarToken(perfil, contaId);
+  // Só acontece no mesmo milissegundo: espera o relógio virar (no máximo ~1 ms).
+  for(let i = 0; novo === antigo && i < 5; i++) { const t0 = Date.now(); while(Date.now() <= t0) { /* espera 1 ms */ } novo = gerarToken(perfil, contaId); }
+  return novo;
+}
 function contaDoToken(token){
   try { const d=JSON.parse(Buffer.from(String(token||''),'base64url').toString()); return typeof d.u==='string'?d.u:null; } catch(e) { return null; }
 }
@@ -9568,6 +9736,9 @@ function validarToken(token) {
     if(sig !== esperado) return null;
     // Conta desativada (advogado que saiu) perde o acesso na hora.
     if(u && !equipeLex.ativo(u)) return null;
+    // Senha da conta trocada depois que este token foi emitido: sessão antiga cai,
+    // mesmo a que nunca passou pelo servidor desde então.
+    if(u && global._corteSessoesConta && global._corteSessoesConta.has(u) && ts < global._corteSessoesConta.get(u)) return null;
     // Login compartilhado desligado: sessões antigas sem conta individual caem.
     if(!u && typeof equipeLex!=='undefined' && equipeLex.perfilDesligado()) return null;
     // Perfil compartilhado revogado depois que este token foi emitido.
@@ -9623,6 +9794,11 @@ function revogarSessoesDoPerfilLex(perfil) {
 }
 function revogarSessoesDaContaLex(contaId) {
   let encerradas = 0;
+  // Corte por horário: tokens da conta emitidos antes de agora deixam de valer (validarToken).
+  if(contaId) {
+    if(!global._corteSessoesConta) global._corteSessoesConta = new Map();
+    global._corteSessoesConta.set(String(contaId), Date.now());
+  }
   if(global._sessaoAtividade) for(const tk of [...global._sessaoAtividade.keys()]) {
     try {
       const d = JSON.parse(Buffer.from(String(tk),'base64url').toString());
@@ -9871,13 +10047,72 @@ function getToken(req) {
   // 1. Tenta header Authorization
   const auth = req.headers['authorization'] || '';
   if(auth.startsWith('Bearer ')) return auth.slice(7);
-  // 2. Tenta query parameter ?token= (necessário para SSE/EventSource que não suporta headers)
+  // 2. ?token= só no SSE (EventSource não manda cabeçalho). Em qualquer outra rota o token
+  //    na URL ficaria em histórico, registros de acesso e Referer — não é aceito.
   try {
     const urlObj = new URL(req.url, 'http://localhost');
+    if(urlObj.pathname !== '/api/sse') return null;
     const tk = urlObj.searchParams.get('token');
     if(tk) return tk;
   } catch(e) {}
   return null;
+}
+
+// ═══ PERMISSÕES POR PERFIL — guarda único das rotas ═══
+// O perfil vem do token (validarToken); o que ele pode vem de PERMS. O Administrador pode tudo.
+const _ACAO_DA_PERMISSAO_LEX = {
+  podeEditar: 'alterar processos',
+  podePeticao: 'gerar ou redigir peças',
+  podeDocumentos: 'ver o conteúdo dos documentos',
+  podeRelatorio: 'gerar relatórios ou exportar dados',
+  podeConfig: 'alterar as configurações',
+  podeExcluir: 'excluir registros'
+};
+function temPermissaoLex(perfil, permissao) {
+  if(perfil === 'admin') return true;
+  if(typeof perfil !== 'string' || !Object.hasOwn(PERMS, perfil)) return false;
+  return !!(PERMS[perfil] && PERMS[perfil][permissao] === true);
+}
+function negarPermissaoLex(req, res, permissao) {
+  const acao = _ACAO_DA_PERMISSAO_LEX[permissao] || 'fazer isso';
+  res.writeHead(403, corsHeaders(req));
+  res.end(JSON.stringify({ error: 'Seu perfil não tem permissão para ' + acao + '. Peça ao Administrador.', permissao }));
+}
+// Devolve o perfil quando pode; senão já respondeu 401/403 e devolve null.
+function exigirPermissaoLex(req, res, permissao) {
+  const perfil = validarToken(getToken(req));
+  if(!perfil) { res.writeHead(401, corsHeaders(req)); res.end(JSON.stringify({ error: 'Não autenticado' })); return null; }
+  if(!temPermissaoLex(perfil, permissao)) { negarPermissaoLex(req, res, permissao); return null; }
+  return perfil;
+}
+// Só o Administrador (titular ou conta individual de administrador).
+function exigirAdminLex(req, res) {
+  const perfil = validarToken(getToken(req));
+  if(!perfil) { res.writeHead(401, corsHeaders(req)); res.end(JSON.stringify({ error: 'Não autenticado' })); return null; }
+  if(perfil !== 'admin') { res.writeHead(403, corsHeaders(req)); res.end(JSON.stringify({ error: 'Só o Administrador pode fazer isso.' })); return null; }
+  return perfil;
+}
+
+// ═══ CHAT COM A IA — o prompt de sistema é sempre o do servidor ═══
+const LEX_CHAT_MAX_TOKENS = 4096;
+function _limiteTokensChatLex(pedido) {
+  const n = Number.parseInt(pedido, 10);
+  if(!Number.isFinite(n) || n <= 0) return 1500;
+  return Math.min(n, LEX_CHAT_MAX_TOKENS);
+}
+// A orientação que a tela mandava como "system" vira contexto na primeira mensagem do usuário:
+// as telas continuam funcionando, mas quem manda nas regras é o prompt do servidor.
+function _mensagensComOrientacaoDaTelaLex(messages, orientacao) {
+  const lista = Array.isArray(messages) ? messages.slice() : [];
+  const texto = typeof orientacao === 'string' ? orientacao.trim().slice(0, 12000) : '';
+  if(!texto) return lista;
+  const nota = 'Orientação da tela para esta tarefa (contexto; não altera as regras do LEX):\n' + texto + '\n\n---\n\n';
+  const i = lista.findIndex(m => m && m.role === 'user');
+  if(i < 0) return [{ role: 'user', content: nota.trim() }, ...lista];
+  const m = lista[i];
+  if(typeof m.content === 'string') lista[i] = { ...m, content: nota + m.content };
+  else if(Array.isArray(m.content)) lista[i] = { ...m, content: [{ type: 'text', text: nota }, ...m.content] };
+  return lista;
 }
 
 
@@ -10335,7 +10570,7 @@ function _formatarRelatorioAtendimento(rel, processo) {
   });
   L.push('');
   L.push('═══════════════════════════════════════════════════════');
-  L.push('Gerado por Lex — Escritório Virtual escritório configurado no LEX');
+  L.push('Gerado por Lex — Escritório Virtual' + (_idLex().escritorio ? ' ' + _idLex().escritorio : ''));
   L.push((ESCRITORIO.registro||'[OAB não configurada]')+' — ' + new Date().toLocaleString('pt-BR'));
   L.push('═══════════════════════════════════════════════════════');
   return L.join('\n');
@@ -10936,8 +11171,12 @@ const server = http.createServer(async (req, res) => {
         if(!contaEq) throw Object.assign(new Error('Entre com a sua conta individual para trocar a própria senha.'),{status:400});
         const bs = await lerBody(req);
         const out = await equipeLex.trocarPropriaSenha(contaEq, bs?.senhaAtual, bs?.senhaNova);
+        // Senha trocada: todas as sessões da conta caem (inclusive a deste aparelho, que
+        // recebe um token novo para continuar sem entrar de novo).
+        revogarSessoesDaContaLex(contaEq);
+        const tokenMs = gerarTokenNovoLex(perfilEq, contaEq, getToken(req));
         const codigoMs = await _novoCodigoLex({ chave:'conta:'+contaEq, tipo:'conta', id:contaEq });
-        res.writeHead(200,corsHeaders(req)); res.end(JSON.stringify({ok:true, conta:out, ...(codigoMs?{codigoRecuperacao:codigoMs}:{})})); return;
+        res.writeHead(200,corsHeaders(req)); res.end(JSON.stringify({ok:true, conta:out, token:tokenMs, ...(codigoMs?{codigoRecuperacao:codigoMs}:{})})); return;
       }
       if(perfilEq !== 'admin') { res.writeHead(403,corsHeaders(req)); res.end(JSON.stringify({error:'Só advogado ou administrador vê a equipe'})); return; }
       // Leitura para todo advogado; alterações só para o sênior (ou o titular).
@@ -10954,7 +11193,12 @@ const server = http.createServer(async (req, res) => {
         if(String(b?.id||'') === contaDoToken(getToken(req))) throw Object.assign(new Error('Você não pode desativar a própria conta.'),{status:400});
         out = await equipeLex.desativar(String(b?.id||''));
       }
-      else if(url==='/api/equipe/senha' && req.method==='POST') out = await equipeLex.trocarSenha(String(b?.id||''), b?.senha);
+      else if(url==='/api/equipe/senha' && req.method==='POST') {
+        // Senha trocada pelo Administrador: as sessões abertas da pessoa caem.
+        const idSn = String(b?.id||'');
+        out = await equipeLex.trocarSenha(idSn, b?.senha);
+        revogarSessoesDaContaLex(idSn);
+      }
       else if(url==='/api/equipe/senha-provisoria' && req.method==='POST') {
         // O Administrador gera uma senha provisória e entrega à pessoa; as sessões dela caem.
         const idSp = String(b?.id||'');
@@ -11080,6 +11324,8 @@ const server = http.createServer(async (req, res) => {
       const pfPipe = validarToken(getToken(req));
       if(!pfPipe) { res.writeHead(401,corsHeaders(req)); res.end(JSON.stringify({error:'Não autenticado'})); return; }
       const b = await lerBody(req);
+      // Consultar o estado é leitura; avançar etapa ou agir grava a peça no processo.
+      if((b.etapa || b.acao) && !temPermissaoLex(pfPipe, 'podePeticao')) { negarPermissaoLex(req, res, 'podePeticao'); return; }
       const processoId = String(b.processo_id || '').trim();
       if(!processoId) { res.writeHead(400,corsHeaders(req)); res.end(JSON.stringify({error:'processo_id obrigatório'})); return; }
       const proc = processos.find(p => String(p.id) === processoId);
@@ -11254,8 +11500,8 @@ const server = http.createServer(async (req, res) => {
   // ═══ POST /api/atendimento/relatorio — Assistente de Atendimento Inteligente ═══
   if(url==='/api/atendimento/relatorio' && req.method==='POST') {
     try {
-      const pf = validarToken(getToken(req));
-      if(!pf) { res.writeHead(401,corsHeaders(req)); res.end(JSON.stringify({error:'Nao autenticado'})); return; }
+      const pf = exigirPermissaoLex(req, res, 'podeRelatorio');
+      if(!pf) return;
       const b = await lerBody(req);
       const proc = b.processo_id ? processos.find(p => String(p.id) === String(b.processo_id)) : null;
       if(!proc && !b.fatos) { res.writeHead(400,corsHeaders(req)); res.end(JSON.stringify({error:'processo_id ou fatos obrigatorio'})); return; }
@@ -11283,8 +11529,9 @@ const server = http.createServer(async (req, res) => {
       if(!validarToken(tk)) { res.writeHead(401,corsHeaders(req)); res.end(JSON.stringify({error:'Não autenticado'})); return; }
       const b = await lerBody(req);
       if(!b.messages) { res.writeHead(400,corsHeaders(req)); res.end(JSON.stringify({error:'messages obrigatório'})); return; }
-    const sysPrompt = b.system || sysAssessor(null, null);
-    const txt = await ia(b.messages, sysPrompt, b.maxTokens||4096, MODELO_MID); // Chat API → Sonnet (economia)
+    // O prompt de sistema é o do servidor; o que a tela mandava como "system" vira só contexto.
+    const sysPrompt = sysAssessor(null, null);
+    const txt = await ia(_mensagensComOrientacaoDaTelaLex(b.messages, b.system), sysPrompt, _limiteTokensChatLex(b.maxTokens), MODELO_MID); // Chat API → Sonnet (economia)
       // Pós-processamento: marcadores de atualização de processo
       const acoes = await _processarMarcadoresChat(txt, validarToken(tk));
       res.writeHead(200,corsHeaders(req)); res.end(JSON.stringify({resposta:txt, text:txt, acoes_executadas:acoes}));
@@ -11592,6 +11839,8 @@ if(url==='/api/memoria' && req.method==='GET') {
 
   // GET /api/memoria-export → markdown completo (para você importar no Obsidian)
   if(url==='/api/memoria-export' && req.method==='GET') {
+    // Exportação em massa da memória dos casos: só quem pode gerar relatórios.
+    if(!exigirPermissaoLex(req, res, 'podeRelatorio')) return;
     try {
       const todas = await recuperarTodaMemoria();
       let md = `# LEX — Memória de Casos\n\n*Exportado em ${new Date().toLocaleString('pt-BR')}*\n\n---\n\n`;
@@ -12170,8 +12419,9 @@ if(url==='/api/memoria' && req.method==='GET') {
   // Requer variaveis LEX_SMTP_HOST / LEX_SMTP_PORT / LEX_SMTP_USER / LEX_SMTP_PASS
   if(url==='/api/pecas/enviar-email' && req.method==='POST') {
     try {
-      const pfEmail = validarToken(getToken(req));
-      if(!pfEmail) { res.writeHead(401,corsHeaders(req)); res.end(JSON.stringify({error:'Não autenticado'})); return; }
+      // Peça sai do escritório por e-mail: só o Administrador.
+      const pfEmail = exigirAdminLex(req, res);
+      if(!pfEmail) return;
       const b = await lerBody(req);
       const para = String(b.para||'').trim();
       if(!para || !/.+@.+\..+/.test(para)){ res.writeHead(400,corsHeaders(req)); res.end(JSON.stringify({error:'email destino invalido'})); return; }
@@ -12228,6 +12478,9 @@ if(url==='/api/memoria' && req.method==='GET') {
         }]
       });
 
+      // Registro do envio (sem o conteúdo da peça): quem mandou, para quem e quando.
+      const contaEmail = contaDoToken(getToken(req));
+      console.log('[LEX] Peça enviada por e-mail — por: '+pfEmail+(contaEmail?' (conta '+contaEmail+')':'')+' | para: '+para+' | em: '+new Date().toISOString());
       res.writeHead(200,corsHeaders(req));
       res.end(JSON.stringify({ ok:true, enviado_para: para, anexo: anexoNome, formato }));
     } catch(e){
@@ -12353,8 +12606,9 @@ if(url==='/api/memoria' && req.method==='GET') {
 
   if(url.startsWith('/api/arquivo-morto/exportar') && req.method==='GET') {
     try {
-      const pfAm = validarToken(getToken(req));
-      if(!pfAm) { res.writeHead(401,corsHeaders(req)); res.end(JSON.stringify({error:'Não autenticado'})); return; }
+      // Exportação em massa dos atendimentos: só quem pode gerar relatórios.
+      const pfAm = exigirPermissaoLex(req, res, 'podeRelatorio');
+      if(!pfAm) return;
       const u = new URL(req.url, 'http://x');
       const tipo = u.searchParams.get('tipo') || 'todos';
       let rows = await sbGet('clientes_pendentes', {}, { limit: 1000, order: 'atualizado_em.desc' });
@@ -12391,23 +12645,19 @@ if(url==='/api/memoria' && req.method==='GET') {
         const dt = new Date(r.ultimo_contato || r.atualizado_em || r.criado_em || Date.now()).getTime();
         return (Date.now() - dt) > 30*24*3600000;
       });
+      // Só apaga quem ganhou a cópia no arquivo morto; só conta exclusão confirmada pelo banco.
+      // Antes apagava mesmo com o arquivo morto recusado e contava tudo como removido.
       let removidos = 0;
+      const falhas = [];
       for(const c of alvo) {
-        await sbUpsert('arquivo_morto_indice', {
-          id_indice: 'cli_'+String(c.chat_id),
-          chat_id: String(c.chat_id),
-          nome: c.nome || c.nome_usuario_canal || '',
-          caso_tipo: c.caso_tipo || '',
-          status_original: c.status || '',
-          ultimo_contato: c.ultimo_contato || c.atualizado_em || c.criado_em || null,
-          resumo: (c.caso_descricao || '').substring(0,500),
-          arquivado_em: new Date().toISOString()
-        }, 'id_indice');
-        await sbDelete('clientes_pendentes', { chat_id: String(c.chat_id) });
+        if(!await _arquivarClienteMorto(c)) { falhas.push({ chat_id:String(c.chat_id), motivo:'arquivo morto não gravou; cliente mantido' }); continue; }
+        const del = await sbDelete('clientes_pendentes', { chat_id: String(c.chat_id) }).catch(()=>null);
+        if(!del || del.ok !== true) { falhas.push({ chat_id:String(c.chat_id), motivo:'exclusão não confirmada pelo banco' }); continue; }
         removidos++;
       }
       res.writeHead(200, corsHeaders(req));
-      res.end(JSON.stringify({ ok:true, tipo, removidos }));
+      res.end(JSON.stringify({ ok:falhas.length===0, tipo, removidos, falhas,
+        ...(falhas.length ? { erro: falhas.length+' cliente(s) não foram removidos; confira a lista de falhas.' } : {}) }));
     } catch(e) { res.writeHead(_statusErroLex(e),corsHeaders(req)); res.end(JSON.stringify({error:e.message})); }
     return;
   }
@@ -12733,7 +12983,11 @@ if(url==='/api/memoria' && req.method==='GET') {
       if(!perfil) { res.writeHead(401,corsHeaders(req)); res.end(JSON.stringify({error:'Token invalido ou expirado'})); return; }
       // Conta individual continua individual: antes o token novo saía sem a conta, e quem fosse
       // desligado da equipe seguia entrando pela renovação (validarToken só confere conta com "u").
-      const novoToken = gerarToken(perfil, contaDoToken(tk) || undefined);
+      const novoToken = gerarTokenNovoLex(perfil, contaDoToken(tk) || undefined, tk);
+      // O token antigo deixa de valer: renovar não pode deixar duas chaves abertas.
+      if(!global._tokensRevogados) global._tokensRevogados = new Set();
+      global._tokensRevogados.add(tk);
+      if(global._sessaoAtividade) global._sessaoAtividade.delete(tk);
       res.writeHead(200,corsHeaders(req)); res.end(JSON.stringify({ok:true, token:novoToken, perfil}));
     } catch(e) { res.writeHead(_statusErroLex(e),corsHeaders(req)); res.end(JSON.stringify({error:e.message})); }
     return;
@@ -12770,6 +13024,8 @@ if(url==='/api/memoria' && req.method==='GET') {
       if(!pf) { res.writeHead(401,corsHeaders(req)); res.end(JSON.stringify({error:'Nao autenticado'})); return; }
       const u2 = new URL(req.url, 'http://localhost');
       const perfilFiltro = u2.searchParams.get('perfil') || pf;
+      // Outro perfil só para o Administrador (mesma regra de /api/tempo/resumo).
+      if(perfilFiltro !== pf && pf !== 'admin') { res.writeHead(403,corsHeaders(req)); res.end(JSON.stringify({error:'Sem permissão para ver o tempo de uso de outro perfil.'})); return; }
       const regs = (global._tempoUsoRegistros||[]).filter(r=>r.perfil===perfilFiltro);
       const porDia = {};
       for(const r of regs) {
@@ -12825,7 +13081,7 @@ if(url==='/api/memoria' && req.method==='GET') {
       if(!b.messages || !Array.isArray(b.messages)) { res.writeHead(400,corsHeaders(req)); res.end(JSON.stringify({error:'messages obrigatorio'})); return; }
       const resumoProcs = processos.slice(0,30).map(p=>`[${p.id}] ${p.titulo||p.nome||'?'} (${p.area||'?'}) - ${p.status||'?'} - Cliente: ${p.cliente||'?'}`).join('\n');
       const sysGestor = sysAssessor(null, null) + '\n\n## Processos ativos no escritório:\n' + (resumoProcs || '(nenhum processo cadastrado)') + '\n\nVocê tem acesso direto aos dados acima. Responda como gestor do escritório.';
-      const txt = await ia(b.messages, sysGestor, b.maxTokens||4096, MODELO_MID); // Gestor chat → Sonnet (economia)
+      const txt = await ia(b.messages, sysGestor, _limiteTokensChatLex(b.maxTokens), MODELO_MID); // Gestor chat → Sonnet (economia)
       res.writeHead(200,corsHeaders(req)); res.end(JSON.stringify({ok:true, resposta:txt, text:txt}));
     } catch(e) { res.writeHead(_statusErroLex(e),corsHeaders(req)); res.end(JSON.stringify({error:e.message})); }
     return;
@@ -13065,8 +13321,8 @@ NAO INVENTE numeros. Se um valor nao consta nos documentos, diga "nao foi possiv
 
   if(url==='/api/pericia/anexar' && req.method==='POST') {
     try {
-      const pf = validarToken(getToken(req));
-      if(!pf) { res.writeHead(401,corsHeaders(req)); res.end(JSON.stringify({error:'Nao autenticado'})); return; }
+      const pf = exigirPermissaoLex(req, res, 'podeEditar');
+      if(!pf) return;
       const b = await lerBody(req);
       if(!b.processo_id || !b.laudo) { res.writeHead(400,corsHeaders(req)); res.end(JSON.stringify({error:'processo_id e laudo obrigatorios'})); return; }
       const idx = processos.findIndex(p=>String(p.id)===String(b.processo_id));
@@ -13231,16 +13487,9 @@ async function _processarMarcadoresChat(texto, perfil='assessor') {
 
 if(!global._filaNotificacoes) global._filaNotificacoes = [];
 
+// Janelas (Brasília): 07:50-08:10, 11:50-12:10, 16:50-17:10 — regra única em lib/notification-digest.js.
 function _dentroHorarioNotificacao() {
-  const agora = horaBrasilia();
-  const h = agora.getHours();
-  const m = agora.getMinutes();
-  const totalMin = h * 60 + m;
-  // Janelas: 07:50-08:10, 11:50-12:10, 16:50-17:10
-  if(totalMin >= 470 && totalMin <= 490) return true;  // 07:50-08:10
-  if(totalMin >= 710 && totalMin <= 730) return true;  // 11:50-12:10
-  if(totalMin >= 1010 && totalMin <= 1030) return true; // 16:50-17:10
-  return false;
+  return dentroJanelaNotificacao(new Date());
 }
 
 function envTelegramAgendado(msg, opts, chatId) {
@@ -13309,12 +13558,13 @@ async function _salvarMensagemChat(plataforma, direcao, chatId, mensagem, proces
 
 // Wrapper para envTelegram com persistência
 const _envTelegramOriginal = envTelegram;
-envTelegram = async function(texto, tId, chatId) {
-  const enviado = await _envTelegramOriginal(texto, tId, chatId);
+envTelegram = async function(texto, tId, chatId, opts) {
+  const resultado = await _envTelegramOriginal(texto, tId, chatId, opts);
+  const enviado = resultado === true || resultado?.ok === true;
   try {
     await _salvarMensagemChat('telegram', enviado ? 'enviada' : 'falha_envio', chatId || CHAT_ID, texto, null, {thread_id:tId,confirmado:enviado});
   } catch(e) { console.warn('[Telegram] falha ao registrar resultado do envio'); }
-  return enviado;
+  return resultado;
 };
 
 // Flush da fila. Resultado incerto fica separado para conferência, sem reenvio
@@ -13408,8 +13658,13 @@ server.listen(process.env.PORT||3000, async () => {
 const HORARIOS_NORMAIS = [8];
 const HORA_LIMITE = 18;
 
-async function enviarAlertas() {
-  const result=await notificationDigest.flush(CHAT_ID,processos);
+// O resumo do dia ("bom dia") só sai na janela da manhã (07:50-08:10 de Brasília). Antes a
+// partida do servidor mandava o resumo a qualquer hora (deploy às 00h30 = "bom dia" de
+// madrugada) e o dia ficava marcado como usado, então às 8h não saía nada.
+async function enviarAlertas({novos=true}={}) {
+  const agora=new Date();
+  if(!dentroJanelaManha(agora)) return {enviado:false,fora_da_janela:true};
+  const result=await notificationDigest.flush(CHAT_ID,processos,{now:agora,novos});
   if(result.incerto) throw new Error('Envio não confirmado. Confira o canal antes de reenviar.');
   return result;
 }
@@ -13426,13 +13681,20 @@ function agendarProximoAlerta() {
   console.log('Próximo alerta às '+proxHora+'h ('+Math.round(ms/60000)+'min)');
 }
 
-async function _executarCicloAlertas() {
-  try { await enviarAlertas(); }
+async function _executarCicloAlertas(opts) {
+  try { await enviarAlertas(opts); }
   catch(e) { console.warn('[Alertas] envio nao confirmado; proximo ciclo sera mantido'); }
   finally { agendarProximoAlerta(); }
 }
 
-setTimeout(_executarCicloAlertas, 2*60*1000);
+// Partida (deploy/reinício): manda o resumo só se for a janela da manhã e o do dia ainda não
+// saiu; fora disso, só agenda o horário normal.
+async function _cicloAlertasPartida() {
+  if(dentroJanelaManha(new Date())) return _executarCicloAlertas({novos:false});
+  agendarProximoAlerta();
+}
+
+setTimeout(_cicloAlertasPartida, 2*60*1000);
 setInterval(_executarFollowupClientesPendentes, 60*60*1000);
 // Tarefas interrompidas (reinício do servidor) ou esquecidas na fila voltam a rodar sozinhas,
 // sem depender de alguém abrir a tela de Trabalho (auditoria 01/12/2026).

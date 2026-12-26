@@ -1808,7 +1808,7 @@ function atualizarUltimaSync(hora) {
 }
 
 // Chama a IA pelo servidor (sem expor a chave no navegador)
-async function chamarServidor(endpoint, payload) {
+async function chamarServidor(endpoint, payload, timeoutMs = 60000) {
   console.log('[LEX] chamarServidor:', endpoint, payload);
   const tk = getAuthToken ? getAuthToken() : null;
   if(!tk) console.warn('[LEX] SEM TOKEN ao chamar', endpoint);
@@ -1818,7 +1818,7 @@ async function chamarServidor(endpoint, payload) {
     method: 'POST',
     headers,
     body: JSON.stringify(payload)
-  }, 60000);
+  }, timeoutMs);
   console.log('[LEX] resposta', endpoint, 'status:', res.status);
   if(!res.ok) {
     const err = await res.json().catch(()=>({error:'Erro '+res.status}));
@@ -2694,7 +2694,7 @@ function abrirEsqueciSenha(){
   const j=_janelaLex('Criar uma senha nova');
   j.paragrafo(email
     ?'Vamos mandar um código de 6 números para '+email+'.'
-    :'Administrador: vamos mandar um código de 6 números para o e-mail de recuperação do LEX. Para uma conta individual, feche e digite o e-mail na tela de entrada.');
+    :'Administrador: vamos mandar um código de 6 números para o e-mail de recuperação do Administrador (cadastrado em Senhas e acesso). A resposta diz para qual e-mail foi. Para uma conta individual, feche e digite o e-mail na tela de entrada.');
   const campo=(rotulo,tipo,extra)=>{const l=document.createElement('label');l.style.cssText='display:block;font-size:11px;letter-spacing:1px;margin:8px 0 4px;';l.textContent=rotulo;const i=document.createElement('input');i.type=tipo;i.className='login-input';i.style.cssText='width:100%;box-sizing:border-box;';Object.assign(i,extra||{});j.corpo.append(l,i);return{l,i};};
   const cod=campo('CÓDIGO QUE CHEGOU NO E-MAIL','text',{inputMode:'numeric',autocomplete:'one-time-code',maxLength:6,placeholder:'000000'});
   const n1=campo('SENHA NOVA (8+ caracteres, letras e números)','password',{autocomplete:'new-password'});
@@ -3247,7 +3247,7 @@ function renderGestaoSenhas(){
         <div class="fg"><label class="fl">Responsável (assina documentos)</label><input class="fi" id="esc-resp" placeholder="Nome completo" value="${esc.responsavel||''}"></div>
         <div class="fg"><label class="fl">Registro profissional (OAB, CRC, etc.)</label><input class="fi" id="esc-reg" placeholder="Ex: OAB/UF nº 00000" value="${esc.registro||''}"></div>
         <div class="fg"><label class="fl">Endereço / Cidade</label><input class="fi" id="esc-end" placeholder="Ex: Belo Horizonte/MG" value="${esc.endereco||''}"></div>
-        <div class="fg"><label class="fl">Telefone / Email</label><input class="fi" id="esc-tel" placeholder="Ex: (38) 99999-9999" value="${esc.telefone||''}"></div>
+        <div class="fg"><label class="fl">Telefone / Email</label><input class="fi" id="esc-tel" placeholder="Ex: (38) 99999-9999 / contato@escritorio.com" value="${[esc.telefone,esc.email].filter(Boolean).join(' / ')}"></div>
         <div class="fg"><label class="fl">Segmento</label>
           <select class="fi" id="esc-seg">
             <option value="juridico" ${esc.segmento==='juridico'?'selected':''}>Advocacia / Jurídico</option>
@@ -3456,22 +3456,27 @@ function renderGestaoSenhas(){
   carregarLoginsDiaAdmin();
   setTimeout(()=>{ atualizarWhatsStatusUI().catch((e)=>{ console.warn('[whatsapp] status UI falhou:', e?.message || e); }); }, 200);
 }
-function salvarEscritorio(){
-  const d={
-    nome:document.getElementById('esc-nome').value.trim(),
-    responsavel:document.getElementById('esc-resp').value.trim(),
-    registro:document.getElementById('esc-reg').value.trim(),
-    endereco:document.getElementById('esc-end').value.trim(),
-    telefone:document.getElementById('esc-tel').value.trim(),
-    segmento:document.getElementById('esc-seg').value,
-    configurado:true
-  };
-  setEscritorio(d);
-  // Atualiza topbar
-  const oabEl=document.getElementById('topbar-oab');
-  if(oabEl) oabEl.textContent=(d.registro||'')+(d.endereco?' · '+d.endereco:'');
-  toast('✓ Configurações salvas!','ok');
-  renderGestaoSenhas();
+// Grava no servidor (/api/escritorio, o mesmo do formulário novo): antes ficava só neste navegador
+// e o LEX (assinatura, minutas, PIX) não via. Só diz "salvas" com o OK do servidor.
+async function salvarEscritorio(){
+  const v = id => (document.getElementById(id)?.value || '').trim();
+  const contato = v('esc-tel');
+  const email = (contato.match(/[^\s,;/]+@[^\s,;/]+/) || [''])[0];
+  const telefone = contato.replace(email, '').replace(/^[\s,;/]+|[\s,;/]+$/g, '').trim();
+  const d = {nome:v('esc-nome'), responsavel:v('esc-resp'), registro:v('esc-reg'), endereco:v('esc-end'), telefone, email};
+  const segmento = document.getElementById('esc-seg')?.value || 'juridico';
+  try {
+    const r = await lexApi('/api/escritorio', {method:'POST', body:JSON.stringify(d)});
+    const salvo = {...(r?.escritorio || d), segmento, configurado:true};
+    setEscritorio(salvo);
+    // Atualiza topbar
+    const oabEl=document.getElementById('topbar-oab');
+    if(oabEl) oabEl.textContent=(salvo.registro||'')+(salvo.endereco?' · '+salvo.endereco:'');
+    toast('✓ Configurações salvas no servidor.','ok');
+    renderGestaoSenhas();
+  } catch(e) {
+    toast('Não salvei: '+(e?.message||'falha no servidor')+'. Nada mudou.','erro');
+  }
 }
 
 // ── SISTEMA PIX — Geração de cobranças ──
@@ -3618,7 +3623,7 @@ function _renderPixHistorico(){
   if(!hist.length){box.innerHTML='Nenhuma cobrança gerada ainda.';return;}
   box.innerHTML = hist.slice(0,10).map(h => 
     '<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid var(--border);">'
-    +'<div><strong>'+h.cliente+'</strong> — '+(h.ref||'sem ref')+'</div>'
+    +'<div><strong>'+lexEscape(h.cliente)+'</strong> — '+lexEscape(h.ref||'sem ref')+'</div>'
     +'<div style="display:flex;gap:10px;align-items:center;">'
     +'<span style="color:#00c853;font-weight:700;">R$ '+h.valor+'</span>'
     +'<span style="font-size:10px;color:var(--text3);">'+new Date(h.data).toLocaleDateString('pt-BR')+'</span>'
@@ -4420,6 +4425,9 @@ function cardProc(p){
 
 function sair(){pararRastreamentoTempo("logout");
   pararPollingComandos();
+  // Encerra a sessão também no servidor (o token deixa de valer). Não espera nem trava:
+  // sem rede, a saída no navegador acontece do mesmo jeito.
+  try{const tkSair=getAuthToken();if(tkSair)fetch(SERVIDOR+'/api/revogar',{method:'POST',keepalive:true,headers:{'Content-Type':'application/json','Authorization':'Bearer '+tkSair},body:'{}'}).catch(e=>console.warn('[sessao] revogar no servidor falhou:',e?.message||e));}catch(e){console.warn('[sessao] revogar no servidor falhou:',e?.message||e);}
   desconectarSSE();_clearSess();usuarioAtivo=null;_perms={};document.getElementById('login-screen').style.display='flex';document.getElementById('login-senha').value='';document.getElementById('login-erro').style.display='none';}
 
 // ═══════════════ PROCESSOS POR GRUPO ═══════════════
@@ -4543,7 +4551,7 @@ function renderAutuacao(){
     return `<div style="background:${corFundo};border:1px solid var(--border);border-radius:10px;padding:12px 14px;margin-bottom:8px">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:6px">
         <div style="flex:1">
-          <div style="font-weight:700;color:var(--text);font-size:13px">${c.nome||'(sem nome)'}</div>
+          <div style="font-weight:700;color:var(--text);font-size:13px">${lexEscape(c.nome||'(sem nome)')}</div>
           <div style="font-size:11px;color:var(--text3);margin-top:2px">${c.area||'—'} · ${c.tipo||'—'} ${c.tribunal?'· '+c.tribunal:''} ${al?'· '+al:''}</div>
         </div>
         <span style="font-size:10px;font-weight:700;padding:3px 10px;border-radius:12px;background:${pronto?'var(--green)':'var(--orange)'}22;color:${pronto?'var(--green)':'var(--orange)'};white-space:nowrap">${pronto?'✓ PRONTO':'AUTUAÇÃO'}</span>
@@ -4718,7 +4726,7 @@ function renderCalMes(mes,ano){
     const ehHoje=dt.getTime()===hoje.getTime();
     const evs=evMap[d]||[];
     const cls=`cal-dia${ehHoje?' hoje':''}${evs.length?' tem-prazo':''}`;
-    const evHtml=evs.slice(0,2).map(ev=>`<div class="cal-evento" style="background:${ev.cor}" title="${ev.nome}" onclick="event.stopPropagation();${ev.ev?'':('abrirProc('+ev.procId+')')}">${ev.nome.substring(0,11)}</div>`).join('')+(evs.length>2?`<div style="font-size:8px;color:var(--text3)">+${evs.length-2}</div>`:'');
+    const evHtml=evs.slice(0,2).map(ev=>`<div class="cal-evento" style="background:${ev.cor}" title="${lexEscape(ev.nome)}" onclick="event.stopPropagation();${ev.ev?'':('abrirProc('+ev.procId+')')}">${lexEscape(String(ev.nome||'').substring(0,11))}</div>`).join('')+(evs.length>2?`<div style="font-size:8px;color:var(--text3)">+${evs.length-2}</div>`:'');
     grid+=`<div class="${cls}" style="position:relative;cursor:pointer" onclick="calDia('${dStr}')">
       <div class="cal-num">${d}</div>${evHtml}
       <div onclick="event.stopPropagation();calNovo('${dStr}')" title="Adicionar" style="position:absolute;bottom:1px;right:2px;font-size:9px;color:var(--text3);cursor:pointer;opacity:.7">+</div>
@@ -4754,7 +4762,7 @@ function renderCalMes(mes,ano){
       <div style="font-size:10px;color:var(--text3);letter-spacing:2px;margin-bottom:8px">RESUMO — ${lista.length} EVENTO(S) NO MÊS</div>
       ${lista.slice(0,20).map(({d,ev})=>`<div style="display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid var(--border);cursor:pointer" ${ev.ev?'':('onclick="abrirProc('+(ev.procId||ev.id)+')"')}>
         <div style="font-size:18px;font-weight:700;color:${ev.cor};min-width:28px">${d}</div>
-        <div style="font-size:12px;flex:1"><strong>${ev.nome}</strong></div>
+        <div style="font-size:12px;flex:1"><strong>${lexEscape(ev.nome)}</strong></div>
         <div style="font-size:10px;color:var(--text3)">${ev.tipo==='prazoReal'?'prazo real':ev.tipo==='evento'?'evento':'prazo'}</div>
       </div>`).join('')}`;
   }
@@ -4782,7 +4790,7 @@ function calDia(dStr){
       <div style="font-family:Arial,Helvetica,sans-serif;font-size:16px;font-weight:600">📅 ${dataBR}</div>
       <button onclick="document.getElementById('_calOv').remove()" style="background:none;border:none;color:var(--text3);font-size:13px;cursor:pointer">×</button>
     </div>
-    ${evs.map(e=>`<div style="background:var(--surface2);border-left:3px solid ${e.cor};border-radius:8px;padding:10px 14px;margin-bottom:8px;cursor:${e.id?'pointer':'default'}" ${e.id?('onclick="document.getElementById(\'_calOv\').remove();abrirProc('+e.id+')"'):''}><div style="font-size:13px;font-weight:600">${e.nome}</div><div style="font-size:11px;color:var(--text3);margin-top:2px">${e.tipo}${e.obs?' — '+e.obs:''}</div></div>`).join('')}
+    ${evs.map(e=>`<div style="background:var(--surface2);border-left:3px solid ${e.cor};border-radius:8px;padding:10px 14px;margin-bottom:8px;cursor:${e.id?'pointer':'default'}" ${e.id?('onclick="document.getElementById(\'_calOv\').remove();abrirProc('+e.id+')"'):''}><div style="font-size:13px;font-weight:600">${lexEscape(e.nome)}</div><div style="font-size:11px;color:var(--text3);margin-top:2px">${e.tipo}${e.obs?' — '+e.obs:''}</div></div>`).join('')}
     <button class="btn-primary" style="width:100%;margin-top:10px" onclick="document.getElementById('_calOv').remove();calNovo('${dStr}')">+ Adicionar neste dia</button>
   </div>`;
   ov.addEventListener('click',e=>{if(e.target===ov)ov.remove();});
@@ -5028,7 +5036,7 @@ function abrirProc(id){
     ?_lexAndamentosOrdenados(p).map(({a,i})=>`<div class="andamento-line"><div class="and-dot"></div><div style="flex:1"><div class="and-txt">${lexEscape(_lexTextoAndamento(a))}</div><div class="and-data">${lexEscape(_lexDataBR(a)||a.data||'sem data')}</div></div><button class="and-del" onclick="excluirAndamento('${p.id}',${i},'${_lexChaveAttr(a)}')" title="Excluir">✕</button></div>`).join('')
     :'<div style="font-size:13px;color:var(--text3);font-weight:300">Nenhum andamento registrado.</div>';
   const arquivosHtml=(p.arquivos||[]).length
-    ?p.arquivos.map((a,i)=>`<div class="arquivo-item"><div class="arquivo-icon">${a.tipo==='pdf'?'📄':a.tipo==='doc'?'📝':'📎'}</div><div><div class="arquivo-nome">${a.nome||'(sem nome)'}</div><div class="arquivo-tipo">${(a.tipo||'arquivo').toUpperCase()} · ${a.data||''}</div></div><button onclick="removerArquivo('${p.id}',${i})" style="background:none;border:none;color:var(--text3);cursor:pointer;margin-left:auto;font-size:16px">✕</button></div>`).join('')
+    ?p.arquivos.map((a,i)=>`<div class="arquivo-item"><div class="arquivo-icon">${a.tipo==='pdf'?'📄':a.tipo==='doc'?'📝':'📎'}</div><div><div class="arquivo-nome">${lexEscape(a.nome||'(sem nome)')}</div><div class="arquivo-tipo">${(a.tipo||'arquivo').toUpperCase()} · ${a.data||''}</div></div><button onclick="removerArquivo('${p.id}',${i})" style="background:none;border:none;color:var(--text3);cursor:pointer;margin-left:auto;font-size:16px">✕</button></div>`).join('')
     :'<div style="font-size:13px;color:var(--text3);font-weight:300">Nenhum arquivo vinculado.</div>';
 
   document.getElementById('content').innerHTML=`
@@ -5137,7 +5145,7 @@ function abrirProc(id){
           <div style="font-size:9px;color:var(--text3);letter-spacing:2px;margin-bottom:8px;">PROCESSOS CONEXOS (${conexos.length})</div>
           ${conexos.map(cx=>`
             <div onclick="abrirProc('${cx.id}')" style="display:flex;justify-content:space-between;align-items:center;padding:5px 0;border-bottom:1px solid var(--border);cursor:pointer;" onmouseover="this.style.opacity='.7'" onmouseout="this.style.opacity='1'">
-              <div style="font-size:11px;color:var(--text);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:70%">${cx.nome}</div>
+              <div style="font-size:11px;color:var(--text);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:70%">${lexEscape(cx.nome)}</div>
               <span style="font-size:9px;padding:2px 8px;border-radius:20px;background:${({URGENTE:'#e8454522',ATIVO:'#1a73e822',RECURSAL:'#1ab8d822'}[cx.status])||'var(--border)'};color:${({URGENTE:'var(--red)',ATIVO:'#1a73e8',RECURSAL:'var(--cyan)'}[cx.status])||'var(--text3)'};">${cx.status}</span>
             </div>`).join('')}
         </div>`:''
@@ -5294,7 +5302,7 @@ function imprimirProcesso(id){
         <div class="meta"><div class="ml">Tribunal</div><div class="mv">${p.tribunal||'—'}</div></div>
         <div class="meta"><div class="ml">Área</div><div class="mv">${p.area||'—'}</div></div>
         <div class="meta"><div class="ml">Status</div><div class="mv"><span class="badge-status" style="background:${statusCor}">${p.status}</span></div></div>
-        <div class="meta"><div class="ml">Partes</div><div class="mv">${p.partes||'—'}</div></div>
+        <div class="meta"><div class="ml">Partes</div><div class="mv">${lexEscape(p.partes||'—')}</div></div>
         ${p.valor?`<div class="meta"><div class="ml">Valor da Causa</div><div class="mv">R$ ${Number(p.valor).toLocaleString('pt-BR')}</div></div>`:''}
         ${p.prazo?`<div class="meta"><div class="ml">Prazo</div><div class="mv" style="color:${d!==null&&d<=5?'#e84545':d!==null&&d<=10?'#f0832a':'inherit'}">${p.prazo}${p.prazoReal?' (real: '+p.prazoReal+')':''}${d!==null?' — '+( d<0?'VENCIDO':d===0?'HOJE':d+'d restantes'):''}</div></div>`:''}
         ${p.honor?`<div class="meta"><div class="ml">Honorários</div><div class="mv">${p.honor}${p.honorStatus?' · '+p.honorStatus:''}</div></div>`:''}
@@ -5709,7 +5717,7 @@ function editarPrazoProc(procId){
   const ov=document.createElement('div');ov.id='_calNovOv';
   ov.style.cssText='position:fixed;inset:0;background:#00000099;z-index:700;display:flex;align-items:center;justify-content:center;padding:14px';
   ov.innerHTML=`<div style="background:var(--surface);border:1px solid var(--border2);border-radius:14px;padding:22px;max-width:380px;width:100%">
-    <div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;font-weight:600;margin-bottom:4px">⚖️ Prazo — ${p.nome.substring(0,36)}</div>
+    <div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;font-weight:600;margin-bottom:4px">⚖️ Prazo — ${lexEscape(String(p.nome||'').substring(0,36))}</div>
     <div style="font-size:11px;color:var(--text3);margin-bottom:14px">${lexEscape(p.partes)}</div>
     <div class="fg"><label class="fl">Data REAL do prazo (dd/mm/aaaa)</label><input class="fi" id="_epR" value="${p.prazoReal||p.prazo||''}" placeholder="15/04/2026"></div>
     <div style="font-size:11px;color:var(--text3);margin-bottom:10px">O LEX avisa 3 dias antes.</div>
@@ -5945,7 +5953,7 @@ function renderJuris(){
       <div style="font-size:12px;font-weight:700;color:var(--text);margin-bottom:10px;display:flex;align-items:center;gap:6px">🔍 Pesquisar Precedentes</div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
         <input id="jq" class="fi" style="flex:1;min-width:120px" placeholder="Descreva o tema, tese ou situação jurídica..." onkeydown="if(event.key==='Enter'){event.preventDefault();buscarJuris();}">
-        <select id="jp" class="fs" style="min-width:160px"><option value="">— Processo (opcional) —</option>${ps.map(p=>'<option value="'+p.id+'">'+p.nome+'</option>').join('')}</select>
+        <select id="jp" class="fs" style="min-width:160px"><option value="">— Processo (opcional) —</option>${ps.map(p=>'<option value="'+lexEscape(p.id)+'">'+lexEscape(p.nome)+'</option>').join('')}</select>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
         <select id="jtrib" class="fs" style="width:120px">
@@ -6288,7 +6296,7 @@ Redija a peça completa:`}],null,3000);
     if(_aiResp){
       const txt=_aiResp;
       el.innerHTML='<div class="desc-label" style="margin-bottom:8px">RASCUNHO — REVISE ANTES DE USAR</div>'
-        +(juizDoProc?`<div style="background:color-mix(in srgb, var(--gold) 8%, transparent);border:1px solid color-mix(in srgb, var(--gold) 20%, transparent);border-radius:8px;padding:8px 12px;margin-bottom:10px;font-size:11px;color:var(--gold)">⚖️ Peça gerada considerando perfil do julgador: ${juizDoProc.nome}</div>`:'')
+        +(juizDoProc?`<div style="background:color-mix(in srgb, var(--gold) 8%, transparent);border:1px solid color-mix(in srgb, var(--gold) 20%, transparent);border-radius:8px;padding:8px 12px;margin-bottom:10px;font-size:11px;color:var(--gold)">⚖️ Peça gerada considerando perfil do julgador: ${lexEscape(juizDoProc.nome)}</div>`:'')
         +'<div class="peticao-area" id="pet-txt-inline">'+txt+'</div>'
         +'<div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;">'
         +'<button class="btn-green" onclick="navigator.clipboard.writeText(document.getElementById(\'pet-txt-inline\').textContent).then(()=>toast(\'✓ Copiado!\',\'ok\'))">Copiar Texto</button>'
@@ -6413,7 +6421,7 @@ function renderJuizes(){
             <div style="flex:1;min-width:140px">
               <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
                 <span style="font-size:13px">${jz.cargo==='Des.'||jz.nome.includes('Des.')?'👨‍⚖️':jz.cargo==='Min.'||jz.nome.includes('Min.')?'🏛️':'⚖️'}</span>
-                <span style="font-family:Arial,Helvetica,sans-serif;font-size:16px;font-weight:700;color:var(--text)">${jz.nome}</span>
+                <span style="font-family:Arial,Helvetica,sans-serif;font-size:16px;font-weight:700;color:var(--text)">${lexEscape(jz.nome)}</span>
                 ${jz.autoExtracted?'<span style="font-size:8px;font-weight:700;padding:2px 7px;border-radius:10px;background:color-mix(in srgb, var(--accent) 8%, transparent);color:var(--accent)">AUTO</span>':''}
                 ${temPerfil?'<span style="font-size:8px;font-weight:700;padding:2px 7px;border-radius:10px;background:color-mix(in srgb, var(--green) 8%, transparent);color:var(--green)">✓ PERFILADO</span>':'<span style="font-size:8px;font-weight:700;padding:2px 7px;border-radius:10px;background:color-mix(in srgb, var(--orange) 8%, transparent);color:var(--orange)">PENDENTE</span>'}
               </div>
@@ -6802,7 +6810,7 @@ async function _juizAnalisar(i){
   }
   const jz=j[i];
   const el=document.getElementById('janalise-'+i);
-  if(el) el.innerHTML='<div style="padding:14px 18px;text-align:center;font-size:12px;color:var(--accent)"><div style="font-size:14px;margin-bottom:8px;animation:spin 1s linear infinite">🔄</div>Analisando perfil decisório de <strong>'+jz.nome+'</strong>...<br><span style="font-size:10px;color:var(--text3)">Cruzando jurisprudência, decisões e padrões...</span></div>';
+  if(el) el.innerHTML='<div style="padding:14px 18px;text-align:center;font-size:12px;color:var(--accent)"><div style="font-size:14px;margin-bottom:8px;animation:spin 1s linear infinite">🔄</div>Analisando perfil decisório de <strong>'+lexEscape(jz.nome)+'</strong>...<br><span style="font-size:10px;color:var(--text3)">Cruzando jurisprudência, decisões e padrões...</span></div>';
   
   try {
     const tokA = (typeof getAuthToken==='function') ? getAuthToken() : (localStorage.getItem('cam_jwt')||'');
@@ -7850,7 +7858,7 @@ async function _pAnal(file){
     if(re){
       re.style.display='block';
       re.innerHTML='✅ <strong>Análise concluída</strong><br>'
-        + (dados.nome_cliente?`👤 <b>Cliente:</b> ${dados.nome_cliente}<br>`:'')
+        + (dados.nome_cliente?`👤 <b>Cliente:</b> ${lexEscape(dados.nome_cliente)}<br>`:'')
         + (dados.autor?`⚖️ <b>Autor:</b> ${dados.autor}<br>`:'')
         + (dados.reu?`🛡️ <b>Réu:</b> ${dados.reu}<br>`:'')
         + (dados.numero_processo?`🔢 <b>Nº:</b> ${dados.numero_processo}<br>`:'')
@@ -8477,7 +8485,7 @@ async function _pDistr(id){
   if(['Tributário','Tributário Municipal','Administrativo'].includes(c.area) || c.tipo==='administrativo') setorSugerido='administrativo';
   ov.innerHTML=`<div style="background:var(--surface);border:1px solid var(--border2);border-radius:16px;padding:24px;max-width:440px;width:100%">
     <div style="font-family:Arial,Helvetica,sans-serif;font-size:18px;font-weight:700;margin-bottom:4px;color:var(--text)">📤 Distribuir Processo</div>
-    <div style="font-size:12px;color:var(--text3);margin-bottom:16px">${c.nome} · ${areaInfo}</div>
+    <div style="font-size:12px;color:var(--text3);margin-bottom:16px">${lexEscape(c.nome)} · ${areaInfo}</div>
     <div style="display:flex;flex-direction:column;gap:14px">
       <div>
         <label style="font-size:11px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:1px;display:block;margin-bottom:6px">Setor de destino</label>
@@ -8564,13 +8572,13 @@ async function _pDet(id){
   ov.innerHTML=`<div style="background:var(--surface);border-radius:16px;width:100%;max-width:560px;max-height:90vh;overflow-y:auto;padding:22px">
     <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:14px">
       <div style="flex:1">
-        <div style="font-family:Arial,Helvetica,sans-serif;font-size:18px;font-weight:700;color:var(--text)">${c.nome}</div>
+        <div style="font-family:Arial,Helvetica,sans-serif;font-size:18px;font-weight:700;color:var(--text)">${lexEscape(c.nome)}</div>
         <div style="font-size:12px;color:var(--text3);margin-top:3px">${c.tipo||'—'} · ${c.area||'—'} ${al?'· '+al:''}</div>
       </div>
       <span style="font-size:11px;font-weight:700;padding:4px 12px;border-radius:20px;background:${stCor[c.status]||'var(--text3)'}22;color:${stCor[c.status]||'var(--text3)'};flex-shrink:0">${stLabel[c.status]||c.status||'—'}</span>
     </div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:12px;margin-bottom:14px">
-      <div style="background:var(--surface2);border-radius:8px;padding:10px"><div style="color:var(--text3);font-size:10px;margin-bottom:2px">👥 Partes</div><strong>${c.partes||'—'}</strong></div>
+      <div style="background:var(--surface2);border-radius:8px;padding:10px"><div style="color:var(--text3);font-size:10px;margin-bottom:2px">👥 Partes</div><strong>${lexEscape(c.partes||'—')}</strong></div>
       <div style="background:var(--surface2);border-radius:8px;padding:10px"><div style="color:var(--text3);font-size:10px;margin-bottom:2px">🏛️ Tribunal</div><strong>${c.tribunal||'—'}</strong></div>
       <div style="background:var(--surface2);border-radius:8px;padding:10px"><div style="color:var(--text3);font-size:10px;margin-bottom:2px">📅 Previsão</div><strong>${c.previsao||'Sem previsão'}</strong></div>
       <div style="background:var(--surface2);border-radius:8px;padding:10px"><div style="color:var(--text3);font-size:10px;margin-bottom:2px">💰 Valor</div><strong>${c.valor?'R$ '+Number(c.valor).toLocaleString('pt-BR'):'—'}</strong></div>
@@ -8720,7 +8728,7 @@ function _periciaRenderDocsList(){
   const docs = window._periciaState.docs||[];
   if(!docs.length) return '<div style="color:var(--text2);">Nenhum documento anexado.</div>';
   return docs.map((d,i)=>`<div style="padding:6px 8px;background:var(--bg);border-radius:6px;margin-bottom:4px;display:flex;justify-content:space-between;align-items:center;">
-    <span>📎 ${d.nome} <span style="color:var(--text2);font-size:11px;">(${(d.texto||'').length} car)</span> <span style="font-size:11px;color:${d.verificado?'#10b981':'#f59e0b'};">${d.verificado?'✓ verificado':'⚠ pendente'}</span></span>
+    <span>📎 ${lexEscape(d.nome)} <span style="color:var(--text2);font-size:11px;">(${(d.texto||'').length} car)</span> <span style="font-size:11px;color:${d.verificado?'#10b981':'#f59e0b'};">${d.verificado?'✓ verificado':'⚠ pendente'}</span></span>
     <button onclick="_periciaRmDoc(${i})" style="background:transparent;border:none;color:var(--red-soft);cursor:pointer;">✕</button>
   </div>`).join('');
 }
@@ -8824,7 +8832,7 @@ function _periciaRenderTriagem(){
   r.innerHTML = `
   <div style="background:var(--card);padding:14px;border-radius:10px;border:1px solid var(--border);margin-bottom:12px;">
     <div style="font-weight:700;margin-bottom:8px;">Conferência dos documentos</div>
-    ${ver.length?`<div style="margin-bottom:8px;"><b>Verificação de legibilidade:</b><ul style="margin:4px 0 0 16px;">${ver.map(v=>`<li>${v.nome||'?'} — ${v.legivel?'✅':'❌'} (${v.qualidade||'?'}) ${v.paginas_legiveis||0}/${v.paginas_total||0}pg ${v.motivo?('- '+v.motivo):''}</li>`).join('')}</ul></div>`:''}
+    ${ver.length?`<div style="margin-bottom:8px;"><b>Verificação de legibilidade:</b><ul style="margin:4px 0 0 16px;">${ver.map(v=>`<li>${lexEscape(v.nome||'?')} — ${v.legivel?'✅':'❌'} (${v.qualidade||'?'}) ${v.paginas_legiveis||0}/${v.paginas_total||0}pg ${v.motivo?('- '+v.motivo):''}</li>`).join('')}</ul></div>`:''}
     <div style="margin-bottom:8px;"><b>Tipo sugerido:</b> ${t.tipo_pericia_sugerido||'?'} — <i>${t.justificativa_tipo||''}</i></div>
     <div style="margin-bottom:8px;"><b>Pronto para perícia:</b> ${t.pronto_para_pericia?'<span style=color:#10b981>SIM</span>':'<span style=color:#f59e0b>NAO — '+(t.motivo||'faltam docs')+'</span>'}</div>
     ${recebidos.length?`<div style="margin-bottom:8px;"><b>Docs recebidos:</b><ul style="margin:4px 0 0 16px;">${recebidos.map(d=>`<li>${d.doc||'?'} — ${d.descricao||''} <span style="color:var(--text2);">(${d.relevancia||'?'})</span></li>`).join('')}</ul></div>`:''}
@@ -9472,7 +9480,7 @@ async function enviarGestorWeb() {
       processo_id: _gestorProcAtual.id,
       mensagem: txt,
       historico: _gestorHist.slice(-8)
-    });
+    }, 240000); // a conversa usa ferramentas e pode levar minutos
     document.getElementById('gestor-pensando')?.remove();
     if(d.error) throw new Error(d.error);
 
@@ -9771,7 +9779,7 @@ async function enviarChat(){
   if(_enc && _verboBusca && _txtL.length > 4){
     const btDiv=document.createElement('div');
     btDiv.style.cssText='display:flex;gap:8px;padding:4px 0 8px;flex-wrap:wrap';
-    btDiv.innerHTML='<span style="font-size:12px;color:var(--text2);">🔍 '+_enc.nome+' encontrado</span>'
+    btDiv.innerHTML='<span style="font-size:12px;color:var(--text2);">🔍 '+lexEscape(_enc.nome)+' encontrado</span>'
       +'<button onclick="fecharChat();abrirProc('+_enc.id+')" style="background:var(--accent);border:none;border-radius:6px;padding:7px 14px;color:#fff;font-size:12px;cursor:pointer;font-weight:700">→ Abrir processo</button>';
     document.getElementById('chat-msgs').appendChild(btDiv);
     document.getElementById('chat-msgs').scrollTop=99999;
@@ -10893,7 +10901,7 @@ function renderDocsDivida() {
     const icone = d.nome.endsWith('.pdf') ? '📄' : d.nome.match(/\.(jpg|jpeg|png|gif)$/i) ? '🖼️' : d.nome.match(/\.(xls|xlsx|csv)$/i) ? '📊' : '📋';
     return `<div style="display:flex;align-items:center;gap:8px;padding:6px 10px;background:var(--surface);border:1px solid var(--border);border-radius:6px;margin-bottom:4px;font-size:12px">
       <span>${icone}</span>
-      <span style="flex:1;font-weight:600">${d.nome}</span>
+      <span style="flex:1;font-weight:600">${lexEscape(d.nome)}</span>
       <span style="color:var(--text3);font-size:10px">${tamanho}</span>
       <button onclick="removerDocDivida(${i})" style="background:none;border:none;color:var(--red);cursor:pointer;font-size:14px" title="Remover">✕</button>
     </div>`;
@@ -11939,23 +11947,23 @@ function _epRegistrarAndamento(procId, acao, titulo, tipo){
     if(!ps[idx].pecasProduzidas) ps[idx].pecasProduzidas = [];
     ps[idx].pecasProduzidas.unshift({
       id: Date.now(),
-      tipo: tipo||'Peca Juridica',
-      titulo: titulo||tipo||'Peca',
+      tipo: tipo||'Peça jurídica',
+      titulo: titulo||tipo||'Peça',
       data: new Date().toLocaleDateString('pt-BR'),
       acao: acao,
       exportado_em: new Date().toISOString()
     });
     if(!ps[idx].andamentos) ps[idx].andamentos = [];
     const descAcao = {
-      baixado_docx:'Peca baixada em DOCX',
-      baixado_pdf:'Peca baixada em PDF',
-      enviado_email:'Peca enviada por email',
-      enviado_whatsapp:'Peca enviada por WhatsApp',
-      aberto_word:'Peca aberta no Word'
-    }[acao] || ('Peca exportada ('+acao+')');
+      baixado_docx:'Peça baixada em DOCX',
+      baixado_pdf:'Peça baixada em PDF',
+      enviado_email:'Peça enviada por e-mail',
+      enviado_whatsapp:'Peça enviada por WhatsApp',
+      aberto_word:'Peça aberta no Word'
+    }[acao] || ('Peça exportada ('+acao+')');
     ps[idx].andamentos.unshift({
       data: hojeLocal(),
-      txt: descAcao+': '+(titulo||tipo||'Peca')
+      txt: descAcao+': '+(titulo||tipo||'Peça')
     });
     saveProcs(ps);
     try { if(typeof sincronizarComBot==='function') sincronizarComBot(); } catch(e){}
@@ -12085,7 +12093,7 @@ async function _epAbrirNoWord(){
 
 async function _epEnviarEmail(){
   const to = (document.getElementById('ep-email-to')?.value||'').trim();
-  if(!to || !/.+@.+\..+/.test(to)){ _epSetStatus('Informe um email valido.','var(--red)'); return; }
+  if(!to || !/.+@.+\..+/.test(to)){ _epSetStatus('Informe um e-mail válido.','var(--red)'); return; }
   const btn = document.getElementById('ep-btn-email');
   if(btn){ btn.disabled=true; btn.textContent='⏳ Enviando...'; }
   try {
@@ -12102,19 +12110,21 @@ async function _epEnviarEmail(){
       })
     });
     const j = await resp.json().catch(()=>({}));
-    if(!resp.ok || j.error){
+    // Andamento "Peça enviada por e-mail" só com a confirmação do servidor. Sem SMTP, o LEX só
+    // abre o programa de e-mail do aparelho: não dá para saber se a mensagem saiu.
+    if(!resp.ok || j.error || j.ok===false){
       if(resp.status===501 || /nodemailer/i.test(j.error||'') || /smtp/i.test(j.error||'') || /configur/i.test(j.error||'')){
         const body = encodeURIComponent((_ep_cache.conteudo||'').slice(0,4000));
-        const subj = encodeURIComponent(_ep_cache.titulo||'Peca Juridica');
+        const subj = encodeURIComponent(_ep_cache.titulo||'Peça jurídica');
         window.location.href = 'mailto:'+encodeURIComponent(to)+'?subject='+subj+'&body='+body;
-        _epSetStatus('SMTP nao configurado. Abrindo cliente de email local...','var(--orange)');
+        _epSetStatus('O servidor não tem e-mail configurado. Abri o seu programa de e-mail: confira e envie por lá (o LEX não registra este envio).','var(--orange)');
       } else {
-        throw new Error(j.error||('HTTP '+resp.status));
+        throw new Error(j.error||('O servidor respondeu com erro '+resp.status));
       }
     } else {
-      _epSetStatus('✓ Email enviado para '+to,'var(--accent)');
+      _epSetStatus('✓ E-mail enviado para '+to,'var(--accent)');
+      _epRegistrarAndamento(_ep_cache.procId,'enviado_email',_ep_cache.titulo,_ep_cache.tipo);
     }
-    _epRegistrarAndamento(_ep_cache.procId,'enviado_email',_ep_cache.titulo,_ep_cache.tipo);
   } catch(e){ _epSetStatus('Erro: '+e.message,'var(--red)'); }
   finally { if(btn){ btn.disabled=false; btn.textContent='📧 Enviar'; } }
 }
@@ -12340,7 +12350,7 @@ async function enviarMsgAgenda(dest, nome, canal){
     const tk = getAuthToken()||'';
     let destino = dest;
     if(canal==='whatsapp'){
-      const numLimpo = dest.replace(/\\D/g,'');
+      const numLimpo = String(dest).replace(/\D/g,'');
       destino = (numLimpo.startsWith('55') ? numLimpo : '55'+numLimpo) + '@s.whatsapp.net';
     }
     const r = await fetchComTimeout(SERVIDOR+'/api/mensagens/enviar',{
@@ -13224,7 +13234,7 @@ RETORNE APENAS O JSON ABAIXO, SEM TEXTO ANTES OU DEPOIS:
       const icone = json.processo_desatualizado ? '🔄' : '🔗';
       html += '<div style="background:var(--surface2);border:1px solid '+corStatus+'33;border-top:none;padding:10px 14px;">';
       html += '<div style="font-size:12px;color:'+corStatus+';font-weight:700;">'+icone+' Processo encontrado no LEX</div>';
-      html += '<div style="font-size:12px;color:var(--text);margin-top:2px;">'+procExistente.nome+'</div>';
+      html += '<div style="font-size:12px;color:var(--text);margin-top:2px;">'+lexEscape(procExistente.nome)+'</div>';
       html += '<div style="font-size:11px;color:var(--text3);">'+(procExistente.numero||'sem número')+'</div>';
       if(json.processo_desatualizado){
         html += '<div style="font-size:11px;color:var(--orange);margin-top:4px;">Este PDF tem informação mais nova que o processo</div>';

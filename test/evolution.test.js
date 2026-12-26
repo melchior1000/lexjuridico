@@ -228,7 +228,8 @@ test('email com anexo é montado localmente, sem envio SMTP', async () => {
 test('marcadores de chat não executam escrita para secretaria', async () => {
   // O teste do handler comprova que o perfil real chega ao executor.
   let perfilRecebido;
-  const app=setup({MODELO_MID:'test-model',ia:async () => '[ATUALIZAR:1:status:ATIVO]',
+  // O prompt de sistema agora é sempre o do servidor (sysAssessor); o system da tela não o substitui.
+  const app=setup({MODELO_MID:'test-model',sysAssessor:() => 'prompt do servidor',ia:async () => '[ATUALIZAR:1:status:ATIVO]',
     _processarMarcadoresChat:async (texto,perfil) => {perfilRecebido=perfil;return [];}});
   assert.equal((await app.request('/api/chat',app.token('secretaria'),{messages:[{role:'user',content:'teste'}],system:'teste'},'POST')).status,200);
   assert.equal(perfilRecebido,'secretaria');

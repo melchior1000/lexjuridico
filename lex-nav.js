@@ -176,5 +176,5 @@
   document.addEventListener('click', () => setTimeout(filtrarPorPerfil, 0), true);
 
   // Exposto para testes e para outras telas.
-  w.lexNav = {rotas: ROTAS.map(r => ({...r, tela: undefined})), apelidos: {...APELIDOS}, resolver: id => (resolver(id) || {}).id || null, ir, instalar};
+  w.lexNav = {rotas: ROTAS.map(r => ({...r, tela: undefined})), apelidos: {...APELIDOS}, resolver: id => (resolver(id) || {}).id || null, ir, instalar, admin};
 })();
