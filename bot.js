@@ -891,6 +891,9 @@ function _djenOabsRuntime(){
   return _oabsLigadas();
 }
 require('./lib/djen-monitor').setOabsProvider(_oabsLigadas);
+// O DJEN recusa servidor fora do Brasil: a leitura passa por São Paulo (lib/djen-passagem.js).
+const djenPassagem=process.env.LEX_DJEN_DIRETO==='1'?null:require('./lib/djen-passagem').createPassagem();
+require('./lib/djen').usarPassagem(djenPassagem);
 // Segunda rede do Diário: o nome do advogado informado junto com a OAB (DJEN_NOMES tem prioridade).
 require('./lib/djen-monitor').setNomesProvider(()=>{const cfg=_configRuntime?.pje||{};return[...(Array.isArray(cfg.nomes)?cfg.nomes:[]),cfg.oab_nome].filter(Boolean)});
 const lexOab={
@@ -10799,6 +10802,18 @@ const server = http.createServer(async (req, res) => {
   if(url==='/health/versao') {
     res.writeHead(200,{'Content-Type':'application/json',..._corsOriginHeader(req)});
     res.end(JSON.stringify({ok:true,commit:require('./lib/hospedagem').commitNoAr(),hospedagem:require('./lib/hospedagem').nomeHospedagem(),ensaio:LEX_ENSAIO,iniciado_em:new Date(Date.now()-process.uptime()*1000).toISOString()}));
+    return;
+  }
+
+  // A função de São Paulo pergunta se o recibo da leitura do Diário é deste servidor. Responde só
+  // sim ou não, vale uma vez e não mostra dado nenhum (lib/djen-passagem.js).
+  if(url==='/api/djen/recibo') {
+    let ok=false;
+    if(req.method==='POST'&&djenPassagem){
+      try{const b=await lerBody(req);ok=djenPassagem.conferir(b?.recibo,b?.pedido)}catch{ok=false}
+    }
+    res.writeHead(ok?200:403,{'Content-Type':'application/json','Cache-Control':'no-store'});
+    res.end(JSON.stringify({ok}));
     return;
   }
 
