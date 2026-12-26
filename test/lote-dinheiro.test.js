@@ -398,12 +398,6 @@ test('13. Peça "Enviar por e-mail": andamento só quando o servidor confirma; t
 });
 
 // ── 14. Celular: o "Mais" leva a todas as telas ──────────────────────────────
-function bootNav(window) {
-  const doc = {readyState: 'complete', getElementById: () => null, querySelectorAll: () => [], addEventListener() {}, head: {appendChild() {}}, createElement: () => ({})};
-  window.addEventListener ||= () => {};
-  vm.runInNewContext(ler('lex-nav.js'), {window, document: doc, location: {hash: ''}, history: {replaceState() {}}, setTimeout: () => 0, console}, {filename: 'lex-nav.js'});
-  return window;
-}
 test('15b. Salvar do formulário antigo grava no servidor e só diz "salvas" com o OK dele', async () => {
   const ini = IDX.includes('async function salvarEscritorio(') ? 'async function salvarEscritorio(' : 'function salvarEscritorio(';
   const fn = entre(IDX, ini, '\n// ── SISTEMA PIX');
