@@ -281,11 +281,14 @@ const PJE_CONFIG = {
   auto_consulta: true
 };
 
-const AUTH_SECRET = process.env.AUTH_SECRET || CRYPTO.randomBytes(32).toString('hex');
-// Em produção (Render/NODE_ENV=production) sem AUTH_SECRET, cada reinício gera
-// um segredo novo e derruba TODAS as sessões. Avisa alto, mas não derruba o deploy.
-if(!process.env.AUTH_SECRET && (process.env.NODE_ENV === 'production' || process.env.RENDER)) {
-  console.error('\x1b[31m[LEX][SEGURANÇA] AUTH_SECRET não definido em produção: o segredo das sessões está sendo gerado a cada reinício e todos os logins caem quando o servidor reinicia. Defina AUTH_SECRET (mínimo 32 bytes aleatórios) nas variáveis de ambiente — veja config/lex.env.example.\x1b[0m');
+let AUTH_SECRET = process.env.AUTH_SECRET || CRYPTO.randomBytes(32).toString('hex');
+// Sem AUTH_SECRET, cada reinício geraria um segredo novo e derrubaria TODAS as sessões.
+// Por isso, no boot, o LEX lê (ou cria na primeira vez) o segredo guardado no banco
+// (lib/segredo-sessao.js). Só avisa em vermelho se nem isso der certo — sem derrubar o deploy.
+function _avisarSegredoTemporarioLex(motivo) {
+  if(process.env.AUTH_SECRET || !(process.env.NODE_ENV === 'production' || process.env.RENDER)) return false;
+  console.error('\x1b[31m[LEX][SEGURANÇA] AUTH_SECRET não definido e não foi possível usar o segredo guardado no banco'+(motivo?' ('+motivo+')':'')+': o segredo das sessões está sendo gerado a cada reinício e todos os logins caem quando o servidor reinicia. Defina AUTH_SECRET (mínimo 32 bytes aleatórios) nas variáveis de ambiente — veja config/lex.env.example.\x1b[0m');
+  return true;
 }
 const AUTH_IDLE_MS = 30 * 60 * 1000; // 30 min sem atividade invalida token (requisito do titular)
 
@@ -733,7 +736,10 @@ let ESCRITORIO = {
 };
 
 let processos = [];
-let processosVersao = 0;            // ⬅ NOVO: timestamp da última atualização (sync entre aparelhos)
+let processosVersao = 0;
+// Como a lista estava na última vez que memória e banco bateram: serve para saber se há mudança
+// só na memória e, se o banco andou, juntar processo por processo (lib/process-merge.js).
+let processosBaseJson = '[]';            // ⬅ NOVO: timestamp da última atualização (sync entre aparelhos)
 let processosUltimoAparelho = '';   // quem fez a última escrita (pra debug)
 const _configRuntime = {
   whatsapp: {...WHATSAPP_CONFIG},
@@ -796,6 +802,7 @@ const sbRaw = createSupabaseRequest({url: SB_URL, key: SB_KEY, https});
 const processStore = new ProcessStore(sbRaw, {onCommit:(rows,version,device)=>{
   processos.splice(0,processos.length,...rows);
   processosVersao=version;
+  processosBaseJson=JSON.stringify(rows);
   processosUltimoAparelho=device||'lex';
   _sseNotificar('processos_atualizados',{versao:version,total:rows.length,aparelho:device});
 }});
@@ -9290,8 +9297,24 @@ function _bumpProcessos(quem) {
 
 function _alertarProcessosParados() { return Workflow.summary(processos); }
 async function _persistirProcessosCache() {
-  const result=await processStore.replace(structuredClone(processos),processosVersao,processosUltimoAparelho);
-  return {ok:true,versao:result.version};
+  const nossos=structuredClone(processos);
+  // Nada mudou só na memória: não regrava. Isso também evita que, na troca de versão, a cópia
+  // que está saindo grave por cima e deixe a cópia nova com a versão velha na memória.
+  if(JSON.stringify(nossos)===processosBaseJson) return {ok:true,versao:processosVersao,semMudanca:true};
+  try {
+    const result=await processStore.replace(nossos,processosVersao,processosUltimoAparelho);
+    return {ok:true,versao:result.version};
+  } catch(e) {
+    if(e.status!==409) throw e;
+    // O banco andou (outro aparelho ou a cópia anterior do servidor): junta processo por processo
+    // em vez de perder a mudança que só existe na memória.
+    const base=JSON.parse(processosBaseJson);
+    let info={aplicadas:0,conflitos:0};
+    const r=await processStore.mutate(ps=>{const m=require('./lib/process-merge').mesclarProcessos(base,nossos,ps);info=m;ps.splice(0,ps.length,...m.processos);},processosUltimoAparelho);
+    processos.splice(0,processos.length,...r.processes);processosVersao=r.version;processosBaseJson=JSON.stringify(r.processes);
+    console.warn('[Lex] Banco tinha versão mais nova; mudanças juntadas: '+info.aplicadas+(info.conflitos?' (conflitos: '+info.conflitos+', ficou a mudança deste servidor)':'')+'.');
+    return {ok:true,versao:r.version,mesclado:true};
+  }
 }
 
 async function adapterTelegram(msg) {
@@ -11067,7 +11090,7 @@ const server = http.createServer(async (req, res) => {
     if(!validarToken(getToken(req))) { res.writeHead(401,CORS);res.end(JSON.stringify({error:'Não autenticado'}));return; }
     try {
       const state=await processStore.read();
-      processos.splice(0,processos.length,...state.processes);processosVersao=state.version;
+      processos.splice(0,processos.length,...state.processes);processosVersao=state.version;processosBaseJson=JSON.stringify(state.processes);
       res.writeHead(200,CORS);res.end(JSON.stringify({processos,total:processos.length,versao:state.version,
         ultimo_aparelho:state.device,contagens:Workflow.summary(processos),fonte:'banco'}));
     } catch(e) {res.writeHead(503,CORS);res.end(JSON.stringify({error:'Não foi possível confirmar os dados no banco. A cópia local foi preservada.'}));}
@@ -14368,11 +14391,18 @@ function _formatarHorasMinutos(mins) {
 }
 
 async function bootInicio() {
+  if(!process.env.AUTH_SECRET) {
+    try {
+      const r=await require('./lib/segredo-sessao').carregarSegredoSessao({request:sbReq});
+      AUTH_SECRET=r.segredo;
+      console.log('[LEX] Segredo das sessões '+(r.origem==='criado'?'criado e guardado no banco':'lido do banco')+': os logins não caem mais quando o servidor reinicia.');
+    } catch(e) { _avisarSegredoTemporarioLex(e.message); }
+  }
   try {
     const profile=(await recordStore.read('lex_office'))?.value;
     if(profile){officeProfile=profile;ESCRITORIO={...ESCRITORIO,...profile};officeIdentity.setOfficeProfile(ESCRITORIO);}
     const state=await processStore.read();
-    processos.splice(0,processos.length,...state.processes);processosVersao=state.version;
+    processos.splice(0,processos.length,...state.processes);processosVersao=state.version;processosBaseJson=JSON.stringify(state.processes);
     processosUltimoAparelho=state.device||'banco';
     console.log('Boot: '+processos.length+' processos; versão '+processosVersao);
   } catch(e) { console.error('Banco indisponível; sincronização bloqueada até recuperação.'); }
