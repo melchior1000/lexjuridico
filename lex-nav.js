@@ -21,37 +21,38 @@
   // primeiro e a antiga como reserva, para nunca abrir tela em branco.
   const ROTAS = [
     // Dia a dia
-    {id: 'painel',          titulo: 'LEX',                    grupo: 'dia',      icone: '◈', tela: () => call('lexChat') || call('lexHome') || call('renderPainel')},
-    {id: 'processos',       titulo: 'Processos',              grupo: 'dia',      icone: '⊞', tela: () => call('lexProcessos') || call('renderProcessos')},
-    {id: 'prazos',          titulo: 'Prazos',                 grupo: 'dia',      icone: '◷', tela: () => call('lexPrazos') || call('renderPrazos')},
-    {id: 'recibos',         titulo: 'O que o LEX fez hoje',   grupo: 'dia',      icone: '✓', tela: () => call('lexRecibos')},
-    // Tarefas e recepção continuam existindo, mas o dia a dia passa pela Conversa: ficam em "Mais".
-    {id: 'trabalho',        titulo: 'Tarefas',                grupo: 'mais',     icone: '☑', tela: () => call('lexTarefas') || call('renderTrabalho')},
-    {id: 'recepcao',        titulo: 'Recepção',               grupo: 'mais',     icone: '📥', tela: () => call('renderRecepcaoLex')},
+    {id: 'painel',          titulo: 'Início',                 grupo: 'dia', tela: () => call('lexHome') || call('renderPainel')},
+    {id: 'lex',             titulo: 'LEX',                    grupo: 'dia', tela: () => call('lexChat')},
+    {id: 'publicacoes',     titulo: 'Publicações',            grupo: 'dia', tela: () => call('lexPublicacoes')},
+    {id: 'conversas',       titulo: 'Conversas',              grupo: 'dia', tela: () => call('lexChannel', 'all')},
+    {id: 'prazos',          titulo: 'Prazos',                 grupo: 'dia', tela: () => call('lexPrazos') || call('renderPrazos')},
+    {id: 'processos',       titulo: 'Processos',              grupo: 'dia', tela: () => call('lexProcessos') || call('renderProcessos')},
+    // Fora do Início, sem perder nada: seguem em "Todas as telas" e no menu lateral.
+    {id: 'recibos',         titulo: 'O que o LEX fez hoje',   grupo: 'mais', tela: () => call('lexRecibos')},
+    {id: 'trabalho',        titulo: 'Tarefas',                grupo: 'mais', tela: () => call('lexTarefas') || call('renderTrabalho')},
+    {id: 'recepcao',        titulo: 'Recepção',               grupo: 'mais', tela: () => call('renderRecepcaoLex')},
     // Produção jurídica
-    {id: 'peticao',         titulo: 'Peças',                  grupo: 'producao', icone: '✎', tela: () => call('openCommercialProduction', 'peticao') || call('renderPeticao')},
-    {id: 'pericia',         titulo: 'Perícia',                grupo: 'producao', icone: '🔬', tela: () => call('openCommercialProduction', 'pericia') || call('renderPericia')},
-    {id: 'juris',           titulo: 'Jurisprudência',         grupo: 'producao', icone: '⚖', tela: () => call('renderJuris')},
-    {id: 'juizes',          titulo: 'Padrão decisório',       grupo: 'producao', icone: '◉', tela: () => call('renderJuizes')},
+    {id: 'peticao',         titulo: 'Peças',                  grupo: 'producao', tela: () => call('openCommercialProduction', 'peticao') || call('renderPeticao')},
+    {id: 'pericia',         titulo: 'Perícia',                grupo: 'producao', tela: () => call('openCommercialProduction', 'pericia') || call('renderPericia')},
+    {id: 'juris',           titulo: 'Jurisprudência',         grupo: 'producao', tela: () => call('renderJuris')},
+    {id: 'juizes',          titulo: 'Perfil do julgador',      grupo: 'producao', tela: () => call('renderJuizes')},
     // Mais telas (recolhidas por padrão)
-    {id: 'autuacao',        titulo: 'Autuação (casos novos)', grupo: 'mais',     icone: '🗂', tela: () => call('renderAutuacao')},
-    {id: 'processos_admin', titulo: 'Processos administrativos', grupo: 'mais',  icone: '▣', tela: () => call('renderProcessosAdministrativos')},
-    {id: 'preparacao',      titulo: 'Em preparação',          grupo: 'mais',     icone: '⋯', tela: () => call('renderPreparacao')},
-    {id: 'calendario',      titulo: 'Calendário',             grupo: 'mais',     icone: '📅', tela: () => call('renderCalendario')},
-    {id: 'agenda',          titulo: 'Contatos',               grupo: 'mais',     icone: '📇', tela: () => call('renderAgenda')},
-    {id: 'mensagens',       titulo: 'Histórico de mensagens', grupo: 'mais',     icone: '💬', tela: () => call('renderCentralMensagens')},
-    {id: 'estatisticas',    titulo: 'Estatísticas',           grupo: 'mais',     icone: '◎', tela: () => call('renderEstatisticas')},
+    {id: 'autuacao',        titulo: 'Casos novos', grupo: 'mais', tela: () => call('renderAutuacao')},
+    {id: 'processos_admin', titulo: 'Processos administrativos', grupo: 'mais', tela: () => call('renderProcessosAdministrativos')},
+    {id: 'preparacao',      titulo: 'Em preparação',          grupo: 'mais', tela: () => call('renderPreparacao')},
+    {id: 'calendario',      titulo: 'Agenda',                 grupo: 'mais', tela: () => call('renderCalendario')},
+    {id: 'agenda',          titulo: 'Clientes e contatos',              grupo: 'mais', tela: () => call('renderAgenda')},
+    {id: 'mensagens',       titulo: 'Histórico de mensagens', grupo: 'mais', tela: () => call('renderCentralMensagens')},
+    {id: 'estatisticas',    titulo: 'Estatísticas',           grupo: 'mais', tela: () => call('renderEstatisticas')},
     // Configuração (somente administrador)
-    // "Meu escritório" / "Configurações": o formulário que grava no servidor (office-ui-base.js);
-    // o quadro de agentes (lexEscritorio) segue no atalho "Setores" da conversa e fica de reserva.
-    {id: 'escritorio',      titulo: 'Meu escritório',         grupo: 'config',   icone: '⌂', admin: true, tela: () => call('renderEscritorio') || call('lexEscritorio')},
-    {id: 'whatsapp',        titulo: 'WhatsApp',               grupo: 'config',   icone: '📱', admin: true, tela: () => call('renderWhatsappCanal')},
-    {id: 'telegram',        titulo: 'Telegram',               grupo: 'config',   icone: '✈', admin: true, tela: () => call('renderTelegram')},
-    {id: 'pje',             titulo: 'PJe e fontes',           grupo: 'config',   icone: '🔗', admin: true, tela: () => call('renderFontesProcessos')},
-    {id: 'senhas',          titulo: 'Senhas e acesso',        grupo: 'config',   icone: '🔑', admin: true, tela: () => call('renderGestaoSenhas')}
+    {id: 'escritorio',      titulo: 'Escritório',             grupo: 'config', admin: true, tela: () => call('lexEscritorio') || call('renderEscritorio')},
+    {id: 'whatsapp',        titulo: 'Ajustes do WhatsApp',             grupo: 'config', admin: true, tela: () => call('renderWhatsappCanal')},
+    {id: 'telegram',        titulo: 'Ajustes do Telegram',             grupo: 'config', admin: true, tela: () => call('renderTelegram')},
+    {id: 'pje',             titulo: 'PJe e tribunais',         grupo: 'config', admin: true, tela: () => call('renderFontesProcessos')},
+    {id: 'senhas',          titulo: 'Senhas e acessos',       grupo: 'config', admin: true, tela: () => call('renderGestaoSenhas')}
   ];
   // Nomes antigos que continuam funcionando (links internos e favoritos).
-  const APELIDOS = {agentes: 'escritorio', inicio: 'painel', hoje: 'painel', home: 'painel', tarefas: 'trabalho', feito: 'recibos'};
+  const APELIDOS = {chat: 'lex', conversa: 'lex', diario: 'publicacoes', agentes: 'escritorio', inicio: 'painel', hoje: 'painel', home: 'painel', tarefas: 'trabalho', feito: 'recibos'};
   const PORID = Object.fromEntries(ROTAS.map(r => [r.id, r]));
 
   let atual = null;
@@ -135,8 +136,15 @@
 
   function filtrarPorPerfil() {
     estilo();
+    icones();
     const ehAdmin = admin();
     document.querySelectorAll('#sidebar [data-admin="1"]').forEach(el => { el.hidden = !ehAdmin; });
+  }
+
+  // Ícones do menu lateral: os mesmos das outras telas (lex-icones.js).
+  function icones() {
+    if (typeof w.lexIcone !== 'function') return;
+    document.querySelectorAll('#sidebar .nav-icon[data-ic]').forEach(e => { if (!e.firstElementChild) e.innerHTML = w.lexIcone(e.getAttribute('data-ic'), 19); });
   }
 
   let linkInicialUsado = false;

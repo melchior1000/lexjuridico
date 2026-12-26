@@ -25,13 +25,13 @@ function engine(){
 
 test('concierge preserva banco processual, 9 setores e especialistas essenciais',()=>{
   const src=fs.readFileSync('lex2-coordinator-ui.js','utf8');
-  assert.match(src,/Banco processual/);
+  assert.match(src,/Partes, andamentos, prazos, documentos e histórico de cada caso/);
   for(const setor of ['Recepção','Cadastro','Iniciais','Processos','Prazos','Peças','Perícia','Revisão','Concluídos'])assert.match(src,new RegExp(setor));
   for(const agente of ['Roteador','Cadastrador / Autuação','Cobrador','Assessor','Jurídico judicial','Jurídico administrativo','Pesquisa decisória','Pericial','PJe','Coordenador','Redação','Revisão','Controladoria','Documental'])assert.ok(src.includes(agente),agente+' está ausente');
-  assert.match(src,/14 agentes do LEX/);
+  assert.match(src,/Os 14 especialistas do LEX/);
   assert.match(src,/Análise do processo/);
-  assert.match(src,/Perfil \/ padrão decisório do magistrado/);
-  assert.match(src,/window\.lexHome=render/,'Início abre o LEX coordenador');
+  assert.match(src,/Perfil do julgador/);
+  assert.match(src,/window\.lexChat=render/,'a conversa abre o LEX');
   assert.match(src,/window\.lexMais=settings/,'Mais vira infraestrutura, não carteira antiga');
 });
 
@@ -47,7 +47,7 @@ test('sem crédito, tarefa de IA não é criada nem altera o processo',async()=>
     assert.equal(eng.submitted.length,0);
     assert.equal(db.snapshot()[0].office_stage,'processos');
     assert.match(out.message,/sem crédito/i);
-    assert.match(out.message,/não alterei o processo/i);
+    assert.match(out.message,/nada mudou no processo/i);
   }finally{if(old===undefined)delete process.env.LEX_AI_NO_CREDIT;else process.env.LEX_AI_NO_CREDIT=old}
 });
 
@@ -79,7 +79,7 @@ test('perfil do magistrado e jurisprudência explicam pausa por crédito sem err
       assert.equal(out.status,200);
       assert.equal(out.body.ia_estado,'sem_credito');
       assert.match(out.body.texto,/sem crédito/i);
-      assert.match(out.body.texto,/processo permanece intacto/i);
+      assert.match(out.body.texto,/nada mudou no processo/i);
     }
   }finally{if(old===undefined)delete process.env.LEX_AI_NO_CREDIT;else process.env.LEX_AI_NO_CREDIT=old}
 });

@@ -43,83 +43,84 @@ test('chat não exibe identidade manual como se fosse oficial',()=>{
     sessionStorage:{getItem:()=>null}
   });
   window.lexChat('x');
-  assert.match(host.innerHTML,/Processo 6002060-50\.2025\.4\.06\.3818 — dados a conferir/);
+  assert.match(host.innerHTML,/Processo 6002060-50\.2025\.4\.06\.3818, a conferir/);
   assert.doesNotMatch(host.innerHTML,/CEF — Execução vs\. Pessoa Errada|CEF vs\. Pessoa Errada/);
 });
 
-function home(api,processes=[]){
-  const nodes={};for(const key of ['h1','p','.lex-today-feedback','.lex-today-list'])nodes[key]={textContent:'',innerHTML:'',appendChild(){},addEventListener(type,fn){this[type]=fn}};
-  nodes['.lex-today-head']={querySelector:key=>nodes[key]};
-  const surface={isConnected:true,querySelector:key=>nodes[key]};
+function home(api,processes=[],extra={}){
+  // Tela falsa: cada seletor vira um nó que guarda o que foi escrito nele.
+  const nodes={},no=key=>nodes[key]||(nodes[key]={textContent:'',innerHTML:'',hidden:true});
+  const surface={isConnected:true,querySelector:no};
   const host={firstElementChild:surface,innerHTML:''};
   const window=boot('lex2-interface-core.js',{
-    window:{},lexApi:api,getProcs:()=>processes,
-    document:{readyState:'complete',body:{classList:{add(){}}},getElementById:()=>host,createElement:()=>({})}
+    window:{...extra},lexApi:api,getProcs:()=>processes,
+    document:{readyState:'complete',body:{classList:{add(){}}},getElementById:id=>id==='content'?host:null,createElement:()=>({})}
   });
-  return{window,nodes,surface};
+  return{window,nodes,surface,host};
 }
+const LIDO={ok:true,total:1,pendentes:[{djen_id:'d1',processo:'Caso Modelo',tipo:'Intimação',tribunal:'TJMG',prazo_proposto:'2027-02-10'}],leitura:{oabs:[{oab:'123456/MG',lida_hoje:true}]}};
 
-test('Home é conversa do LEX e não parede de cartões',async()=>{
+test('Início: os três trabalhos do LEX na frente, sem Doutor fixo e sem parede de cartões',async()=>{
   const ps=[
     {id:'legacy',nome:'CEF — Execução vs. Pessoa Errada',numero:'6002060-50.2025.4.06.3818',partes:'CEF vs. Pessoa Errada',status:'URGENTE',prazo:'27/03/2026'},
     {id:'ok',nome:'Caso confirmado',numero:'5004158-61.2024.8.13.0704',status:'ATIVO',last_court_sync_at:'2026-09-24T10:00:00Z',partes_verificadas_em:'2026-09-24T10:00:00Z'}
   ];
   const h=home(async path=>{
-    if(path==='/api/trabalho')return{tarefas:[],prazos:{cunhar:[],correndo:[]}};
+    if(path==='/api/trabalho')return{tarefas:[],prazos:{cunhar:[],correndo:[],todos:[{case_id:'legacy',prazo:'2026-12-30',days_to_due:5}]}};
     if(path==='/api/escritorio/oab')return{oabs:[],pje:{configurado:false,tribunais:[]}};
+    if(path==='/api/escritorio/intimacoes')return LIDO;
     return{contatos:[]};
-  },ps);
+  },ps,{lexNomeDaConta:()=>'Ana'});
   await h.window.lexHome();
-  const html=h.nodes['.lex-today-list'].innerHTML;
-  assert.match(h.nodes.h1.textContent,/conferindo/i);
-  assert.match(html,/2 processos/);
-  assert.match(html,/1 tem leitura oficial/);
-  assert.match(html,/1 processo com dados antigos ou manuais/);
-  assert.doesNotMatch(html,/CEF — Execução vs\. Pessoa Errada|CEF vs\. Pessoa Errada/,'Home não repete identidade sem fonte oficial');
-  assert.doesNotMatch(html,/<article|assuntos precisam de você|Prazo cadastrado vencido/);
+  const html=h.host.innerHTML;
+  assert.match(html,/(Bom dia|Boa tarde|Boa noite), Ana/);
+  assert.doesNotMatch(html,/Doutor|Dr\./);
+  const ordem=['lexAuditarInicio()','lexContaPrazo()','abrirPlanilhaDividaModal()'].map(x=>html.indexOf(x));
+  assert.ok(ordem.every(x=>x>0)&&ordem[0]<ordem[1]&&ordem[1]<ordem[2],'auditar, prazo e dívida, nesta ordem');
+  for(const x of ['lexPublicacoes()',"lexChannel('whatsapp')","lexChannel('telegram')"])assert.ok(html.includes(x),x+' à vista');
+  const prazos=h.nodes['[data-l="prazos"]'].innerHTML;
+  assert.match(prazos,/30\/12[\s\S]*Processo 6002060-50\.2025\.4\.06\.3818, a conferir[\s\S]*faltam 5 dias/);
+  assert.doesNotMatch(prazos,/Pessoa Errada/,'nome sem conferência no tribunal não aparece como oficial');
+  assert.equal(h.nodes['[data-n="publicacoes"]'].innerHTML,'1');
+  const falta=h.nodes['[data-l="avisos"]'].innerHTML;
+  assert.match(falta,/1 processo ainda não foi conferido no tribunal/);
+  assert.match(falta,/O PJe e o eproc não estão ligados/);assert.match(falta,/Nenhuma OAB ligada/);
 });
 
-test('Home deixa claro quando PJe e DJEN não estão ligados',async()=>{
-  const h=home(async path=>{
-    if(path==='/api/trabalho')return{tarefas:[],prazos:{cunhar:[],correndo:[]}};
-    if(path==='/api/escritorio/oab')return{oabs:[],pje:{configurado:false,faltando:['PJE_MNI_CPF','PJE_MNI_SENHA']}};
-    return{contatos:[]};
-  },[]);
-  await h.window.lexHome();
-  const html=h.nodes['.lex-today-list'].innerHTML;
-  assert.match(html,/PJe\/eproc ainda não está ligado/);
-  assert.match(html,/Diário \(DJEN\) ainda não está ligado/);
-  assert.match(html,/não vou fingir/i);
-});
-
-test('Home relata somente prazos do servidor e publicações pendentes como conferência',async()=>{
+test('avisos: prazo confirmado, publicação pendente, revisão, conversa e ligações, cada um com o seu texto',async()=>{
   const h=home(async path=>{
     if(path==='/api/trabalho')return{tarefas:[{id:'r1',status:'aguardando_revisao'}],prazos:{cunhar:[{djen_id:'d1'}],correndo:[{case_id:'p1',prazo:'2026-09-30',days_to_due:6}]}};
     if(path==='/api/escritorio/oab')return{oabs:[{oab:'123456',uf:'MG'}],pje:{configurado:true,tribunais:['TJMG']}};
     return{contatos:[{id:'c1',status:'novo'}]};
   },[]);
-  await h.window.lexHome();
-  const html=h.nodes['.lex-today-list'].innerHTML;
-  assert.match(html,/1 prazo oficial em acompanhamento/);
-  assert.match(html,/Há 1 intimação do Diário a tratar\. Eu não conto como prazo confirmado antes da sua decisão/);
-  assert.match(html,/1 entrega está aguardando sua revisão/);
-  assert.match(html,/1 conversa de cliente está em andamento/);
-  assert.match(html,/PJe\/eproc está configurado para: TJMG/);
-  assert.match(html,/Diário \(DJEN\) está ligado/);
+  const t=(await h.window.lexBriefing()).messages.map(m=>m.text).join('\n');
+  assert.match(t,/1 prazo confirmado em acompanhamento/);
+  assert.match(t,/1 publicação espera você\. Só vira prazo depois da sua confirmação/);
+  assert.match(t,/1 trabalho pronto para a sua revisão/);
+  assert.match(t,/1 conversa de cliente espera resposta/);
+  assert.match(t,/PJe e eproc ligados: TJMG/);
+  assert.match(t,/Diário de Justiça ligado a 1 OAB\./);
 });
 
-test('falha de leitura não vira mensagem de escritório em dia',async()=>{
+test('falha de leitura é dita no Início e nenhum número é inventado',async()=>{
   const h=home(async()=>{throw new Error('indisponível')},[]);
   await h.window.lexHome();
-  assert.match(h.nodes['.lex-today-feedback'].textContent,/Não consegui ler/);
-  assert.match(h.nodes['.lex-today-feedback'].textContent,/Não vou interpretar ausência de dado como ausência de problema/);
-  assert.doesNotMatch(h.nodes['.lex-today-list'].innerHTML,/Tudo em dia|Você está em dia/);
+  assert.match(h.nodes['.lex-inicio-falha'].innerHTML,/Não consegui ler[\s\S]*Falta de dado não quer dizer falta de pendência/);
+  for(const n of ['publicacoes','whatsapp','telegram'])assert.equal(h.nodes['[data-n="'+n+'"]'].innerHTML,'?');
+  assert.match(h.nodes['[data-l="prazos"]'].innerHTML,/Não consegui ler agora/);
 });
 
-test('resposta tardia da Home não atualiza tela abandonada',async()=>{
+test('Diário ainda não lido hoje: zero publicações não vira "nada a fazer"',async()=>{
+  const com=async leitura=>{const h=home(async path=>path==='/api/escritorio/intimacoes'?{ok:true,total:0,pendentes:[],leitura}:path==='/api/trabalho'?{tarefas:[],prazos:{cunhar:[],correndo:[]}}:{contatos:[],oabs:[]});await h.window.lexHome();return h.nodes['[data-l="publicacoes"]'].innerHTML};
+  assert.match(await com({oabs:[{oab:'1/MG',lida_hoje:false}]}),/ainda não foi lido hoje/);
+  assert.match(await com({oabs:[]}),/ainda não foi lido hoje/);
+  assert.match(await com({oabs:[{oab:'1/MG',lida_hoje:true}]}),/Diário lido hoje/);
+});
+
+test('resposta tardia do Início não atualiza tela abandonada',async()=>{
   let finish;const deferred=new Promise(r=>{finish=r});
   const h=home(()=>deferred);const pending=h.window.lexHome();h.surface.isConnected=false;
-  finish({tarefas:[],prazos:{cunhar:[],correndo:[]}});await pending;assert.equal(h.nodes.h1.textContent,'');
+  finish({tarefas:[],prazos:{cunhar:[],correndo:[]}});await pending;assert.deepEqual(Object.keys(h.nodes),[]);
 });
 
 

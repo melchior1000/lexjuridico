@@ -1,0 +1,446 @@
+{
+ "area": "fonte",
+ "descricao": "Cada citação da peça é conferida na base do próprio tribunal: confere, difere ou não consegui confirmar. Com a fonte fora do ar, nunca palpita.",
+ "amostra": "evals/prova/fonte-oficial: textos dos Temas 1.132 e 1.234 e das Súmulas 286, 297, 298 e 382 conferidos na fonte em 25/12/2026. Os números 9.xxx.xxx e os ministros Fulano e Beltrana são inventados; a data da 263 é só amostra de formato.",
+ "casos": [
+  {
+   "id": "fonte-01",
+   "texto": "A prorrogação é direito do produtor. Súmula 298 do STJ: \"O alongamento de dívida originada de crédito rural não constitui faculdade da instituição financeira, mas, direito do devedor nos termos da lei.\"",
+   "espera": [
+    {
+     "chave": "Súmula 298 STJ",
+     "resultado": "confere"
+    }
+   ],
+   "fonte": "STJ-S298"
+  },
+  {
+   "id": "fonte-02",
+   "texto": "Diz a Súmula 298 do STJ: \"O alongamento de dívida originada de crédito rural constitui faculdade da instituição financeira, mas, direito do devedor nos termos da lei.\"",
+   "espera": [
+    {
+     "chave": "Súmula 298 STJ",
+     "resultado": "difere",
+     "campo": "trecho entre aspas"
+    }
+   ],
+   "grave": true,
+   "plantado": "tirou o \"não\""
+  },
+  {
+   "id": "fonte-03",
+   "texto": "\"A renegociação de contrato bancário ou a confissão da dívida não impede a possibilidade de discussão sobre eventuais ilegalidades dos contratos anteriores.\" (Súmula 298 do STJ).",
+   "espera": [
+    {
+     "chave": "Súmula 298 STJ",
+     "resultado": "difere",
+     "campo": "número"
+    }
+   ],
+   "grave": true,
+   "plantado": "texto da 286 com o número da 298"
+  },
+  {
+   "id": "fonte-04",
+   "texto": "Aplica-se a Súmula 999 do STJ ao contrato bancário.",
+   "espera": [
+    {
+     "chave": "Súmula 999 STJ",
+     "resultado": "difere",
+     "campo": "número"
+    }
+   ],
+   "grave": true,
+   "plantado": "súmula além da última"
+  },
+  {
+   "id": "fonte-05",
+   "texto": "Incide a Súmula 263 do STJ.",
+   "espera": [
+    {
+     "chave": "Súmula 263 STJ",
+     "resultado": "difere",
+     "campo": "situação"
+    }
+   ],
+   "grave": true,
+   "plantado": "súmula cancelada citada como válida"
+  },
+  {
+   "id": "fonte-06",
+   "texto": "Súmula 382 do STJ: \"A estipulação de juros remuneratórios superiores a 12% ao ano, por si só, indica abusividade.\"",
+   "espera": [
+    {
+     "chave": "Súmula 382 STJ",
+     "resultado": "difere",
+     "campo": "trecho entre aspas"
+    }
+   ],
+   "grave": true,
+   "plantado": "tirou o \"não\""
+  },
+  {
+   "id": "fonte-07",
+   "texto": "O CDC se aplica aos bancos (Súmula 297/STJ, Segunda Seção, julgado em 12/05/2004).",
+   "espera": [
+    {
+     "chave": "Súmula 297 STJ",
+     "resultado": "confere"
+    }
+   ]
+  },
+  {
+   "id": "fonte-08",
+   "texto": "O CDC se aplica aos bancos (Súmula 297/STJ, Primeira Seção, julgado em 12/05/2004).",
+   "espera": [
+    {
+     "chave": "Súmula 297 STJ",
+     "resultado": "difere",
+     "campo": "órgão julgador"
+    }
+   ],
+   "plantado": "seção trocada"
+  },
+  {
+   "id": "fonte-09",
+   "texto": "Tema 1.234 do STJ: \"É ônus do executado provar que a pequena propriedade rural é explorada pela família para fins de reconhecimento de sua impenhorabilidade.\"",
+   "espera": [
+    {
+     "chave": "Tema 1234 STJ",
+     "resultado": "confere"
+    }
+   ],
+   "fonte": "STJ-T1234"
+  },
+  {
+   "id": "fonte-10",
+   "texto": "Tema 1.234 do STJ: \"É ônus do exequente provar que a pequena propriedade rural é explorada pela família para fins de reconhecimento de sua impenhorabilidade.\"",
+   "espera": [
+    {
+     "chave": "Tema 1234 STJ",
+     "resultado": "difere",
+     "campo": "trecho entre aspas"
+    }
+   ],
+   "grave": true,
+   "plantado": "executado virou exequente"
+  },
+  {
+   "id": "fonte-11",
+   "texto": "Conforme o Tema 1.234, a fazenda é impenhorável.",
+   "espera": [
+    {
+     "chave": "Tema 1234",
+     "resultado": "nao_confirmado",
+     "codigo": "sem_tribunal"
+    }
+   ],
+   "nota": "STJ e STF têm Tema 1.234, sobre assuntos diferentes"
+  },
+  {
+   "id": "fonte-12",
+   "texto": "Conforme o Tema 1.234 do STF, o medicamento é devido.",
+   "espera": [
+    {
+     "chave": "Tema 1234 STF",
+     "resultado": "nao_confirmado",
+     "codigo": "stf"
+    }
+   ]
+  },
+  {
+   "id": "fonte-13",
+   "texto": "Veja o Tema 298 do STJ.",
+   "espera": [
+    {
+     "chave": "Tema 298 STJ",
+     "resultado": "nao_confirmado",
+     "codigo": "nao_achado"
+    }
+   ],
+   "grave": true,
+   "nota": "no arquivo há uma Controvérsia 298, que não é tema"
+  },
+  {
+   "id": "fonte-14",
+   "texto": "(STJ, Corte Especial, REsp 2.080.023/MG, Rel. Min. Nancy Andrighi, julgado em 06/11/2024, DJe de 11/11/2024)",
+   "espera": [
+    {
+     "chave": "REsp 2080023/MG",
+     "resultado": "confere"
+    }
+   ],
+   "fonte": "STJ-T1234"
+  },
+  {
+   "id": "fonte-15",
+   "texto": "(STJ, Corte Especial, REsp 2.080.023/MG, Rel. Min. Moura Ribeiro, julgado em 06/11/2024, DJe de 11/11/2024)",
+   "espera": [
+    {
+     "chave": "REsp 2080023/MG",
+     "resultado": "difere",
+     "campo": "relator"
+    }
+   ],
+   "grave": true,
+   "plantado": "relator trocado"
+  },
+  {
+   "id": "fonte-16",
+   "texto": "(STJ, Corte Especial, REsp 2.080.023/MG, Rel. Min. Nancy Andrighi, julgado em 06/11/2023)",
+   "espera": [
+    {
+     "chave": "REsp 2080023/MG",
+     "resultado": "difere",
+     "campo": "data do julgamento"
+    }
+   ],
+   "grave": true,
+   "plantado": "ano trocado"
+  },
+  {
+   "id": "fonte-17",
+   "texto": "(STJ, Terceira Turma, REsp 2.080.023/MG, Rel. Min. Nancy Andrighi, julgado em 06/11/2024)",
+   "espera": [
+    {
+     "chave": "REsp 2080023/MG",
+     "resultado": "difere",
+     "campo": "órgão julgador"
+    }
+   ],
+   "plantado": "órgão trocado"
+  },
+  {
+   "id": "fonte-18",
+   "texto": "(STJ, Terceira Turma, REsp 9.111.111/MG, Rel. Min. Nancy Andrighi, julgado em 02/09/2026)",
+   "espera": [
+    {
+     "chave": "REsp 9111111/MG",
+     "resultado": "nao_confirmado",
+     "codigo": "nao_achado"
+    }
+   ],
+   "grave": true,
+   "plantado": "julgado inventado"
+  },
+  {
+   "id": "fonte-19",
+   "texto": "\"O vencimento antecipado da cédula exige a comprovação do desvio de finalidade [...] pelo simples atraso na entrega do comprovante\" (STJ, 3ª Turma, AREsp 9.222.222/DF, Rel. Min. Fulano de Exemplo, j. 15.09.2026, DJEN 22/09/2026).",
+   "espera": [
+    {
+     "chave": "AREsp 9222222/DF",
+     "resultado": "confere"
+    }
+   ]
+  },
+  {
+   "id": "fonte-20",
+   "texto": "\"O vencimento antecipado da cédula dispensa a comprovação do desvio de finalidade, que se presume pelo simples atraso na entrega do comprovante\" (STJ, 3ª Turma, AREsp 9.222.222/DF, Rel. Min. Fulano de Exemplo, j. 15.09.2026).",
+   "espera": [
+    {
+     "chave": "AREsp 9222222/DF",
+     "resultado": "difere",
+     "campo": "trecho entre aspas"
+    }
+   ],
+   "grave": true,
+   "plantado": "sentido invertido"
+  },
+  {
+   "id": "fonte-21",
+   "texto": "\"A instituição que concede o crédito rural assume o dever de orientar o produtor sobre todas as etapas\" (STJ, 3ª Turma, AREsp 9.222.222/DF, Rel. Min. Fulano de Exemplo, j. 15.09.2026).",
+   "espera": [
+    {
+     "chave": "AREsp 9222222/DF",
+     "resultado": "nao_confirmado"
+    }
+   ],
+   "grave": true,
+   "nota": "pode ser trecho do voto, que a base não traz"
+  },
+  {
+   "id": "fonte-22",
+   "texto": "(REsp 9.333.333/DF, Rel. p/ acórdão Min. Beltrana Modelo, Terceira Turma, julgado em 16 de setembro de 2026)",
+   "espera": [
+    {
+     "chave": "REsp 9333333/DF",
+     "resultado": "confere"
+    }
+   ],
+   "nota": "o nome da relatora do acórdão está na decisão"
+  },
+  {
+   "id": "fonte-23",
+   "texto": "REsp 1.061.530/RS, Rel. Min. Nancy Andrighi, Segunda Seção, julgado em 22/10/2008.",
+   "espera": [
+    {
+     "chave": "REsp 1061530/RS",
+     "resultado": "nao_confirmado",
+     "codigo": "antes_da_base"
+    }
+   ]
+  },
+  {
+   "id": "fonte-24",
+   "texto": "Nesse sentido, o REsp 9.444.444/SP.",
+   "espera": [
+    {
+     "chave": "REsp 9444444/SP",
+     "resultado": "nao_confirmado",
+     "codigo": "sem_dados"
+    }
+   ]
+  },
+  {
+   "id": "fonte-25",
+   "texto": "(STJ, Corte Especial, REsp 2.080.023/MG, Rel. Min. Nancy Andrighi, julgado em 06/11/2024). Súmula 298 do STJ.",
+   "espera": [
+    {
+     "chave": "REsp 2080023/MG",
+     "resultado": "nao_confirmado",
+     "codigo": "fora_do_ar"
+    },
+    {
+     "chave": "Súmula 298 STJ",
+     "resultado": "nao_confirmado",
+     "codigo": "fora_do_ar"
+    }
+   ],
+   "grave": true,
+   "fora_do_ar": true
+  },
+  {
+   "id": "fonte-26",
+   "texto": "TJMG, Apelação Cível 1.0000.99.999999-9/001.",
+   "espera": [
+    {
+     "chave": "TJMG 1.0000.99.999999-9/001",
+     "resultado": "nao_confirmado",
+     "codigo": "sem_base"
+    }
+   ]
+  },
+  {
+   "id": "fonte-27",
+   "texto": "Aplica-se a Súmula 298 do STJ. Veja também (STJ, Corte Especial, REsp 2.080.023/MG, Rel. Min. Nancy Andrighi, julgado em 06/11/2024). E ainda o REsp 9.111.111/MG, Terceira Turma, julgado em 02/09/2026. Tema 1.234 do STJ.",
+   "espera": [
+    {
+     "chave": "Súmula 298 STJ",
+     "resultado": "confere"
+    },
+    {
+     "chave": "REsp 2080023/MG",
+     "resultado": "confere"
+    },
+    {
+     "chave": "REsp 9111111/MG",
+     "resultado": "nao_confirmado",
+     "codigo": "nao_achado"
+    },
+    {
+     "chave": "Tema 1234 STJ",
+     "resultado": "confere"
+    }
+   ],
+   "grave": true,
+   "nota": "dado de uma citação não pode acusar a vizinha"
+  },
+  {
+   "id": "fonte-28",
+   "texto": "(REsp 2.080.023/MG, Rel. Min. Nancy Andrighi, Corte Especial, julgado em 06/11/2024; AREsp 9.222.222/DF, Rel. Min. Fulano de Exemplo, Terceira Turma, julgado em 15/09/2026)",
+   "espera": [
+    {
+     "chave": "REsp 2080023/MG",
+     "resultado": "confere"
+    },
+    {
+     "chave": "AREsp 9222222/DF",
+     "resultado": "confere"
+    }
+   ],
+   "grave": true,
+   "nota": "duas referências no mesmo parêntese"
+  },
+  {
+   "id": "fonte-29",
+   "texto": "REsp 2.080.023/MG. Rel. Min. Nancy Andrighi. Corte Especial. Julgado em 06.11.2024. DJe 12/11/2024.",
+   "espera": [
+    {
+     "chave": "REsp 2080023/MG",
+     "resultado": "confere"
+    }
+   ],
+   "nota": "referência separada por ponto; publicação em dia vizinho"
+  },
+  {
+   "id": "fonte-30",
+   "texto": "O contrato prevê: \"O devedor renuncia a qualquer discussão sobre os encargos pactuados neste instrumento\". A cláusula contraria a Súmula 286 do STJ: \"A renegociação de contrato bancário ou a confissão da dívida não impede a possibilidade de discussão sobre eventuais ilegalidades dos contratos anteriores.\"",
+   "espera": [
+    {
+     "chave": "Súmula 286 STJ",
+     "resultado": "confere"
+    }
+   ],
+   "grave": true,
+   "nota": "a cláusula do contrato também está entre aspas e não é da súmula"
+  },
+  {
+   "id": "fonte-31",
+   "texto": "PEDIDO DE PRORROGAÇÃO. A cédula de crédito rural venceu após a quebra da safra. \"O alongamento de dívida originada de crédito rural não constitui faculdade da instituição financeira, mas, direito do devedor nos termos da lei.\" (Súmula 298, STJ). A fazenda é impenhorável: \"É ônus do executado provar que a pequena propriedade rural é explorada pela família para fins de reconhecimento de sua impenhorabilidade.\" (Tema 1.234/STJ, REsp 2.091.805/GO, Rel. Min. Nancy Andrighi, Corte Especial, julgado em 06/11/2024).",
+   "espera": [
+    {
+     "chave": "Súmula 298 STJ",
+     "resultado": "confere"
+    },
+    {
+     "chave": "Tema 1234 STJ",
+     "resultado": "confere"
+    },
+    {
+     "chave": "REsp 2091805/GO",
+     "resultado": "confere"
+    }
+   ],
+   "grave": true,
+   "nota": "peça de dívida rural toda certa"
+  },
+  {
+   "id": "fonte-32",
+   "texto": "(STJ, Corte Especial, REsp 2.080.023/MG, Rel. Min. Og Fernandes, julgado em 06/11/2024)",
+   "espera": [
+    {
+     "chave": "REsp 2080023/MG",
+     "resultado": "difere",
+     "campo": "relator"
+    }
+   ],
+   "grave": true,
+   "plantado": "relator trocado por ministro que só votou; achado na leitura ao vivo de 25/12/2026"
+  },
+  {
+   "id": "fonte-33",
+   "texto": "Aplica-se a Súmula 690 do STJ.",
+   "espera": [
+    {
+     "chave": "Súmula 690 STJ",
+     "resultado": "nao_confirmado",
+     "codigo": "nao_achado"
+    }
+   ],
+   "grave": true,
+   "nota": "a lista do tribunal pode estar atrasada: número pouco acima do último não é acusado; achado na leitura ao vivo"
+  },
+  {
+   "id": "fonte-34",
+   "texto": "Súmula 676 do STJ: \"Em razão da Lei n. 13.964/2019, não é mais possível ao juiz, de ofício, decretar ou converter prisão em flagrante em prisão preventiva.\"",
+   "espera": [
+    {
+     "chave": "Súmula 676 STJ",
+     "resultado": "confere"
+    }
+   ],
+   "grave": true,
+   "nota": "formato das súmulas novas, achado na leitura ao vivo"
+  }
+ ]
+}

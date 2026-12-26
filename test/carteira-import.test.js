@@ -268,13 +268,13 @@ test('Telegram do titular entrega planilha e modelo .md ao LEX (antes recusava c
   const recebidos=[],avisos=[];
   const c=vm.createContext({CHAT_ID:'7171',isTelegramOwner:()=>true,telegramReception:{ownerCommand:async()=>false,receive:async()=>true},
     env:async t=>{avisos.push(t)},_titularSaudacao:()=>'Dr.',_idLex:()=>({assistente:'LEX'}),
-    baixarTelegram:async()=>Buffer.from('x'),processarMensagem:async(ctx,dados)=>{recebidos.push(dados.arquivo.nome)}});
+    processos:[],getMem:()=>({}),andamentoConversa:{fecharJanela:async()=>{}},mesaTelegram:{receber:async(ctx,m)=>{recebidos.push(m.nome)}}});
   vm.runInContext(source.slice(source.indexOf('async function adapterTelegram('),source.indexOf('// ── EVOLUTION (WhatsApp) adapter')),c);
   const msg=nome=>({message_id:1,chat:{id:7171,type:'private'},from:{id:7171},document:{file_id:'f',file_name:nome,mime_type:'application/octet-stream',file_size:10}});
   for(const n of ['carteira.xlsx','carteira.csv','modelo contestação.md','velha.xls'])await c.adapterTelegram(msg(n));
   assert.deepEqual(recebidos,['carteira.xlsx','carteira.csv','modelo contestação.md','velha.xls']);
   await c.adapterTelegram(msg('foto.heic'));
-  assert.match(avisos.at(-1),/Formato não suportado/);
+  assert.match(avisos.at(-1),/Não leio foto\.heic/);
 });
 
 // ---------- Auditoria de segurança da fase 2 (achados 3, 4, 5 e 7) ----------

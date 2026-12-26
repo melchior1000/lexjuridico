@@ -103,7 +103,7 @@ test('atendimento usa identidade da sessão no cadastro sem ReferenceError',asyn
   const ctx=vm.createContext({console,_configRuntime:{secretario_whatsapp:{ativo:true,max_perguntas_cliente:1}},
     _extrairDadosIdentidadeTexto:()=>({nome_completo:'Cliente Teste',cpf:'000'}),
     _verificarIdentidadeCliente:async()=>({confirmado:true}),_normalizarNumeroWhats:n=>n,
-    sbReq:async(method,table,data)=>{contact=data;return {ok:true};},_agoraBrasilia:()=>'',_agoraIso:()=>'',
+    recordStore:{},agendaContatos:{salvar:async(_store,data)=>{contact=data;return[data]}},_agoraBrasilia:()=>'',_agoraIso:()=>'',
     _notificarEquipe:async()=>{},_salvarSessaoSecretarioWhatsApp:async()=>{},_MSG_LIMITE_PERGUNTAS:'limite'});
   const start=source.indexOf('async function _conversarWhatsAppCliente(');
   vm.runInContext(source.slice(start,source.indexOf('\nasync function ',start+10)),ctx);

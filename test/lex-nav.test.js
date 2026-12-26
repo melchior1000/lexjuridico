@@ -117,11 +117,11 @@ test('office-ui.js carrega o roteador por último', () => {
   assert.match(loader[loader.length - 1], /lex-nav\.js/);
 });
 
-test('dia a dia = Conversa, Processos, Prazos e Recibos; Tarefas e Recepção ficam em Mais; apelidos antigos seguem', () => {
+test('dia a dia = Início, LEX, Publicações, Conversas, Prazos e Processos; o resto fica em Mais; apelidos antigos seguem', () => {
   const {win} = montar({telas: {lexRecibos: () => {}}});
   const grupo = id => win.lexNav.rotas.find(r => r.id === id)?.grupo;
-  for (const id of ['painel', 'processos', 'prazos', 'recibos']) assert.equal(grupo(id), 'dia', id);
-  for (const id of ['trabalho', 'recepcao']) assert.equal(grupo(id), 'mais', id);
+  for (const id of ['painel', 'lex', 'publicacoes', 'conversas', 'prazos', 'processos']) assert.equal(grupo(id), 'dia', id);
+  for (const id of ['trabalho', 'recepcao', 'recibos']) assert.equal(grupo(id), 'mais', id);
   assert.equal(win.lexNav.resolver('recibos'), 'recibos');
   assert.equal(win.lexNav.resolver('feito'), 'recibos');
   assert.equal(win.lexNav.resolver('tarefas'), 'trabalho');

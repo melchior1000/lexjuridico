@@ -56,5 +56,5 @@ test('interface possui Recepcao, quatro colunas e nao envia resposta direta',()=
   assert.doesNotMatch(js,/recepcao[^\n]{0,120}message\/sendText/i);
   assert.doesNotMatch(js,/\/api\/escritorio\/recepcao\/responder/);
   assert.match(js,/window\.lexChannel/);
-  assert.match(js,/WhatsApp \+ Telegram/);
+  assert.match(js,/WhatsApp e Telegram/);
 });

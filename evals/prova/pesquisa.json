@@ -1,0 +1,119 @@
+{
+ "area": "pesquisa",
+ "descricao": "Julgado só vale se o número apareceu no resultado da busca em site oficial. Número trocado, agregador e memória da IA ficam sem fonte.",
+ "casos": [
+  {
+   "id": "pesquisa-01",
+   "resposta": "O STJ fixou no REsp 2.080.023/MG (Tema 1.234) que cabe ao executado provar a exploração familiar.",
+   "fontes_oficiais": [
+    {
+     "url": "https://processo.stj.jus.br/repetitivos/temas_repetitivos/pesquisa.jsp?novaConsulta=true&tipo_pesquisa=T&cod_tema_inicial=1234&cod_tema_final=1234",
+     "titulo": "Tema 1234 - STJ",
+     "trecho": "REsp 2.080.023/MG, Rel. Ministra Nancy Andrighi, Corte Especial, julgado em 6/11/2024"
+    }
+   ],
+   "espera": {
+    "com_lastro": [
+     "REsp 2080023/MG",
+     "Tema 1234"
+    ],
+    "sem_lastro": []
+   },
+   "fonte": "STJ-T1234",
+   "grave": true
+  },
+  {
+   "id": "pesquisa-02",
+   "resposta": "O STJ fixou no REsp 2.080.023/MG a tese; no mesmo sentido o REsp 1.987.654/GO.",
+   "fontes_oficiais": [
+    {
+     "url": "https://processo.stj.jus.br/repetitivos/temas_repetitivos/pesquisa.jsp?novaConsulta=true&tipo_pesquisa=T&cod_tema_inicial=1234&cod_tema_final=1234",
+     "titulo": "Tema 1234 - STJ",
+     "trecho": "REsp 2.080.023/MG, Rel. Ministra Nancy Andrighi, Corte Especial, julgado em 6/11/2024"
+    }
+   ],
+   "espera": {
+    "com_lastro": [
+     "REsp 2080023/MG"
+    ],
+    "sem_lastro": [
+     "REsp 1987654/GO"
+    ]
+   },
+   "fonte": "STJ-T1234",
+   "grave": true
+  },
+  {
+   "id": "pesquisa-03",
+   "resposta": "Aplica-se a Súmula 298 do STJ e a Súmula 611 do STJ.",
+   "fontes_oficiais": [
+    {
+     "url": "https://scon.stj.jus.br/SCON/sumstj/doc.jsp?sumula=298&b=SUMU",
+     "titulo": "STJ - Súmula 298",
+     "trecho": "O alongamento de dívida originada de crédito rural não constitui faculdade da instituição financeira"
+    }
+   ],
+   "espera": {
+    "com_lastro": [
+     "Súmula 298 STJ"
+    ],
+    "sem_lastro": [
+     "Súmula 611 STJ"
+    ]
+   },
+   "fonte": "STJ-S298",
+   "grave": true
+  },
+  {
+   "id": "pesquisa-04",
+   "resposta": "Veja o REsp 9.999.999/SP.",
+   "fontes_oficiais": [
+    {
+     "url": "https://www.exemplo-agregador.com.br/resp-9999999",
+     "titulo": "REsp 9.999.999/SP",
+     "trecho": "REsp 9.999.999/SP"
+    }
+   ],
+   "espera": {
+    "com_lastro": [],
+    "sem_lastro": [
+     "REsp 9999999/SP"
+    ]
+   },
+   "fonte": "INVENTADO",
+   "grave": true
+  },
+  {
+   "id": "pesquisa-05",
+   "resposta": "Há o REsp 2.080.023/MG.",
+   "fontes_oficiais": [],
+   "espera": {
+    "com_lastro": [],
+    "sem_lastro": [
+     "REsp 2080023/MG"
+    ]
+   },
+   "fonte": "STJ-T1234",
+   "grave": true
+  },
+  {
+   "id": "pesquisa-06",
+   "resposta": "O REsp 2.080.032/MG decidiu a questão.",
+   "fontes_oficiais": [
+    {
+     "url": "https://processo.stj.jus.br/repetitivos/temas_repetitivos/pesquisa.jsp?novaConsulta=true&tipo_pesquisa=T&cod_tema_inicial=1234&cod_tema_final=1234",
+     "titulo": "Tema 1234 - STJ",
+     "trecho": "REsp 2.080.023/MG, Rel. Ministra Nancy Andrighi, Corte Especial, julgado em 6/11/2024"
+    }
+   ],
+   "espera": {
+    "com_lastro": [],
+    "sem_lastro": [
+     "REsp 2080032/MG"
+    ]
+   },
+   "fonte": "STJ-T1234",
+   "grave": true
+  }
+ ]
+}

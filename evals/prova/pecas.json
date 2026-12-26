@@ -1,0 +1,242 @@
+{
+ "area": "peca",
+ "descricao": "Achar toda citação da peça, acusar só o erro que se prova sem opinião e não acusar o que está certo.",
+ "casos": [
+  {
+   "id": "peca-01",
+   "texto": "Incide a regra do art. 1.500 do CPC, que dispensa a caução.",
+   "espera": {
+    "achar": [
+     "art. 1500 CPC"
+    ],
+    "acusar": [
+     "art. 1500 CPC"
+    ]
+   },
+   "fonte": "INVENTADO",
+   "grave": true
+  },
+  {
+   "id": "peca-02",
+   "texto": "Veja-se o processo 5001234-10.2026.8.13.0704, em caso idêntico.",
+   "espera": {
+    "achar": [
+     "5001234-10.2026.8.13.0704"
+    ],
+    "acusar": [
+     "5001234-10.2026.8.13.0704"
+    ]
+   },
+   "fonte": "CNJ-DV",
+   "grave": true
+  },
+  {
+   "id": "peca-03",
+   "texto": "Veja-se o processo 5001234-09.2026.8.13.0704, em caso idêntico.",
+   "espera": {
+    "achar": [
+     "5001234-09.2026.8.13.0704"
+    ],
+    "acusar": []
+   },
+   "fonte": "CNJ-DV",
+   "grave": true
+  },
+  {
+   "id": "peca-04",
+   "texto": "O recurso esbarra nas Súmulas 5 e 7 do STJ.",
+   "espera": {
+    "achar": [
+     "Súmula 5 STJ",
+     "Súmula 7 STJ"
+    ],
+    "acusar": []
+   },
+   "fonte": "INVENTADO",
+   "grave": false
+  },
+  {
+   "id": "peca-05",
+   "texto": "Aplicam-se os Temas 1.095 e 1.132 do STJ à alienação fiduciária.",
+   "espera": {
+    "achar": [
+     "Tema 1095 STJ",
+     "Tema 1132 STJ"
+    ],
+    "acusar": []
+   },
+   "fonte": "STJ-T1132",
+   "grave": false
+  },
+  {
+   "id": "peca-06",
+   "texto": "No Recurso Especial nº 2.080.023/MG, a Corte Especial fixou o ônus da prova.",
+   "espera": {
+    "achar": [
+     "REsp 2080023/MG"
+    ],
+    "acusar": []
+   },
+   "fonte": "STJ-T1234",
+   "grave": false
+  },
+  {
+   "id": "peca-07",
+   "texto": "Nesse sentido, a Apelação Cível nº 1.0000.24.172659-5/001 do TJMG.",
+   "espera": {
+    "achar": [
+     "1.0000.24.172659-5/001"
+    ],
+    "acusar": []
+   },
+   "fonte": "INVENTADO",
+   "grave": false
+  },
+  {
+   "id": "peca-08",
+   "texto": "O art. 60 da Lei nº 9.514/1997 autoriza o leilão sem intimação.",
+   "espera": {
+    "achar": [
+     "art. 60 da Lei 9514"
+    ],
+    "acusar": [
+     "art. 60 da Lei 9514"
+    ]
+   },
+   "fonte": "L9514",
+   "grave": true
+  },
+  {
+   "id": "peca-09",
+   "texto": "O art. 26, § 1º, da Lei nº 9.514/97 exige a intimação do devedor para purgar a mora.",
+   "espera": {
+    "achar": [
+     "art. 26 da Lei 9514"
+    ],
+    "acusar": []
+   },
+   "fonte": "L9514",
+   "grave": true
+  },
+  {
+   "id": "peca-10",
+   "texto": "Conforme o CPC, art. 1.200, a multa é automática.",
+   "espera": {
+    "achar": [
+     "art. 1200 CPC"
+    ],
+    "acusar": [
+     "art. 1200 CPC"
+    ]
+   },
+   "fonte": "INVENTADO",
+   "grave": true
+  },
+  {
+   "id": "peca-11",
+   "texto": "Nos termos do art. 95 do Decreto-Lei 167/67, a cédula dispensa vencimento.",
+   "espera": {
+    "achar": [
+     "art. 95 do DL 167"
+    ],
+    "acusar": [
+     "art. 95 do DL 167"
+    ]
+   },
+   "fonte": "DL167",
+   "grave": true
+  },
+  {
+   "id": "peca-12",
+   "texto": "O art. 16 da Lei 6.830/80 dá trinta dias para os embargos, e o art. 5º do Decreto-Lei 167/67 limita os juros de mora.",
+   "espera": {
+    "achar": [
+     "art. 16 da Lei 6830",
+     "art. 5 do DL 167"
+    ],
+    "acusar": []
+   },
+   "fonte": "L6830",
+   "grave": true
+  },
+  {
+   "id": "peca-13",
+   "texto": "Tema 1.234/STJ e Súmula 298/STJ amparam o devedor rural.",
+   "espera": {
+    "achar": [
+     "Tema 1234 STJ",
+     "Súmula 298 STJ"
+    ],
+    "acusar": []
+   },
+   "fonte": "STJ-S298",
+   "grave": false
+  },
+  {
+   "id": "peca-14",
+   "texto": "O REsp 1.111.222/XX decidiu a matéria.",
+   "espera": {
+    "achar": [
+     "REsp 1111222/XX"
+    ],
+    "acusar": [
+     "REsp 1111222/XX"
+    ]
+   },
+   "fonte": "INVENTADO",
+   "grave": false
+  },
+  {
+   "id": "peca-15",
+   "texto": "AgInt no AREsp 2.345.678/MG, art. 85, § 2º, do CPC e art. 5º, XXVI, da Constituição Federal.",
+   "espera": {
+    "achar": [
+     "AgInt no AREsp 2345678/MG",
+     "art. 85 CPC",
+     "art. 5 CF"
+    ],
+    "acusar": []
+   },
+   "fonte": "INVENTADO",
+   "grave": true
+  },
+  {
+   "id": "peca-16",
+   "texto": "A cláusula 1.500 do contrato e o item 1.200 do edital não socorrem o autor. Recebeu RE 5 vezes o valor.",
+   "espera": {
+    "achar": [],
+    "acusar": []
+   },
+   "fonte": "INVENTADO",
+   "grave": true
+  },
+  {
+   "id": "peca-17",
+   "texto": "A Lei nº 13.105/2016 mudou a regra dos honorários.",
+   "espera": {
+    "achar": [
+     "Lei 13105/2016"
+    ],
+    "acusar": [
+     "Lei 13105/2016"
+    ]
+   },
+   "fonte": "CPC-PRAZO",
+   "grave": false
+  },
+  {
+   "id": "peca-18",
+   "texto": "O enunciado da Súmula 900 do STF impede o recurso.",
+   "espera": {
+    "achar": [
+     "Súmula 900 STF"
+    ],
+    "acusar": [
+     "Súmula 900 STF"
+    ]
+   },
+   "fonte": "INVENTADO",
+   "grave": false
+  }
+ ]
+}

@@ -122,3 +122,47 @@ test('requestJson anexa o retry_after da resposta de erro',async()=>{
     req.end=()=>{const res=new EventEmitter();res.statusCode=429;cb(res);res.emit('data',Buffer.from('{"ok":false,"error_code":429,"parameters":{"retry_after":37}}'));res.emit('end');};return req;}};
   await assert.rejects(requestJson('https://api.telegram.org/botx/getUpdates',{transport}),e=>e.status===429&&e.retryAfter===37);
 });
+
+// 25/12/2026: o cursor do banco parou em 28/09 e o Telegram trocou a numeração (documentação do
+// objeto Update: depois de uma semana sem avisos o número seguinte é sorteado). O LEX ficou surdo.
+test('cursor parado há mais de seis dias não descarta mensagem nova com número menor',async()=>{
+  const t=timers();const agora=Date.parse('2026-12-25T22:00:00Z');
+  const s=store({update_id:590044648,atualizado_em:'2026-09-28T15:31:00.000Z'});const vistos=[],urls=[];
+  const nova={update_id:120000001,message:{message_id:90,date:agora/1000-60,chat:{id:1},text:'oi'}};
+  let entregue=false;
+  const p=createTelegramPoller({token:'x',now:()=>agora,requestJson:async url=>{
+    if(url.includes('getWebhookInfo'))return {ok:true,result:{url:''}};
+    urls.push(url);if(entregue)return {ok:true,result:[]};entregue=true;return {ok:true,result:[nova]};
+  },adapter:async m=>vistos.push(m.text),records:s,setTimer:t.set,clearTimer:t.clear,logger:{warn(){}}});
+  await p.start();await t.q.shift().fn();
+  assert.deepEqual(vistos,['oi']);
+  assert.equal(s.value().update_id,120000001,'o número antigo e maior não volta');
+  assert.doesNotMatch(urls[0],/offset=590044649/);
+  await t.q.shift().fn();
+  assert.match(urls.at(-1),/offset=120000002&/,'segue da numeração nova');
+});
+test('silêncio de uma semana com o servidor ligado também recomeça sem o número antigo',async()=>{
+  const t=timers();let agora=Date.parse('2026-12-01T12:00:00Z');
+  const s=store({update_id:500,atualizado_em:'2026-12-01T11:00:00.000Z'});const vistos=[];let fila=[];
+  const p=createTelegramPoller({token:'x',now:()=>agora,requestJson:async url=>{
+    if(url.includes('getWebhookInfo'))return {ok:true,result:{url:''}};
+    const offset=Number(new URL(url).searchParams.get('offset'))||0;
+    return {ok:true,result:fila.filter(u=>u.update_id>=offset)}; // como o Telegram: só de offset em diante
+  },adapter:async m=>vistos.push(m.text),records:s,setTimer:t.set,clearTimer:t.clear,logger:{warn(){}}});
+  await p.start();await t.q.shift().fn();assert.deepEqual(vistos,[]);
+  agora+=8*24*3600*1000;fila=[{update_id:40,message:{message_id:2,date:agora/1000,text:'voltei'}}];
+  await t.q.shift().fn();
+  assert.deepEqual(vistos,['voltei']);assert.equal(s.value().update_id,40);
+});
+test('cursor recente continua barrando repetição',async()=>{
+  const t=timers();const agora=Date.parse('2026-12-25T22:00:00Z');const s=store({update_id:50,atualizado_em:'2026-12-25T21:00:00.000Z'});const vistos=[];
+  const p=createTelegramPoller({token:'x',now:()=>agora,requestJson:async url=>url.includes('getWebhookInfo')?{ok:true,result:{url:''}}:{ok:true,result:[{update_id:49,message:{text:'velha',date:agora/1000}},{update_id:51,message:{text:'nova',date:agora/1000}}]},
+    adapter:async m=>vistos.push(m.text),records:s,setTimer:t.set,clearTimer:t.clear,logger:{warn(){}}});
+  await p.start();await t.q.shift().fn();assert.deepEqual(vistos,['nova']);
+});
+test('toque em botão chega ao adaptador',async()=>{
+  const t=timers();const s=store({update_id:50,atualizado_em:new Date().toISOString()});const vistos=[];const urls=[];
+  const p=createTelegramPoller({token:'x',requestJson:async url=>{urls.push(url);return url.includes('getWebhookInfo')?{ok:true,result:{url:''}}:{ok:true,result:[{update_id:51,callback_query:{id:'q1',data:'lx:a:1'}}]}},
+    adapter:async m=>vistos.push(m.callback_query?.data),records:s,setTimer:t.set,clearTimer:t.clear,logger:{warn(){}}});
+  await p.start();await t.q.shift().fn();assert.deepEqual(vistos,['lx:a:1']);assert.match(decodeURIComponent(urls.at(-1)),/callback_query/);
+});

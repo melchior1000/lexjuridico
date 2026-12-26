@@ -14,7 +14,7 @@ test('console comercial usa a Recepção unificada para WhatsApp e Telegram',()=
   assert.match(ui,/\/api\/escritorio\/recepcao\/comando/);
   assert.match(ui,/A resposta sai pelo mesmo canal/);
   assert.match(ui,/Confirmar envio/);
-  assert.match(ui,/Dê uma ordem ao LEX/);
+  assert.match(ui,/id="lex-channel-compose-text"/);
   assert.doesNotMatch(ui,/goLex\(\\'whatsapp\\'\)/);
   assert.doesNotMatch(ui,/goLex\(\\'telegram\\'\)/);
 });
@@ -59,7 +59,7 @@ test('retorno atrasado do mesmo contato não substitui histórico mais novo',asy
     $:sel=>sel==='#lex-channel-chat'?chat:sel==='#lex-channel-console'?consoleEl:sel==='#lex-channel-messages'?messages:sel==='#lex-channel-compose-text'?compose:null,
     lexApi:path=>{if(String(path).includes('/comandos?'))return Promise.resolve({jobs:[]});calls++;return calls===1?first:second},
     esc:v=>String(v??''),
-    channelIcon:()=>'*',
+    channelIcon:()=>'*',ico:()=>'',initials:v=>String(v).slice(0,2),
     channelWhen:()=> '',
     channelName:v=>String(v)
   };
