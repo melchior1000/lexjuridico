@@ -48,7 +48,7 @@ test('PDF com texto: lê, acha o processo pelo número e guarda, pelos dois cana
   const t=escritorio({arquivos:{a:b}});await t.telegram(tg('contestacao.pdf','application/pdf'));
   assert.match(t.ultima(),/do caso Cliente Modelo Um x Banco Exemplo|Cliente Modelo Um/);
   let g=await t.guardados();
-  if(!g.length){await t.e.toca(t.e.ultima().pergunta.opcoes[0].r);g=await t.guardados()} // autoria ou tipo por confirmar
+  for(let i=0;i<3&&!g.length;i++){await t.e.toca(t.e.ultima().pergunta.opcoes[0].r);g=await t.guardados()} // tipo e autoria por confirmar
   assert.equal(g.length,1);assert.equal(g[0].processo_id,'p1');assert.match(g[0].texto,/revisao do contrato/);
   const w=escritorio();await w.whatsapp({documentMessage:{fileName:'contestacao.pdf',mimetype:'application/pdf'},base64:b.toString('base64')});
   assert.match(w.ultima(),/Cliente Modelo Um/);
