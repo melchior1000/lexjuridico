@@ -70,6 +70,13 @@ test('prazo em dias corridos ou fiscal não é contado por palpite',async()=>{
   const e=escritorio({credito:false});await e.documento('auto.pdf',doc('auto.pdf').texto);await e.toca('Contar o prazo');
   assert.match(e.ultima().texto,/dias corridos[\s\S]*data final/);assert.equal(e.ultima().pergunta,null);
 });
+test('prazo em horas é avisado em primeiro lugar e nunca vira conta em dias',()=>{
+  for(const f of ['Manifeste-se a parte autora em 48 horas.','Cumpra-se no prazo de 48 (quarenta e oito) horas.','Regularize em até quarenta e oito horas, sob pena de extinção.']){
+    assert.equal(T.horasDoTexto(f).length,1,f);assert.equal(T.prazosDoTexto(f).length,0,f);
+    assert.match(T.achados(f,'despacho')[0],/PRAZO EM HORAS, que eu não conto/);
+  }
+  for(const f of ['A audiência durou 2 horas.','Jornada de 44 horas semanais.','O contrato prevê entrega em 24 horas'])assert.equal(T.horasDoTexto(f).length,0,f);
+});
 test('documento no caso errado é retirado inteiro e volta como pergunta',async()=>{
   const e=escritorio({credito:false});await e.documento('ccb.pdf',doc('ccb.pdf').texto);await e.escreve('José Carlos Pereira');
   assert.equal((await Documentos.listar(e.records,'p1')).length,1);
