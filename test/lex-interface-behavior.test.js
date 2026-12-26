@@ -87,6 +87,20 @@ test('Início: os três trabalhos do LEX na frente, sem Doutor fixo e sem parede
   assert.match(falta,/O PJe e o eproc não estão ligados/);assert.match(falta,/Nenhuma OAB ligada/);
 });
 
+test('Início: sem leitura do Diário não aparece "0 publicações"; diz que não foi lido',async()=>{
+  const abrir=async leitura=>{const h=home(async p=>p==='/api/escritorio/intimacoes'?{ok:true,total:0,pendentes:[],leitura}:p==='/api/trabalho'?{tarefas:[],prazos:{todos:[]}}:p==='/api/escritorio/oab'?{oabs:[],pje:{}}:{contatos:[]},[]);
+    await h.window.lexHome();const v=k=>h.nodes[k]?.innerHTML;return{n:v('[data-n="publicacoes"]'),r:v('[data-r="publicacoes"]'),aviso:v('[data-l="agora"]'),lista:v('[data-l="publicacoes"]')}};
+  const nunca=await abrir({oabs:[{oab:'100001/MG',ultima:null,lida_hoje:false}]});
+  assert.equal(nunca.n,'–');assert.equal(nunca.r,'Diário não lido');
+  assert.match(nunca.aviso,/ainda não foi lido para a OAB 100001\/MG\. Confira as intimações à mão/);assert.match(nunca.lista,/ainda não foi lido hoje/);
+  const semOab=await abrir({oabs:[]});assert.equal(semOab.n,'–');assert.match(semOab.aviso,/Nenhuma OAB ligada/);
+  const erro=await abrir({oabs:[],erro:'Banco indisponível'});assert.equal(erro.n,'–');assert.match(erro.aviso,/Não consegui conferir/);
+  const ontem=await abrir({oabs:[{oab:'100001/MG',ultima:'2026-12-26T01:30:00Z',lida_hoje:false}]});
+  assert.equal(ontem.n,'0');assert.equal(ontem.r,'até 25/12','dia de Brasília, não o do relógio do servidor');assert.equal(ontem.aviso,'');
+  const hoje=await abrir({oabs:[{oab:'100001/MG',ultima:'2026-12-26T12:00:00Z',lida_hoje:true}]});
+  assert.equal(hoje.n,'0');assert.equal(hoje.r,'publicações');assert.equal(hoje.aviso,'');assert.match(hoje.lista,/Diário lido hoje/);
+});
+
 test('avisos: prazo confirmado, publicação pendente, revisão, conversa e ligações, cada um com o seu texto',async()=>{
   const h=home(async path=>{
     if(path==='/api/trabalho')return{tarefas:[{id:'r1',status:'aguardando_revisao'}],prazos:{cunhar:[{djen_id:'d1'}],correndo:[{case_id:'p1',prazo:'2026-09-30',days_to_due:6}]}};
