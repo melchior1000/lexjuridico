@@ -28,6 +28,8 @@ copyFileSync(join(raiz,'navegador/copia-pagina.js'),join(saida,'copia-pagina.js'
 // A cópia não tem servidor: o endereço de verdade sai do arquivo.
 html=html.replace(/https:\/\/lex-juridico\.onrender\.com/g,'https://copia-de-teste.invalid');
 html=html.replace(/<title>[\s\S]*?<\/title>/,'').replace(/<head>/i,'<head>\n<meta charset="utf-8"><title>LEX, cópia de teste</title>\n<meta name="claude:search" content="Cópia de teste do LEX, sistema para escritório de advocacia, com escritório, processos e mensagens inventados. A pessoa entra, abre processo, anexa PDF, Word e foto, pede a auditoria de uma peça, calcula prazo e segue um roteiro de teste. Visual escuro ou claro, no azul do LEX.">\n<script src="copia-motor.js"></script>\n<script src="copia-pagina.js"></script>');
+// O endereço do servidor também mora em lex-servidor.js (uma linha só para trocar de hospedagem).
+if(existsSync(join(saida,'lex-servidor.js'))){const sv=ler('lex-servidor.js').replace(/https:\/\/[\w.-]+\.(?:onrender\.com|up\.railway\.app)/g,'https://copia-de-teste.invalid');if(/onrender\.com|railway\.app/.test(sv))throw new Error('sobrou endereço de servidor em lex-servidor.js');writeFileSync(join(saida,'lex-servidor.js'),sv);}
 if(/onrender\.com|supabase\.co/.test(html))throw new Error('sobrou endereço de servidor na cópia');
 writeFileSync(join(saida,'index.html'),html);
 console.log('Cópia montada em '+saida+' com '+(arquivos.size+5)+' arquivos.');
