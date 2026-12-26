@@ -180,6 +180,8 @@ test('prazo que o LEX não calcula aparece na tela: no Início, na publicação 
   assert.match(ctx.card({...horas,alerta_texto:null,alertas:[],alerta:null}),/não achou prazo/);
   const c={esc};vm.createContext(c);const a=CORE.indexOf('const LADO_ALERTA'),b=CORE.indexOf('\n',CORE.indexOf('function diaMes('));
   vm.runInContext(CORE.slice(a,b)+';globalThis.f=ladoDaPublicacao;',c);
+  c.list=v=>Array.isArray(v)?v:[];vm.runInContext('globalThis.g=avisoDeAgora;',c);
+  assert.match(c.g({pendentes:publicacoes}),/Uma publicação tem prazo em horas/);assert.equal(c.g({pendentes:[{alertas:['prazo_em_dobro']}]}),'');assert.equal(c.g(null),'');
   assert.equal(c.f({alerta:'prazo_em_horas',prazo_proposto:'2027-02-10'}),'<strong>prazo em horas</strong>','hora vence antes da data proposta');
   assert.equal(c.f({alerta:'prazo_com_data',data_marcada:'2027-02-26'}),'<strong>data marcada 26/02</strong>');
   assert.equal(c.f({alerta:'prazo_em_dobro',prazo_proposto:'2027-02-10'}),'vence 10/02');assert.equal(c.f({}),'sem data');

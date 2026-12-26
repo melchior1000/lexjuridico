@@ -206,6 +206,10 @@ function ladoDaPublicacao(i){
  if(agora||(nome&&!i.prazo_proposto))return'<strong>'+nome+(i.data_marcada&&!agora?' '+esc(diaMes(i.data_marcada)):'')+'</strong>';
  return i.prazo_proposto?'vence '+esc(diaMes(i.prazo_proposto)):'sem data';
 }
+function avisoDeAgora(pub){
+ const n=list(pub?.pendentes).filter(i=>list(i?.alertas).some(a=>a==='prazo_em_horas'||a==='cumprir_ja')).length;
+ return n?'<div class="lex-pub-estado falta"><span>'+(n===1?'Uma publicação tem':n+' publicações têm')+' prazo em horas ou ordem para cumprir já. Leia agora.</span><button type="button" class="lex-btn" onclick="lexPublicacoes()">Ler</button></div>':'';
+}
 function diaMes(v){const m=String(v||'').match(/^(\d{4})-(\d{2})-(\d{2})/);return m?m[3]+'/'+m[2]:String(v||'').slice(0,5)}
 function restaHtml(d){return d<0?'<span class="lex-vencido">vencido</span>':'<span class="lex-resta'+(d<=2?' perto':'')+'">'+(d===0?'hoje':d===1?'falta 1 dia':'faltam '+d+' dias')+'</span>'}
 function prazosDoInicio(trabalho){
@@ -222,6 +226,7 @@ async function inicio(){
  const titulo=document.getElementById('page-title');if(titulo)titulo.textContent='Início';
  host.innerHTML='<main class="lex-screen lex-inicio">'+(typeof lexTopo==='function'?lexTopo():'')
   +'<div class="lex-page-head"><div><h1>'+esc(saudacao())+'</h1><p>'+esc(hojePorExtenso())+'</p></div><form class="lex-busca-lado" onsubmit="event.preventDefault();lexBuscar(this.querySelector(\'input\').value)">'+ico('buscar',18)+'<input type="search" placeholder="Processo, cliente ou OAB" aria-label="Buscar processo, cliente ou OAB"></form></div>'
+  +'<div class="lex-inicio-agora" data-l="agora" role="status"></div>'
   +'<form class="lex-pedir" onsubmit="event.preventDefault();lexPedir(this.querySelector(\'input\').value)"><input type="text" autocomplete="off" placeholder="Peça ao LEX" aria-label="Peça ao LEX"><div class="acoes"><button type="button" class="lex-btn" onclick="lexAnexarInicio()">Anexar documento</button><button type="submit" class="lex-btn principal" aria-label="Enviar">'+ico('enviar',19)+'</button></div></form>'
   +'<div class="lex-trabalhos">'+TRABALHOS.map(([ic,t,d,a])=>'<button type="button" onclick="'+a+'">'+ico(ic,22)+'<span><b>'+t+'</b><small>'+d+'</small></span></button>').join('')+'</div>'
   +'<div class="lex-numeros"><button type="button" onclick="lexPublicacoes()"><b data-n="publicacoes">…</b><span>publicações</span></button><button type="button" onclick="lexChannel(\'whatsapp\')"><b data-n="whatsapp">…</b><span>WhatsApp</span></button><button type="button" onclick="lexChannel(\'telegram\')"><b data-n="telegram">…</b><span>Telegram</span></button></div>'
@@ -240,6 +245,8 @@ async function inicio(){
  por('[data-l="prazos"]',pz.html);if(pz.resumo)por('[data-r="prazos"]',esc(pz.resumo));
  // Publicações: a contagem só aparece quando o servidor respondeu.
  por('[data-n="publicacoes"]',pub?String(Number(pub.total)||0):'?');
+ // Prazo em horas ou ordem imediata não espera a pessoa abrir as publicações: vai no alto do Início.
+ por('[data-l="agora"]',avisoDeAgora(pub));
  const lida=pub?.leitura,emDia=!!lida&&!lida.erro&&list(lida.oabs).length>0&&lida.oabs.every(o=>o.lida_hoje);
  por('[data-l="publicacoes"]',!pub?vaga:list(pub.pendentes).slice(0,3).map(i=>'<button type="button" class="lex-linha" onclick="lexPublicacoes()"><div class="cima"><b>'+esc(i.processo||i.cnj_formatado||'Processo não cadastrado')+'</b><span class="lado">'+ladoDaPublicacao(i)+'</span></div><small>'+esc([i.tipo,i.tribunal,i.oab?'OAB '+i.oab:null].filter(Boolean).join(' · '))+'</small></button>').join('')
   ||'<p class="lex-vazio">'+(emDia?'Diário lido hoje. Nenhuma publicação espera você.':'Nenhuma publicação gravada, mas o Diário ainda não foi lido hoje.')+'</p>');
