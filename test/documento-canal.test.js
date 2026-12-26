@@ -48,8 +48,8 @@ test('PDF com texto: lê, acha o processo pelo número e guarda, pelos dois cana
   const t=escritorio({arquivos:{a:b}});await t.telegram(tg('contestacao.pdf','application/pdf'));
   assert.match(t.ultima(),/do caso Cliente Modelo Um x Banco Exemplo|Cliente Modelo Um/);
   let g=await t.guardados();
-  assert.equal(g.length,0,'sem saber o tipo, pergunta antes de guardar');
-  t.e.ctx={...t.e.ctx,chatId:'123'};await t.e.toca('Só guardar no caso');g=await t.guardados();
+  assert.equal(g.length,0,'sem a OAB de quem assina, pergunta de quem é a peça');
+  t.e.ctx={...t.e.ctx,chatId:'123'};await t.e.toca('É nossa');g=await t.guardados();
   assert.equal(g.length,1);assert.equal(g[0].processo_id,'p1');assert.match(g[0].texto,/revisao do contrato/);
   const w=escritorio();await w.whatsapp({documentMessage:{fileName:'contestacao.pdf',mimetype:'application/pdf'},base64:b.toString('base64')});
   assert.match(w.ultima(),/Cliente Modelo Um/);
