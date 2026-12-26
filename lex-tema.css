@@ -1,5 +1,6 @@
 /* LEX — aparência das telas (carregado por último).
- * Escuro: preto e dourado. Claro: azul-marinho e branco, com vinho no detalhe.
+ * Azul do LEX nos dois modos: as mesmas cores que já estavam no ar (lex-bank-ui.css, office-ui-v2.css e
+ * lex-polish.css). O azul do botão e o do link foram só escurecidos o bastante para a letra ficar legível.
  * A composição é a mesma nos dois modos; aqui só mudam as cores.
  * Vermelho vivo (--perigo) é SÓ para prazo vencido e falha. Detalhe usa --realce.
  * A entrada (#login-screen) e a abertura (#lex-abertura) ficam de fora de propósito: não mudam. */
@@ -7,32 +8,32 @@
 @font-face{font-family:"LEX Titulo";src:url("fontes/libre-caslon-text-latin.woff2") format("woff2");font-weight:400;font-display:swap;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122}
 
 body.lex-commercial>:not(#login-screen):not(#lex-abertura){
-  --bg:#0c0c0d;--card:#141415;--card2:#1b1b1c;--line:#2e2d2a;--text:#efece5;--muted:#a8a49b;
-  --realce:#c9a562;--realce-fundo:rgba(201,165,98,.13);--acao:#c9a562;--sobre-acao:#141415;
-  --perigo:#ff8078;--perigo-cheio:#c22b32;--perigo-fundo:rgba(194,43,50,.18);--atencao:#dcbf87;--certo:#8fc2a6;
-  --topo:#0c0c0d;--topo-texto:#efece5;--topo-apagado:#a8a49b;--topo-linha:#2e2d2a;
-  --lado:#141415;--lado-ativo:#1f1e1c;--lado-texto:#efece5;--lado-apagado:#a8a49b;--lado-linha:#2e2d2a;--lado-realce:#c9a562;--lado-certo:#8fc2a6;
+  --bg:#07121f;--card:#0c1b2b;--card2:#102235;--line:#24384d;--text:#eef4f9;--muted:#9aabba;
+  --realce:#56afff;--realce-fundo:rgba(86,175,255,.13);--acao:#0a6af2;--sobre-acao:#ffffff;
+  --perigo:#ff7d8f;--perigo-cheio:#c22b32;--perigo-fundo:rgba(194,43,50,.2);--atencao:#ffbd3e;--certo:#22d3a5;
+  --topo:#07121f;--topo-texto:#eef4f9;--topo-apagado:#9aabba;--topo-linha:#24384d;
+  --lado:#0c1b2b;--lado-ativo:#143253;--lado-texto:#eef4f9;--lado-apagado:#9aabba;--lado-linha:#24384d;--lado-realce:#56afff;--lado-certo:#22d3a5;
   --blue:var(--realce);--green:var(--certo);--red:var(--perigo);--amber:var(--atencao);--violet:var(--realce);
-  --surface:var(--card);--surface2:var(--card2);--border:var(--line);--border2:#3b3935;--text2:#cfcbc2;--text3:var(--muted);
-  --accent:var(--realce);--accent-soft:var(--realce-fundo);--red-soft:var(--perigo-fundo);--orange:var(--atencao);--orange-soft:rgba(220,191,135,.12);
-  --green-soft:rgba(143,194,166,.13);--cyan:var(--realce);--purple:var(--realce);--gold:var(--realce);--glow:transparent;
+  --surface:var(--card);--surface2:var(--card2);--border:var(--line);--border2:#33495f;--text2:#c9d6e2;--text3:var(--muted);
+  --accent:var(--realce);--accent-soft:var(--realce-fundo);--red-soft:var(--perigo-fundo);--orange:var(--atencao);--orange-soft:rgba(255,189,62,.1);
+  --green-soft:rgba(34,211,165,.12);--cyan:var(--realce);--purple:var(--realce);--gold:var(--realce);--glow:transparent;
   --shadow-lg:0 12px 32px rgba(0,0,0,.4);--shadow-md:none;--shadow-sm:none;
-  --lex-navy:#141415;--lex-navy2:#1b1b1c;--lex-paper:var(--card);--lex-canvas:var(--bg);--lex-ink:var(--text);--lex-muted:var(--muted);--lex-rule:var(--line);--lex-accent:var(--realce);--lex-danger:var(--perigo);
+  --lex-navy:#07182b;--lex-navy2:#0b223b;--lex-paper:var(--card);--lex-canvas:var(--bg);--lex-ink:var(--text);--lex-muted:var(--muted);--lex-rule:var(--line);--lex-accent:var(--realce);--lex-danger:var(--perigo);
   --letra:"LEX Texto",system-ui,-apple-system,"Segoe UI",sans-serif;--letra-titulo:"LEX Titulo",Georgia,"Times New Roman",serif;
   color:var(--text);
 }
 body.lex-commercial.lex-day>:not(#login-screen):not(#lex-abertura){
-  --bg:#ffffff;--card:#ffffff;--card2:#f3f6fa;--line:#d5dce7;--text:#0f2036;--muted:#566375;
-  --realce:#8e1f2f;--realce-fundo:rgba(142,31,47,.07);--acao:#0b2545;--sobre-acao:#ffffff;
-  --perigo:#c8102e;--perigo-cheio:#c8102e;--perigo-fundo:rgba(200,16,46,.08);--atencao:#0f2036;--certo:#1f6b4c;
-  --topo:#0b2545;--topo-texto:#ffffff;--topo-apagado:#b9c6da;--topo-linha:#0b2545;
-  --lado:#0b2545;--lado-ativo:#173a6b;--lado-texto:#ffffff;--lado-apagado:#b9c6da;--lado-linha:#27426b;--lado-realce:#e0606e;--lado-certo:#8fd0b0;
-  --border2:#bcc7d6;--text2:#2b3b50;--orange-soft:#eef2f8;--green-soft:rgba(31,107,76,.09);
-  --lex-navy:#0b2545;--lex-navy2:#173a6b;--shadow-lg:0 12px 32px rgba(11,37,69,.18);
+  --bg:#f3f6f9;--card:#ffffff;--card2:#f8fafc;--line:#dbe3ea;--text:#102033;--muted:#566779;
+  --realce:#0a5fd8;--realce-fundo:rgba(10,95,216,.09);--acao:#0a6af2;--sobre-acao:#ffffff;
+  --perigo:#c01f33;--perigo-cheio:#c01f33;--perigo-fundo:rgba(192,31,51,.08);--atencao:#8a5a00;--certo:#1d684b;
+  --topo:#f3f6f9;--topo-texto:#102033;--topo-apagado:#566779;--topo-linha:#dbe3ea;
+  --lado:#ffffff;--lado-ativo:#e3eefc;--lado-texto:#102033;--lado-apagado:#566779;--lado-linha:#dbe3ea;--lado-realce:#0a5fd8;--lado-certo:#1d684b;
+  --border2:#c0cbd6;--text2:#2b3b50;--orange-soft:#fff5e6;--green-soft:rgba(29,104,75,.09);
+  --shadow-lg:0 12px 32px rgba(16,32,51,.16);
 }
 /* Fundo atrás das telas: só depois da entrada. */
-body.lex-commercial:has(>#login-screen[style*="display: none"]){background:#0c0c0d!important}
-body.lex-commercial.lex-day:has(>#login-screen[style*="display: none"]){background:#ffffff!important}
+body.lex-commercial:has(>#login-screen[style*="display: none"]){background:#07121f!important}
+body.lex-commercial.lex-day:has(>#login-screen[style*="display: none"]){background:#f3f6f9!important}
 body.lex-commercial #main{background:var(--bg)}
 
 /* ---------- Base ---------- */
