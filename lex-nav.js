@@ -48,6 +48,7 @@
     {id: 'mensagens',       titulo: 'Histórico de mensagens', grupo: 'mais', tela: () => call('renderCentralMensagens')},
     {id: 'estatisticas',    titulo: 'Estatísticas',           grupo: 'mais', tela: () => call('renderEstatisticas')},
     // Configuração (somente administrador)
+    {id: 'dados_escritorio', titulo: 'Dados do escritório',   grupo: 'config', admin: true, tela: () => call('renderEscritorio')},
     {id: 'whatsapp',        titulo: 'Ajustes do WhatsApp',             grupo: 'config', admin: true, tela: () => call('renderWhatsappCanal')},
     {id: 'telegram',        titulo: 'Ajustes do Telegram',             grupo: 'config', admin: true, tela: () => call('renderTelegram')},
     {id: 'pje',             titulo: 'PJe e tribunais',         grupo: 'config', admin: true, tela: () => call('renderFontesProcessos')},

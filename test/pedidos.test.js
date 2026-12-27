@@ -84,7 +84,7 @@ test('com processo: os documentos entram na pasta dele, o material do caso vai j
   assert.equal(m.ps[0].office_stage,'cadastro');assert.equal((m.e.chamadas[1].texto.match(/Documento inventado com texto suficiente/g)||[]).length,1,'o mesmo documento não vai duas vezes');
 });
 test('rascunho: tirar, repetir, trocar o trabalho e descartar',async()=>{
-  const m=monta(),id=(await m.posta({acao:'criar'})).j.pedido.id;let v=(await juntar(m,id,'a.txt',PARCELAMENTO)).j;assert.equal((await juntar(m,id,'copia.txt',PARCELAMENTO)).j.repetido,'copia.txt');
+  const m=monta(),id=(await m.posta({acao:'criar',tipo:'pericia_bancaria'})).j.pedido.id;let v=(await juntar(m,id,'a.txt',PARCELAMENTO)).j;assert.equal((await juntar(m,id,'copia.txt',PARCELAMENTO)).j.repetido,'copia.txt');
   assert.equal(v.levantamento.lista.find(d=>d.id==='contrato').tem,false);v=(await m.posta({acao:'salvar',id,tipo:'tributaria'})).j;assert.equal(v.levantamento.lista.find(d=>d.id==='parcelamento').tem,true,'relê para o novo trabalho');
   v=(await m.posta({acao:'retirar',id,sha:v.pedido.docs[0].sha})).j;assert.equal(v.pedido.docs.length,0);assert.equal([...m.records.mapa].find(([k])=>k.startsWith('lex_documento:'))[1].texto,'');
   assert.equal((await m.posta({acao:'mandar',id,instrucao:'Analise'})).cod,422);assert.equal((await m.posta({acao:'apagar',id})).j.apagado,true);assert.equal((await m.posta({acao:'salvar',id})).cod,404);assert.equal((await m.P.listar()).pedidos.length,0);

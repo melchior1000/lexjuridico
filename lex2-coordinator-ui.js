@@ -163,12 +163,12 @@ const MAIS_GRUPOS=[
   ['Acompanhar',['agentes','processos','recibos','trabalho','recepcao','mensagens','calendario','estatisticas']],
   ['Produzir',['peticao','pericia','juris','juizes']],
   ['Cadastrar',['agenda','autuacao','preparacao','processos_admin']],
-  ['Configurar',['whatsapp','telegram','pje','senhas']]
+  ['Configurar',['dados_escritorio','whatsapp','telegram','pje','senhas']]
 ];
 const MAIS_FORA=['setores','painel','lex','publicacoes','conversas','prazos'];
 const MAIS_DICA={processos:'Todos os casos, por cliente',recibos:'Mensagens, andamentos, prazos e tarefas de hoje',trabalho:'O que está em andamento e o que espera revisão',recepcao:'Clientes que chegaram e esperam resposta',mensagens:'O que entrou e saiu pelos canais',calendario:'Prazos e compromissos por dia',estatisticas:'Números da carteira',
   peticao:'Petições, recursos e minutas',pericia:'Cálculos, quesitos e laudos',juris:'Pesquisa de decisões',juizes:'Como cada julgador decide',agenda:'Clientes e telefones',autuacao:'Casos novos e documentos',preparacao:'O que falta para distribuir',processos_admin:'INSS, Receita e outros órgãos',
-  agentes:'O que cada um faz e como pedir',whatsapp:'Ligar e conferir o número',telegram:'Ligar e conferir o robô',pje:'Tribunais ligados ao LEX',senhas:'Trocar senha e e-mail de entrada'};
+  agentes:'O que cada um faz e como pedir',dados_escritorio:'Nome, advogado, OAB e endereço nos documentos',whatsapp:'Ligar e conferir o número',telegram:'Ligar e conferir o robô',pje:'Tribunais ligados ao LEX',senhas:'Trocar senha e e-mail de entrada'};
 const maisLinha=(acao,ic,titulo,dica)=>'<button type="button" onclick="'+acao+'">'+icone(ic,20)+'<span><strong>'+esc(titulo)+'</strong><small>'+esc(dica)+'</small></span>'+icone('seta',16)+'</button>';
 function maisHtml(){
   const nav=window.lexNav,rotas=Array.isArray(nav?.rotas)?nav.rotas:[];

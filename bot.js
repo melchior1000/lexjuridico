@@ -1033,7 +1033,7 @@ const _explicarPublicacao=require('./lib/ultima-publicacao').createExplicador({l
 const _periodoDoDiario=cnjs=>require('./lib/ultima-publicacao').periodoLido({sbReq,records:recordStore},cnjs);
 const mesaTelegram=require('./lib/mesa-telegram').createMesa({
   escritorio:()=>escritorioParaDocumentos(),salvarEscritorio:p=>salvarEscritorioLex(p),
-  records:recordStore,processStore,engine:taskEngine,log:m=>console.warn(m),
+  records:recordStore,processStore,engine:taskEngine,pedidos:pedidosLex,log:m=>console.warn(m),
   iaLigada:()=>_iaLigada(),motivoSemIA:()=>process.env.LEX_AI_NO_CREDIT!=='1'&&!aiAvailable()?'a IA não está ligada neste servidor':null,aoErroIA:e=>creditGuard.registrarErro(e),
   oabs:()=>(lexOab.get()||[]).map(o=>String(o.oab||'')+String(o.uf||'')),
   exigencias:new Proxy({},{get:(_,area)=>typeof EXIGENCIAS_POR_CASO==='undefined'?undefined:EXIGENCIAS_POR_CASO[area]}),

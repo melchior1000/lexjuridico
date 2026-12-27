@@ -6,6 +6,8 @@ const {TaskEngine}=require('../../lib/task-engine');
 const {createMesa}=require('../../lib/mesa-telegram');
 const {runTaskThroughOffice,assertTaskGate}=require('../../lib/office-routes');
 const Documentos=require('../../lib/documentos-processo');
+const {criarPedidos}=require('../../lib/pedidos');
+const LaudoDocx=require('../../lib/laudo-docx');
 const {novos,OABS}=require('./escritorio-inventado');
 
 // PostgREST em memória: só o que RecordStore e ProcessStore usam, com a trava por versão de verdade.
@@ -23,16 +25,18 @@ function banco(processos=[]){
 }
 const EXIGENCIAS={previdenciario:{probatorios:[{id:'cnis',nome:'Extrato CNIS',detalhes:''},{id:'laudos_medicos',nome:'Laudos médicos',detalhes:''},{id:'indeferimento_inss',nome:'Indeferimento administrativo',detalhes:'CRÍTICO: exige requerimento'}]},bancario_cdc:{probatorios:[{id:'contrato_bancario',nome:'Contrato bancário',detalhes:''},{id:'extratos_bancarios',nome:'Extratos bancários',detalhes:''}]}};
 
-function escritorio({processos=novos(),credito=true,agora='2026-12-15T13:00:00Z',ia,db=banco(processos),arquivos=new Map(),leitoresReais=false,transcrever,transcreverAudio,lerIA=null,resumoProcesso=null,explicarPublicacao=null,periodoDoDiario=null,executar=null,escritorio:esc=null}={}){
+function escritorio({processos=novos(),credito=true,agora='2026-12-15T13:00:00Z',ia,db=banco(processos),arquivos=new Map(),leitoresReais=false,transcrever,transcreverAudio,lerIA=null,resumoProcesso=null,explicarPublicacao=null,periodoDoDiario=null,executar=null,escritorio:esc=null,esperaPasta=3600000}={}){
   const e={escritorio:{...(esc||{})},credito,agora:new Date(agora),mensagens:[],enviados:[],chamadasIA:0,arquivos,db,n:1000};
   const records=new RecordStore(db.request),processStore=new ProcessStore(db.request);
   const semCredito=()=>Object.assign(new Error('Your credit balance is too low to access the Anthropic API.'),{status:400});
   const iaFalsa=async(msgs,system)=>{e.chamadasIA++;if(!e.credito)throw semCredito();if(ia)return ia(msgs,system);
     return /conferência processual obrigatória/.test(system)?JSON.stringify({cabivel:true,faltantes:[],motivos:'Cabe a peça.'}):'MINUTA DE TESTE. Fontes usadas conforme o material.'};
-  const engine=new TaskEngine({store:records,processes:async()=>(await processStore.read()).processes,ai:iaFalsa,available:()=>e.credito,documentos:p=>Documentos.listar(records,p.id)});
+  const engine=new TaskEngine({store:records,processes:async()=>(await processStore.read()).processes,ai:iaFalsa,available:()=>e.credito,documentos:p=>Documentos.listar(records,p.id),pedidos:(id,o)=>pedidos.paraTarefa(id,o)});
+  const leitores=leitoresReais?{}:{pdfParser:async b=>({text:Buffer.from(b).toString().padEnd(200,'\nFolha 1 de 1. '),numpages:1}),lerDocx:async b=>({texto:Buffer.from(b).toString(),ocultos:0})};
+  const pedidos=criarPedidos({records,processos:async()=>(await processStore.read()).processes,engine:()=>engine,iaLigada:()=>e.credito,transcrever:transcrever?async x=>{e.chamadasIA++;return transcrever(x)}:null,...leitores});e.pedidos=pedidos;
   const deps={records,processStore,engine,log(){}};
   const criar=()=>createMesa({records,processStore,engine,now:()=>e.agora,oabs:()=>OABS,exigencias:EXIGENCIAS,iaLigada:()=>e.credito,
-    ...(leitoresReais?{}:{pdfParser:async b=>({text:Buffer.from(b).toString().padEnd(200,'\nFolha 1 de 1. '),numpages:1}),lerDocx:async b=>({texto:Buffer.from(b).toString(),ocultos:0})}),
+    ...leitores,pedidos,esperaPastaMs:esperaPasta,documento:async t=>t.pedido_id?LaudoDocx.documentoDaTarefa(t,{pedidos,escritorio:async()=>e.escritorio,simples:(a,b)=>Buffer.from(a+b)}):null,
     resumoProcesso,explicarPublicacao,periodoDoDiario,executar,escritorio:async()=>e.escritorio,salvarEscritorio:async p=>Object.assign(e.escritorio,p),
     aoErroIA:err=>{if(/credit balance/.test(err?.message||''))e.credito=false},
     enviar:async(ctx,texto,pergunta)=>{const message_id=++e.n;e.mensagens.push({chatId:ctx.chatId,texto,pergunta,message_id});return message_id},
