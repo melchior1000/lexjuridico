@@ -296,6 +296,18 @@ test('servidor: aviso de PRAZOS sai na hora (não espera o resumo) e a vigia do 
   assert.match(bot,/\ndjenVigia\.start\(\);\n/);
 });
 
+test('vigia: leitura que falhou é refeita em minutos, até três vezes, e a que terminou segundos depois da hora não pula a rodada',async()=>{
+  const c=vigiaCenario();await c.vigia.tick();
+  c.avancar(59/60);assert.equal((await c.vigia.tick()).leu,true,'59 minutos depois já relê');
+  let n=0;const espera=[],antes=[globalThis.setTimeout,globalThis.setInterval,globalThis.clearTimeout,globalThis.clearInterval];
+  const v=createDjenVigia({records:memRecords(),sbReq:async()=>({ok:true,status:200,body:[]}),processStore:memStore([]),oabs:()=>[{oab:'123456',uf:'MG'}],
+    syncDjen:async()=>{n++;throw new Error('fora do ar')},now:()=>new Date('2026-10-13T15:00:00Z')});
+  globalThis.setTimeout=(f,ms)=>{espera.push([f,ms]);return{unref(){}}};globalThis.setInterval=()=>1;globalThis.clearTimeout=()=>{};globalThis.clearInterval=()=>{};
+  try{v.start();espera.length=0;await v.rodada();for(let i=0;i<6&&espera.length;i++){const [f,ms]=espera.shift();assert.equal(ms,5*60*1000);await f();await new Promise(r=>setImmediate(r))}}
+  finally{v.stop();[globalThis.setTimeout,globalThis.setInterval,globalThis.clearTimeout,globalThis.clearInterval]=antes}
+  assert.equal(n,4,'uma leitura e três novas tentativas');
+});
+
 test('servidor: /health/versao diz qual commit está no ar (prova de deploy), sem segredo',()=>{
   const i=bot.indexOf("if(url==='/health/versao')");
   assert.ok(i>0,'rota existe');

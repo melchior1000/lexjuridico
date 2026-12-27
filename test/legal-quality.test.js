@@ -55,7 +55,7 @@ test('rotas críticas fixam modelo forte, dupla checagem e cálculo determiníst
   assert.match(pericia,/revisao_humana_obrigatoria:true/);
 });
 
-test('gerador Word aplica padrão forense e Edição Azul sem expor marcação bruta', async () => {
+test('gerador Word aplica padrão forense às peças e a capa do escritório aos laudos, sem expor marcação bruta', async () => {
   const JSZip=require('jszip');
   const {setup}=require('./runtime');
   const app=setup({JSZip});
@@ -75,7 +75,8 @@ test('gerador Word aplica padrão forense e Edição Azul sem expor marcação b
   assert.match(lauXml,/w:fill="0B2545"/);
   assert.match(lauXml,/w:fill="D9E2F3"/);
   assert.match(lauXml,/w:rFonts w:ascii="Cambria"/);
-  assert.match(lauXml,/Laudo Institucional Edição Azul/);
+  assert.match(lauXml,/Capítulo I</);assert.match(lauXml,/METODOLOGIA</);
+  assert.doesNotMatch(lauXml,/Edição Azul/,'o nome interno do padrão não vai ao documento');
 });
 
 test('peça final oculta protocolo interno e preserva preparação recursal', () => {

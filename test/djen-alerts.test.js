@@ -73,13 +73,14 @@ test('canal não confirmou: nada é marcado e a próxima rodada tenta de novo',a
   assert.deepEqual(records.rows.get(KEY).canais.whatsapp.ids,['x']);
 });
 
-test('muitas publicações: mostra as primeiras e diz quantas faltam',async()=>{
+// Até 27/12/2026 saíam 8 e "e mais 4", com as 12 dadas como avisadas: as outras nunca eram ditas.
+test('muitas publicações: todas saem, as primeiras por inteiro e as outras em linhas',async()=>{
   const records=memoryRecords(),sent=[];
   records.rows.set(KEY,{canais:{whatsapp:{ids:[]}}});
   const db=fakeDb(Array.from({length:12},(_,i)=>pub('n'+i)));
   const alerts=createDjenAlerts({sbReq:db.sbReq,records,processStore,canais:{whatsapp:async t=>{sent.push(t);return true}},now});
   assert.equal((await alerts.tick()).novas,12);
-  assert.match(sent[0],/e mais 4/);
+  assert.match(sent[0],/As outras 4 vêm na sequência/);assert.equal(sent.length,2);assert.equal(sent[1].split('\n').filter(l=>l.startsWith('•')).length,4);
   assert.equal(records.rows.get(KEY).canais.whatsapp.ids.length,12);
 });
 
@@ -157,8 +158,9 @@ test('guarda todos os avisados da janela (mesmo acima de 5 mil) e descarta só o
   const guardados=records.rows.get(KEY).canais.whatsapp.ids;
   assert.equal(guardados.length,6000);
   assert.ok(!guardados.includes('fora-da-janela'),'id que saiu da janela é descartado');
+  const antes=sent.length;assert.ok(antes<=6,'carteira enorme não vira enxurrada');assert.match(sent[antes-1],/E mais \d+\. A lista inteira está em Publicações/);
   assert.equal((await alerts.tick()).novas,0,'nada é reenviado');
-  assert.equal(sent.length,1);
+  assert.equal(sent.length,antes);
 });
 
 // Intimação que o LEX gravou e não conseguiu ligar ao processo ("nova" parada) não pode ficar sem aviso.

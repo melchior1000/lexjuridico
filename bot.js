@@ -85,6 +85,7 @@
 
 const https = require('https');
 const {persistProcessChange} = require('./lib/process-persistence');
+const LaudoDocx = require('./lib/laudo-docx');
 const Workflow = require('./lib/workflow');
 const {ProcessStore} = require('./lib/process-store');
 const {RecordStore} = require('./lib/record-store');
@@ -617,22 +618,21 @@ function _zipStorePeca(entries) {
 }
 
 function _gerarDocxBufferPeca(titulo, conteudo, tipo) {
-  const pericial = /per[ií]cia|laudo|parecer|c[aá]lculo/i.test(String(tipo||''));
-  const tt = _escapeXmlPeca(titulo || (pericial ? 'Minuta Pericial' : 'Peça Jurídica'));
+  // Laudo, parecer e cálculo: capa e miolo do padrão do escritório (lib/laudo-docx.js).
+  if(/per[ií]cia|laudo|parecer|c[aá]lculo/i.test(String(tipo||''))) return LaudoDocx.gerar({titulo:titulo||'Laudo Pericial',rotulo:_idLex().escritorio||'Prova técnica',rodapeCapa:'Minuta, '+new Date().toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo',month:'long',year:'numeric'}),texto:conteudo,faixa:'MINUTA PARA CONFERÊNCIA E ASSINATURA DO RESPONSÁVEL TÉCNICO'});
+  const tt = _escapeXmlPeca(titulo || 'Peça Jurídica');
   const linhas = String(conteudo || '').replace(/\r/g, '').split('\n');
   const limpar = value => String(value||'').replace(/^\s{0,3}#{1,6}\s*/, '').replace(/\*\*/g,'').trim();
   const paragrafo = (texto, kind) => {
     const heading = kind === 'heading';
     const vazio = !String(texto||'').trim();
-    const font = heading && pericial ? 'Cambria' : 'Arial';
-    const size = heading ? (pericial ? 28 : 24) : (pericial ? 22 : 24);
+    const font = 'Arial';
+    const size = 24;
     const pPr = heading
       ? '<w:pPr><w:keepNext/><w:spacing w:before="280" w:after="140"/><w:outlineLvl w:val="1"/></w:pPr>'
       : '<w:pPr><w:jc w:val="both"/><w:spacing w:line="360" w:lineRule="auto" w:after="120"/><w:ind w:firstLine="709"/></w:pPr>';
-    const rPr = '<w:rPr><w:rFonts w:ascii="'+font+'" w:hAnsi="'+font+'"/><w:sz w:val="'+size+'"/><w:szCs w:val="'+size+'"/>'+(heading?'<w:b/>':'')+(heading&&pericial?'<w:i/>':'')+'</w:rPr>';
-    const principal='<w:p>'+pPr+'<w:r>'+rPr+'<w:t xml:space="preserve">'+_escapeXmlPeca(vazio?' ':limpar(texto))+'</w:t></w:r></w:p>';
-    if(!(heading&&pericial)) return principal;
-    return principal+'<w:p><w:pPr><w:jc w:val="center"/><w:spacing w:before="20" w:after="160"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Cambria" w:hAnsi="Cambria"/><w:sz w:val="18"/><w:color w:val="0B2545"/></w:rPr><w:t>§</w:t></w:r></w:p>';
+    const rPr = '<w:rPr><w:rFonts w:ascii="'+font+'" w:hAnsi="'+font+'"/><w:sz w:val="'+size+'"/><w:szCs w:val="'+size+'"/>'+(heading?'<w:b/>':'')+'</w:rPr>';
+    return '<w:p>'+pPr+'<w:r>'+rPr+'<w:t xml:space="preserve">'+_escapeXmlPeca(vazio?' ':limpar(texto))+'</w:t></w:r></w:p>';
   };
   const tabela = rows => {
     const cleanRows=rows.filter(row=>!row.every(cell=>/^:?-{3,}:?$/.test(cell.trim())));
@@ -665,9 +665,7 @@ function _gerarDocxBufferPeca(titulo, conteudo, tipo) {
     const heading=/^(?:[IVXLCDM]+[.)-]?|\d+[.)])\s+/.test(cleaned) || (/^[A-ZÁÀÂÃÉÊÍÓÔÕÚÇ0-9][A-ZÁÀÂÃÉÊÍÓÔÕÚÇ0-9\s—–-]{5,}$/.test(cleaned) && cleaned.length<100);
     blocos.push(paragrafo(linhas[i],heading?'heading':'body'));i++;
   }
-  const capa = pericial
-    ? '<w:tbl><w:tblPr><w:tblW w:w="9072" w:type="dxa"/><w:tblBorders><w:top w:val="nil"/><w:left w:val="nil"/><w:bottom w:val="nil"/><w:right w:val="nil"/></w:tblBorders></w:tblPr><w:tblGrid><w:gridCol w:w="9072"/></w:tblGrid><w:tr><w:trPr><w:trHeight w:val="11200" w:hRule="exact"/></w:trPr><w:tc><w:tcPr><w:shd w:fill="0B2545"/><w:vAlign w:val="center"/></w:tcPr><w:p><w:pPr><w:jc w:val="center"/><w:spacing w:after="360"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Cambria" w:hAnsi="Cambria"/><w:color w:val="FFFFFF"/><w:sz w:val="44"/><w:spacing w:val="50"/></w:rPr><w:t>'+tt+'</w:t></w:r></w:p><w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Cambria" w:hAnsi="Cambria"/><w:i/><w:color w:val="FFFFFF"/><w:sz w:val="22"/></w:rPr><w:t>Laudo Institucional Edição Azul</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p><w:r><w:br w:type="page"/></w:r></w:p>'
-    : '<w:p><w:pPr><w:jc w:val="center"/><w:spacing w:after="360"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:b/><w:sz w:val="28"/></w:rPr><w:t>'+tt+'</w:t></w:r></w:p>';
+  const capa = '<w:p><w:pPr><w:jc w:val="center"/><w:spacing w:after="360"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:b/><w:sz w:val="28"/></w:rPr><w:t>'+tt+'</w:t></w:r></w:p>';
   const paras = capa + blocos.join('');
 
   const contentTypes = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
@@ -686,7 +684,7 @@ function _gerarDocxBufferPeca(titulo, conteudo, tipo) {
     + '  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>\n'
     + '</Relationships>';
   const styles = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-    + '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="'+(pericial?'22':'24')+'"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:jc w:val="both"/><w:spacing w:line="360" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults></w:styles>';
+    + '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="'+'24'+'"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:jc w:val="both"/><w:spacing w:line="360" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults></w:styles>';
   const doc = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
     + '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">\n'
     + '  <w:body>\n'
@@ -955,8 +953,8 @@ const djenVigia=require('./lib/djen-vigia').createDjenVigia({records:recordStore
   oabs:()=>{try{return require('./lib/djen-monitor').parseOabs()}catch{return[]}},
   syncDjen:args=>require('./lib/djen-monitor').syncDjen(args),
   alertsTick:()=>djenAlerts.tick(),
-  sugerir:rows=>require('./lib/djen-monitor').suggestPendingDeadlines(sbReq,rows,{iaDesde:new Date(Date.now()-10*864e5).toISOString().slice(0,10),aiAnalyze:aiAvailable()?input=>_analisarPrazoDjen(input):null,calendarioVerificado:false}),
-  notify:async text=>{const ok=await avisarTitular(text).catch(()=>false);if(!ok)await notificationDigest.enqueue(text,CHAT_ID||'central');return ok},
+  sugerir:()=>require('./lib/djen-monitor').proporPendentes(sbReq,{iaDesde:new Date(Date.now()-10*864e5).toISOString().slice(0,10),aiAnalyze:aiAvailable()?input=>_analisarPrazoDjen(input):null,calendarioVerificado:false}),
+  notify:text=>avisarTitular(text).catch(()=>false),
   clientOptions:{base:process.env.DJEN_BASE,gatewayKey:process.env.DJEN_GATEWAY_KEY},
   log:msg=>console.warn(msg)});
 // Diário dos meses anteriores: só lê com pedido do dono gravado no banco (lib/diario-antigo.js).
@@ -969,7 +967,7 @@ const diarioNomeAntigo=(A=>A.createDiarioAntigo({records:recordStore,sbReq,proce
   nomes:()=>{const M=require('./lib/djen-monitor');return M.nomesDasOabs(sbReq,M.parseOabs())},
   clientOptions:{base:process.env.DJEN_BASE,gatewayKey:process.env.DJEN_GATEWAY_KEY},log:msg=>console.warn(msg)}))(require('./lib/diario-antigo'));
 // Diário pelo número do processo, para o que não sai com a nossa OAB. Também só com pedido (lib/diario-por-numero.js).
-const diarioPorNumero=require('./lib/diario-por-numero').createDiarioPorNumero({records:recordStore,sbReq,processStore,guardar:diarioAntigo.guardar,
+const diarioPorNumero=require('./lib/diario-por-numero').createDiarioPorNumero({records:recordStore,sbReq,processStore,guardar:diarioAntigo.guardar,avisar:text=>avisarTitular(text),
   oabs:()=>{try{return require('./lib/djen-monitor').parseOabs()}catch{return[]}},
   clientOptions:{base:process.env.DJEN_BASE,gatewayKey:process.env.DJEN_GATEWAY_KEY},log:msg=>console.warn(msg)});
 // Perícia e audiência: lembrete ao escritório sete dias antes, na véspera e no dia (LEX_LEMBRETE_COMPROMISSOS=0 desliga).
@@ -1026,6 +1024,8 @@ const taskEngine=new TaskEngine({store:recordStore,processes:async()=>(await pro
 const pedidosLex=require('./lib/pedidos').configurar({records:recordStore,processos:async()=>(await processStore.read()).processes,engine:()=>taskEngine,iaLigada:()=>_iaLigada(),transcrever:x=>_transcreverDocumento(x),lerPlanilha:(b,n)=>require('./lib/carteira-import').lerPlanilha(b,n),log:m=>console.warn(m)});
 // Quem assina a procuração: o que o escritório salvou; sem isso, a OAB ligada e o nome que o Diário oficial traz ao lado dela.
 let _nomeDaOab=null;
+// Laudo e parecer saem com a capa do escritório (azul ou verde, como no pedido); as peças, no formato forense.
+const _documentoDaTarefa=t=>LaudoDocx.documentoDaTarefa(t,{pedidos:pedidosLex,escritorio:escritorioParaDocumentos,simples:_gerarDocxBufferPeca});
 async function escritorioParaDocumentos(){
   const e={...ESCRITORIO,...officeProfile},o=(lexOab.get()||[])[0];
   if(!e.registro&&o)e.registro='OAB/'+o.uf+' '+o.oab;
@@ -1045,7 +1045,7 @@ const _explicarPublicacao=require('./lib/ultima-publicacao').createExplicador({l
 const _periodoDoDiario=cnjs=>require('./lib/ultima-publicacao').periodoLido({sbReq,records:recordStore},cnjs);
 const mesaTelegram=require('./lib/mesa-telegram').createMesa({
   escritorio:()=>escritorioParaDocumentos(),salvarEscritorio:p=>salvarEscritorioLex(p),
-  records:recordStore,processStore,engine:taskEngine,log:m=>console.warn(m),
+  records:recordStore,processStore,engine:taskEngine,pedidos:pedidosLex,log:m=>console.warn(m),
   iaLigada:()=>_iaLigada(),motivoSemIA:()=>process.env.LEX_AI_NO_CREDIT!=='1'&&!aiAvailable()?'a IA não está ligada neste servidor':null,aoErroIA:e=>creditGuard.registrarErro(e),
   oabs:()=>(lexOab.get()||[]).map(o=>String(o.oab||'')+String(o.uf||'')),
   exigencias:new Proxy({},{get:(_,area)=>typeof EXIGENCIAS_POR_CASO==='undefined'?undefined:EXIGENCIAS_POR_CASO[area]}),
@@ -1061,7 +1061,7 @@ const mesaTelegram=require('./lib/mesa-telegram').createMesa({
   transcreverAudio:(buf,mime,nome)=>_transcreverAudioWhisper(buf,mime,nome),
   lerIA:x=>_lerDocumentoIA(x),
   receberPlanilha:x=>carteiraImport.receber(x),receberModelo:x=>officeModels.receberArquivo(x),
-  docx:(titulo,texto,tipo)=>_gerarDocxBufferPeca(titulo,texto,tipo),
+  docx:(titulo,texto,tipo)=>_gerarDocxBufferPeca(titulo,texto,tipo),documento:t=>_documentoDaTarefa(t),
   conferirPorta:entrada=>require('./lib/office-routes').assertTaskGate({processStore},entrada),
   rodarTarefa:(t,perfil,aviso)=>require('./lib/office-routes').runTaskThroughOffice({records:recordStore,engine:taskEngine,processStore,pje:pjeMonitor,oab:lexOab,onTaskResult:aviso,log:m=>console.warn('[LEX Core]',m)},t,perfil),
   resumoProcesso:_resumoDoProcessoCnj,explicarPublicacao:u=>_explicarPublicacao(u),periodoDoDiario:cnjs=>_periodoDoDiario(cnjs),
@@ -4448,7 +4448,7 @@ LEMBRE: cálculos vêm da calculadora determinística. Você DESCREVE, não calc
     '(f) Incluir parecer tributário fundamentado na legislação aplicável.',
     '(g) Apontar multas indevidas e o fundamento jurídico da inexigibilidade.',
     '(h) Qualidade técnica apta para controle em STJ/STF.'
-    ,'(i) Edição Azul: capa Oxford #0B2545, Cambria branca; corpo Arial 11 justificado; capítulos romanos; tabelas #D9E2F3 e total azul.'
+    ,'(i) A capa, os capítulos em algarismos romanos e as cores das tabelas são postos pelo programa: abra cada capítulo com "# Título", sem número, e não escreva instrução de diagramação.'
     ,'(j) Método Markopolos só é obrigatório quando o objeto envolver possível fraude em retornos/investimentos; nos demais casos, justificar sua não aplicabilidade e usar a metodologia pericial própria do objeto.'
   ]);
 
@@ -6573,8 +6573,8 @@ async function processarMensagem(ctx, dados) {
       if(execution?.handled) {
         const result=execution.result;
         if(result?.resultado && ctx.canal!=='telegram') { // no Telegram a entrega já foi com o arquivo e os botões (_entregarTarefa)
-          const doc=_gerarDocxBufferPeca(result.processo_nome||result.tipo,result.resultado,'Minuta para revisão');
-          const delivered=await envArq(doc,'LEX_'+result.tipo+'_'+result.id.slice(0,8)+'.docx',ctx,'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+          const doc=await _documentoDaTarefa(result);
+          const delivered=await envArq(doc.buffer,doc.nome,ctx,'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
           if(delivered===false) throw new Error('Documento salvo na Central de trabalho; o canal não confirmou a entrega.');
         }
         const executionMessage=execution.message||'Ordem executada pelo LEX.';
@@ -13376,7 +13376,7 @@ EXIGENCIAS OBRIGATORIAS:
 - Termine com "${'#'}## ASSINATURA" com placeholder para perito responsavel
 - Todo resultado acompanha memorial: dados de origem, fórmula, período, índice, arredondamento, resultado determinístico e prova de consistência
 - Quando o objeto envolver possível fraude em retornos/investimentos, avaliar e, se aplicável, usar testes associados a Harry Markopolos: probabilidade binomial de retornos, liquidez/volume de opções e regressão/correlação. Fora desse objeto, declarar tecnicamente a não aplicabilidade e usar o método adequado
-- O DOCX será formatado pelo gerador no padrão Laudo Institucional Edição Azul; não escreva instruções de diagramação no corpo
+- O programa faz a capa, os capítulos em algarismos romanos, as tabelas e o rodapé; não escreva capa, numeração de capítulo nem instruções de diagramação no corpo
 
 VERIFICACAO OBRIGATORIA DE LEGIBILIDADE (todos os docs aprovados):
 ${blocoVerificacao || '(sem docs)'}
@@ -14232,7 +14232,7 @@ class AgenteControladoria extends AgenteBase {
 }
 class AgenteDocumental extends AgenteBase {
   constructor(){super({nome:'Documental',descricao:'Recupera a entrega da tarefa e gera o arquivo Word para revisão.',ferramentas:['word']});}
-  async word(id){const task=await taskEngine.get(id);if(!task?.resultado)throw new Error('Documento ainda não disponível.');return _gerarDocxBufferPeca(task.processo_nome||task.tipo,task.resultado,'Minuta para revisão');}
+  async word(id){const task=await taskEngine.get(id);if(!task?.resultado)throw new Error('Documento ainda não disponível.');return(await _documentoDaTarefa(task)).buffer;}
 }
 async function _redacaoPorSetor(ctx,mem){
   const id=mem.dadosColetados?.assessorProcId;

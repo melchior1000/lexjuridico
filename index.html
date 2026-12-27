@@ -3,7 +3,7 @@
 <head>
 <script src="lex-servidor.js?v=20261226a"></script>
 <script src="lib/workflow.js"></script>
-<script src="office-ui.js?v=20261227l"></script>
+<script src="office-ui.js?v=20261227p"></script>
 <link rel="stylesheet" href="office-ui.css">
   <!-- LEX v2 - Build 2026-04-22 21:20 -->
 <meta charset="UTF-8">
@@ -696,7 +696,7 @@ table{max-width:100%;}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-<script src="lib/calculo-divida.js?v=20261227l"></script>
+<script src="lib/calculo-divida.js?v=20261227p"></script>
 <script>
 // Configura worker do pdf.js apos CDN carregar
 (function(){
@@ -790,6 +790,7 @@ table{max-width:100%;}
     </details>
     <details class="lex-nav-mais" data-admin="1">
       <summary class="nav-section" style="cursor:pointer;list-style:none">Configuração</summary>
+      <button class="nav-btn" data-route="dados_escritorio" data-admin="1" onclick="ir('dados_escritorio',this)"><span class="nav-icon" data-ic="dados_escritorio"></span> Dados do escritório</button>
       <button class="nav-btn" data-route="whatsapp" data-admin="1" id="lex-nav-whatsapp" onclick="ir('whatsapp',this)"><span class="nav-icon" data-ic="whatsapp"></span> Ajustes do WhatsApp</button>
       <button class="nav-btn" data-route="telegram" data-admin="1" onclick="ir('telegram',this)"><span class="nav-icon" data-ic="telegram"></span> Ajustes do Telegram</button>
       <button class="nav-btn" data-route="pje" data-admin="1" id="btn-pje" onclick="ir('pje',this)"><span class="nav-icon" data-ic="pje"></span> PJe e tribunais <span id="_pjeDot" class="nav-conta"></span></button>

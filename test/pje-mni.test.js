@@ -283,8 +283,9 @@ test('diagnóstico do eproc explica que login pessoal não substitui credencial 
 
 // Res. CNJ 455/2022, art. 11, §3º (red. Res. 569/2024), desde 16/05/2025: para o advogado o
 // prazo conta da publicação no DJEN; a intimação pelo sistema é só informativa. A mensagem não
-// pode levar a contar o prazo da abertura no PJe (isso faria perder o prazo).
-test('PJe: mensagens dizem que o prazo do advogado conta do DJEN, não da abertura no sistema',async()=>{
+// Desde 4/11/2026 (STJ, Tema 1180), com as duas intimações, conta a do portal: a mensagem diz as duas
+// regras e manda seguir a data mais cedo (lib/regra-prazo.js).
+test('PJe: mensagens dizem as duas regras, a do DJEN e a do portal, e mandam seguir a data mais cedo',async()=>{
   const records=memoryRecords();
   const store=processStore([{id:'p1',nome:'Maria Silva x Banco',numero:CNJ,andamentos:[]}]);
   const transport=fakeTransport({consultarAvisosPendentes:avisosXml([{id:'1',data:'20260920101500',cnj:CNJ_D}]),consultarTeorComunicacao:teorXml('Fica a parte intimada.')});
@@ -294,12 +295,13 @@ test('PJe: mensagens dizem que o prazo do advogado conta do DJEN, não da abertu
   const ask=await say(deps,'abrir intimação TJMG #1');
   const done=await say(deps,'Confirmo ciência TJMG 1');
   for(const m of [list.message,ask.message,done.message]){
-    assert.match(m,/prazo conta da publicação no DJEN \(Res\. CNJ 455\/2022, art\. 11, §3º\)/);
+    assert.match(m,/conta o prazo da publicação no DJEN \(Res\. CNJ 455\/2022, art\. 11, §3º\)/);
+    assert.match(m,/o STJ manda contar pelo portal \(Tema 1180[\s\S]*siga a data mais cedo/);
     assert.doesNotMatch(m,/o prazo começa a correr|O prazo está correndo/);
   }
   const sent=[];
   const vigia=Monitor.createPjeMonitor({records:memoryRecords(),processStore:store,env:ENV,transport:fakeTransport({consultarAvisosPendentes:avisosXml([{id:'9',data:'20260923090000',cnj:CNJ_D}])}),notify:async t=>sent.push(t),now:()=>new Date('2026-09-24T13:00:00Z')});
   await vigia.tick();
-  assert.ok(sent.some(t=>/só aviso/.test(t)&&/DJEN/.test(t)),'aviso de expediente novo lembra a regra');
+  assert.ok(sent.some(t=>/Tema 1180/.test(t)&&/DJEN/.test(t)),'aviso de expediente novo lembra a regra');
   assert.ok(!sent.some(t=>/fim do prazo de 10 dias/.test(t)));
 });

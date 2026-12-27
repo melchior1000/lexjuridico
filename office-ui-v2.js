@@ -397,6 +397,10 @@ function pubEstado(l){
   const RITMO='O LEX lê o Diário de hora em hora, das 6h às 22h.',agora=new Date(),diaSP=d=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo'}).format(d),horaSP=Number(new Intl.DateTimeFormat('en-US',{timeZone:'America/Sao_Paulo',hour:'2-digit',hourCycle:'h23'}).format(agora));
   if(atras.length&&horaSP<7&&atras.every(o=>diaSP(new Date(o.ultima))===diaSP(new Date(agora.getTime()-864e5))))return{ok:true,texto:'Busca pela OAB '+oabs.map(o=>o.oab).join(', ')+' ligada. '+RITMO+' Última leitura: '+pubHora(atras[0].ultima)+'.'};
   if(atras.length)return{ok:false,texto:'O Diário ainda não foi lido hoje para a OAB '+atras.map(o=>o.oab).join(', ')+'. Última leitura: '+pubHora(atras[0].ultima)+'.',botao:'Ver a ligação'};
+  // Leu cedo e parou, ou leu e o aviso não chegou em canal nenhum: "lido hoje" sozinho esconderia isso.
+  const paradas=oabs.filter(o=>o.parada);
+  if(paradas.length)return{ok:false,texto:'O LEX parou de conseguir ler o Diário. Última leitura: '+pubHora(paradas.map(o=>o.ultima).sort()[0])+'. Confira as intimações no site do Diário até voltar.',botao:'Ver a ligação'};
+  if(l.aviso_sem_entrega_desde)return{ok:false,texto:'O Diário foi lido, mas desde '+pubHora(l.aviso_sem_entrega_desde)+' os avisos não chegam ao Telegram nem ao WhatsApp. Acompanhe por esta lista.'};
   return{ok:true,texto:'Diário lido hoje, '+pubHora(oabs.map(o=>o.ultima).sort()[0]).replace(/^.* às /,'às ')+', para a OAB '+oabs.map(o=>o.oab).join(', ')+'. '+RITMO};
 }
 function pubCliente(i){const p=i.processo_id!=null?procs().find(x=>String(x.id)===String(i.processo_id)):null;return(p&&procClient(p))||(i.processo?String(i.processo).split(PROC_SEP)[0].trim():'')||'Processo não cadastrado'}
