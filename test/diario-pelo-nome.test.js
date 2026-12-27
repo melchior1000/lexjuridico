@@ -107,3 +107,16 @@ test('meses anteriores pelo nome: completa quem tem ficha e deixa o resto para c
   const p=await C.montarPainel(d.deps,{now});assert.deepEqual(p.confirmar.itens.map(i=>[i.cnj,i.inscricao]),[[U,'200002/ES']]);
   assert.equal((await C.decidirNome(d.deps,{cnjs:[U],decisao:'nosso',perfil:'admin',now})).criados,1,'mês anterior também vira ficha');
 });
+
+test('meses anteriores pelo nome não mexem no que a OAB já trouxe: publicação ligada continua ligada',async()=>{
+  const A=require('../lib/diario-antigo'),{cnj,mascara}=require('../navegador/diario-inventado'),K=cnj(5100003,'2024','8130002');
+  const d=novoDiario({total:4,hoje:'2026-12-27',processos:[{id:1,nome:'Empresa Modelo',numero:mascara(K),status:'ATIVO'}]}),texto='ATO ORDINATÓRIO Processo incluído na pauta de audiência do dia 04/02/2027 14:30:00, para colher-se o depoimento da parte autora.';
+  const it=(id,dia,oab)=>({id,numeroProcesso:K,siglaTribunal:'TJMG',tipoComunicacao:'Intimação',nomeClasse:'PROCEDIMENTO COMUM CÍVEL',data_disponibilizacao:dia,texto,destinatarios:[{nome:'EMPRESA MODELO S/A',polo:'A'}],destinatarioadvogados:[adv('ANA MODELO',oab,'MG')]}),l=[it(71,'2026-12-10','100001'),it(72,'2026-12-10','100001'),it(73,'2026-12-10','100001')];
+  const M=require('../lib/djen-monitor'),linha=(i,mais)=>({...M.communicationRow(l[i],'100001','MG',{}),...mais});
+  d.rows.push(linha(0,{status:'casada',processo_id:'1',request_id:'r1',prazo_cunhado:false}),linha(1,{status:'ignorada',request_id:'r1',prazo_cunhado:false}));
+  const fetchImpl=async u=>{const q=new URL(u).searchParams,r=l.filter(i=>i.data_disponibilizacao>=q.get('dataDisponibilizacaoInicio')&&i.data_disponibilizacao<=q.get('dataDisponibilizacaoFim'));return resp({count:r.length,items:r})};
+  const job=A.createDiarioAntigo({...d.deps,oabs:()=>[{oab:'100001',uf:'MG'}],nomes:async()=>['ANA MODELO'],estado:A.ESTADO_NOME,registro:A.FICHAS_NOME,now:()=>now,clientOptions:{fetchImpl,interRequestDelayMs:0,passagem:null}});
+  await d.deps.records.change(A.ESTADO_NOME,()=>({status:'pedido',de:'2026-12-08',ate:'2026-12-14'}));for(let i=0;i<9&&(await job.tick()).ativo;i++);
+  const st=id=>d.rows.find(r=>String(r.djen_id)===String(id));
+  assert.equal(st(71).status,'casada');assert.equal(st(71).processo_id,'1');assert.equal(st(72).status,'ignorada','a que alguém tirou da lista não volta');assert.equal(st(73).status,'casada','a que faltava entra ligada à ficha');
+});

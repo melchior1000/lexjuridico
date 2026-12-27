@@ -112,5 +112,6 @@ test('cliente é quem o advogado representa, não o banco que comprou o crédito
   assert.equal(c([{nome:'CREDITO II FUNDO DE INVESTIMENTO EM DIREITOS CREDITORIOS',polo:'A'}],'AUTOR: CREDITO II').nome,null);
   assert.equal(c([{nome:'CARLA HERDEIRA MODELO',polo:'A'}],'POLO ATIVO: BETO MODELO REPRESENTANTES POLO ATIVO: ANA MODELO DIAS').nome,'Carla Herdeira Modelo','herdeiro habilitado segue sendo o destinatário');
   assert.equal(c([{nome:'BETO MODELO',polo:'A'},{nome:'CARLA MODELO',polo:'P'}],'AUTOR : BETO MODELO ADVOGADO(A) : DIOGO EXEMPLO (OAB MG1) RÉU : CARLA MODELO ADVOGADO(A) : ANA MODELO DIAS (OAB MG100001)').nome,'Carla Modelo');
+  assert.equal(C.nomeBonito('BETO MODELO REGISTRADO(A) CIVILMENTE COMO BETO MODELO'),'Beto Modelo');
   assert.equal(c([{nome:'R',polo:'A'}],'PROCESSO EM SEGREDO DE JUSTIÇA').segredo,true);
 });
