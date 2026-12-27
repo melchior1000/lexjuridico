@@ -261,6 +261,8 @@ body.lex-commercial #lex-tour-box,body.lex-commercial .modal-box{background:var(
 /* Aviso rápido: discreto, no tom da tela, sem cobrir a barra. */
 body.lex-commercial #toast{background:var(--card2)!important;color:var(--text)!important;border:1px solid var(--border2);border-left:3px solid var(--realce);border-radius:8px;box-shadow:var(--shadow-lg);padding:11px 16px;font-size:14px;font-weight:500;max-width:min(420px,calc(100vw - 40px));width:max-content}
 body.lex-commercial #toast.erro{border-left-color:var(--perigo-cheio)}
+/* No celular o aviso fica no alto e deixa passar o toque: embaixo ele cobria o botão do cartão. */
+body.lex-commercial #toast{pointer-events:none}@media(max-width:768px){body.lex-commercial #toast{bottom:auto;top:calc(12px + env(safe-area-inset-top))}}
 /* Janelas antigas (cálculo de dívida e outras): letra e campo legíveis, uma coluna no celular. */
 body.lex-commercial .modal-box{font-family:var(--letra);border-radius:10px;border:1px solid var(--line)}
 body.lex-commercial .modal-box .modal-title{font-family:var(--letra-titulo);font-weight:400;font-size:23px;color:var(--text);letter-spacing:0;text-transform:none}

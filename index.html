@@ -2518,7 +2518,7 @@ function toast(msg, tipo='ok'){
   t.textContent=msg;
   t.className=tipo==='erro'?'erro':'';
   t.style.display='block';
-  setTimeout(()=>t.style.display='none', 3000);
+  clearTimeout(toast.fim);toast.fim=setTimeout(()=>t.style.display='none', 3000);
 }
 
 // ═══ BACKUP AUTOMÁTICO SEMANAL ═══
