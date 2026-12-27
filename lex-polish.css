@@ -139,6 +139,10 @@ body.lex-commercial .lex-eq-check input{min-height:auto;width:20px;height:20px}
 .lex-sheet-msg:empty{display:none}
 .lex-sheet-main{min-height:50px;border:0;border-radius:12px;background:var(--acao);color:var(--sobre-acao);font-size:15px;font-weight:800;cursor:pointer}
 .lex-sheet-main:disabled{opacity:.6;cursor:default}
+.lex-papeis{display:grid;gap:10px}
+.lex-papeis label{display:grid;gap:4px;font-size:13px;font-weight:600;color:var(--muted,#9aa6b8)}
+.lex-papeis input{min-height:44px;min-width:0;width:100%;box-sizing:border-box;padding:0 12px;border:1px solid var(--line,#253041);border-radius:10px;background:transparent;color:var(--text);font-size:16px}
+.lex-papeis button[data-tipo=hipossuficiencia]{min-height:48px;border:1px solid var(--line,#253041);border-radius:12px;background:transparent;color:inherit;font-size:15px;font-weight:700;cursor:pointer}
 .lex-fix-row{display:flex;align-items:flex-start;gap:10px;padding:12px;border:1px solid var(--line,#253041);border-radius:12px;cursor:pointer}
 .lex-fix-row.manual{flex-direction:column;align-items:stretch;cursor:default}
 .lex-fix-row>span{flex:1;min-width:0;display:grid;gap:3px}

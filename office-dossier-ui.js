@@ -75,7 +75,7 @@ window.lexDossierPapeis=function(id){
  const s=window.lexSheet('Procuração e declaração');
  s.body.innerHTML='<form class="lex-papeis"><p class="lex-sheet-lead">Confira os dados do cliente. O que ficar vazio sai em branco, para preencher à mão.</p>'
   +campos.map(([k,r])=>'<label>'+esc(r)+'<input name="'+k+'" value="'+esc(valor(k))+'" autocomplete="off"></label>').join('')
-  +'<button type="submit" class="lex-sheet-main" data-tipo="procuracao">Baixar a procuração</button>'+(pj?'':'<button type="submit" class="lex-btn" data-tipo="hipossuficiencia">Baixar a declaração de hipossuficiência</button>')
+  +'<button type="submit" class="lex-sheet-main" data-tipo="procuracao">Baixar a procuração</button>'+(pj?'':'<button type="submit" data-tipo="hipossuficiencia">Baixar a declaração de hipossuficiência</button>')
   +'<p class="lex-sheet-msg" role="status"></p></form>';
  const form=s.body.querySelector('form'),msg=s.body.querySelector('.lex-sheet-msg');
  form.addEventListener('submit',async ev=>{

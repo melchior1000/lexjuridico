@@ -23,8 +23,8 @@ function banco(processos=[]){
 }
 const EXIGENCIAS={previdenciario:{probatorios:[{id:'cnis',nome:'Extrato CNIS',detalhes:''},{id:'laudos_medicos',nome:'Laudos médicos',detalhes:''},{id:'indeferimento_inss',nome:'Indeferimento administrativo',detalhes:'CRÍTICO: exige requerimento'}]},bancario_cdc:{probatorios:[{id:'contrato_bancario',nome:'Contrato bancário',detalhes:''},{id:'extratos_bancarios',nome:'Extratos bancários',detalhes:''}]}};
 
-function escritorio({processos=novos(),credito=true,agora='2026-12-15T13:00:00Z',ia,db=banco(processos),arquivos=new Map(),leitoresReais=false,transcrever,transcreverAudio,lerIA=null,resumoProcesso=null,executar=null}={}){
-  const e={credito,agora:new Date(agora),mensagens:[],enviados:[],chamadasIA:0,arquivos,db,n:1000};
+function escritorio({processos=novos(),credito=true,agora='2026-12-15T13:00:00Z',ia,db=banco(processos),arquivos=new Map(),leitoresReais=false,transcrever,transcreverAudio,lerIA=null,resumoProcesso=null,executar=null,escritorio:esc=null}={}){
+  const e={escritorio:{...(esc||{})},credito,agora:new Date(agora),mensagens:[],enviados:[],chamadasIA:0,arquivos,db,n:1000};
   const records=new RecordStore(db.request),processStore=new ProcessStore(db.request);
   const semCredito=()=>Object.assign(new Error('Your credit balance is too low to access the Anthropic API.'),{status:400});
   const iaFalsa=async(msgs,system)=>{e.chamadasIA++;if(!e.credito)throw semCredito();if(ia)return ia(msgs,system);
@@ -33,10 +33,10 @@ function escritorio({processos=novos(),credito=true,agora='2026-12-15T13:00:00Z'
   const deps={records,processStore,engine,log(){}};
   const criar=()=>createMesa({records,processStore,engine,now:()=>e.agora,oabs:()=>OABS,exigencias:EXIGENCIAS,iaLigada:()=>e.credito,
     ...(leitoresReais?{}:{pdfParser:async b=>({text:Buffer.from(b).toString().padEnd(200,'\nFolha 1 de 1. '),numpages:1}),lerDocx:async b=>({texto:Buffer.from(b).toString(),ocultos:0})}),
-    resumoProcesso,executar,
+    resumoProcesso,executar,escritorio:async()=>e.escritorio,salvarEscritorio:async p=>Object.assign(e.escritorio,p),
     aoErroIA:err=>{if(/credit balance/.test(err?.message||''))e.credito=false},
     enviar:async(ctx,texto,pergunta)=>{const message_id=++e.n;e.mensagens.push({chatId:ctx.chatId,texto,pergunta,message_id});return message_id},
-    enviarArquivo:async(ctx,buf,nome)=>{e.enviados.push({nome,bytes:buf.length});return true},
+    enviarArquivo:async(ctx,buf,nome)=>{e.enviados.push({nome,bytes:buf.length,buf});return true},
     baixar:async id=>{const f=arquivos.get(id);if(!f)throw new Error('Arquivo inacessível');return f},
     transcrever:transcrever?async x=>{e.chamadasIA++;if(!e.credito)throw semCredito();return transcrever(x)}:null,transcreverAudio,lerIA,
     docx:(titulo,texto)=>Buffer.from(titulo+'\n'+texto),conferirPorta:i=>assertTaskGate(deps,i),
