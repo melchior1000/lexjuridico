@@ -951,6 +951,11 @@ const djenVigia=require('./lib/djen-vigia').createDjenVigia({records:recordStore
 const diarioAntigo=require('./lib/diario-antigo').createDiarioAntigo({records:recordStore,sbReq,processStore,
   oabs:()=>{try{return require('./lib/djen-monitor').parseOabs()}catch{return[]}},
   clientOptions:{base:process.env.DJEN_BASE,gatewayKey:process.env.DJEN_GATEWAY_KEY},log:msg=>console.warn(msg)});
+// O mesmo, pelo nome do advogado: o que saiu com outra inscrição dele ou sem OAB. Processo desconhecido vai para "São nossos?".
+const diarioNomeAntigo=(A=>A.createDiarioAntigo({records:recordStore,sbReq,processStore,estado:A.ESTADO_NOME,registro:A.FICHAS_NOME,
+  oabs:()=>{try{return require('./lib/djen-monitor').parseOabs()}catch{return[]}},
+  nomes:()=>{const M=require('./lib/djen-monitor');return M.nomesDasOabs(sbReq,M.parseOabs())},
+  clientOptions:{base:process.env.DJEN_BASE,gatewayKey:process.env.DJEN_GATEWAY_KEY},log:msg=>console.warn(msg)}))(require('./lib/diario-antigo'));
 // Diário pelo número do processo, para o que não sai com a nossa OAB. Também só com pedido (lib/diario-por-numero.js).
 const diarioPorNumero=require('./lib/diario-por-numero').createDiarioPorNumero({records:recordStore,sbReq,processStore,guardar:diarioAntigo.guardar,
   oabs:()=>{try{return require('./lib/djen-monitor').parseOabs()}catch{return[]}},
@@ -13764,7 +13769,7 @@ setTimeout(() => {
 console.log('[LEX] Motor Proativo agendado — verificação a cada 6h, 7h-22h (economia API)');
 deadlineScheduler.start();
 djenVigia.start();
-diarioAntigo.start();diarioPorNumero.start();
+diarioAntigo.start();diarioNomeAntigo.start();diarioPorNumero.start();
 if(process.env.LEX_SETORES_AUTO!=='0') setoresAuto.start();
 if(process.env.LEX_LEMBRETE_COMPROMISSOS!=='0') lembreteCompromissos.start();
 // Criação (ou desfazer) das fichas do Diário pedida pelo dono: roda uma vez e registra o resultado.

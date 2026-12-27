@@ -32,7 +32,7 @@ export const TAREFA='a'.repeat(32);
 const conferencia={documento:{nome:'peticao-modelo.pdf'},itens:[{situacao:'ok',item:'Número do processo',detalhe:'confere com o cadastro.'},{situacao:'atencao',item:'Pedido sem fundamento',detalhe:'o pedido de tutela não aparece na fundamentação.'},{situacao:'atencao',item:'Citação sem fonte',detalhe:'há 1 decisão citada sem número do processo.'},{situacao:'nao_conferido',item:'Documentos da inicial',detalhe:'os anexos citados não foram enviados.'}]};
 // diario: quantos processos o Diário inventado tem.
 export function novoServidor({diario=60}={}){
-  let livro=null;const oDiario=()=>livro||=novoDiario({total:diario,hoje:HOJE,processos,caso:true,sigilo:true,leitura:{oabs:[{oab:'100001/MG',ultima:agora(120),lida_hoje:true}]}});
+  let livro=null;const oDiario=()=>livro||=novoDiario({total:diario,hoje:HOJE,processos,caso:true,sigilo:true,peloNome:true,leitura:{oabs:[{oab:'100001/MG',ultima:agora(120),lida_hoje:true}]}});
   const s={ped:[],falhar:new Set(),consultas:0,tratadas:[],canais:{whatsapp:{conectado:true},telegram:{conectado:false}}};
   const tarefas=()=>[{id:'r'.repeat(32),tipo:'contestacao',agente:'LEX Redação',processo_nome:processos[1].nome,status:'aguardando_revisao',criada_em:agora(200),iniciada_em:agora(190),atualizada_em:agora(120),tentativas:1,tem_documento:true}];
   const pend=()=>publicacoes.filter(p=>!s.tratadas.includes(p.djen_id));
