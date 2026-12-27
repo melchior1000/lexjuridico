@@ -12,7 +12,7 @@ mkdirSync(saida,{recursive:true});
 
 // 1. Motores do servidor que rodam no aparelho.
 const mods={},andar=f=>{if(mods[f])return;const s=ler(f);mods[f]=s;for(const [,m] of s.matchAll(/require\(['"](\.[^'"]+)['"]\)/g)){let p=normalize(join(dirname(f),m));if(!p.endsWith('.js'))p+='.js';if(existsSync(join(raiz,p)))andar(p)}};
-['lib/conta-prazo.js','lib/documentos-processo.js','lib/process-intake.js','lib/task-engine.js','lib/channel-direct-reply.js','lib/office-models.js'].forEach(andar);
+['lib/conta-prazo.js','lib/documentos-processo.js','lib/process-intake.js','lib/task-engine.js','lib/channel-direct-reply.js','lib/office-models.js','navegador/diario-inventado.js'].forEach(andar);
 mods['navegador/dados.js']=ler('navegador/dados.mjs').replace(/^import .*$/gm,'').replace(/^const require=createRequire.*$/m,'').replace(/export (const|function) (\w+)/g,(_,t,n)=>t==='function'?'exports.'+n+'='+n+';function '+n:'const '+n).replace(/$/,'\nObject.assign(exports,{dia,processos,publicacoes,TAREFA});\n');
 writeFileSync(join(saida,'copia-motor.js'),'// Gerado por navegador/copia.mjs. Código do servidor do LEX, sem alteração.\nself.LEX_MODULOS={\n'+Object.entries(mods).map(([f,s])=>JSON.stringify(f)+':function(module,exports,require,process,Buffer){'+s+'\n}').join(',\n')+'\n};\n');
 

@@ -309,3 +309,21 @@ body.lex-commercial .lex-channel-back{width:44px!important;height:44px!important
   body.lex-commercial #toast{bottom:28px}
 }
 body.lex-commercial .lex-proc-line small .nocnj{white-space:normal}body.lex-commercial .lex-proc-line .txt small{white-space:normal;overflow:visible}
+/* O que fazer: grupos no alto, o dia como título, uma ação por cartão */
+.lex-fz-grupos{display:flex;gap:8px;margin:4px -20px 12px;padding:0 20px;overflow-x:auto;scrollbar-width:none}.lex-fz-grupos::-webkit-scrollbar{display:none}
+.lex-fz-grupos button{flex:none;min-height:44px;padding:0 13px;border:1px solid var(--line);border-radius:6px;background:none;color:var(--text);font-size:14px;white-space:nowrap}
+.lex-fz-grupos button b{margin-left:5px;color:var(--muted);font-weight:600}.lex-fz-grupos button.on{border-color:var(--realce);background:var(--realce-fundo);font-weight:600}.lex-fz-grupos button.on b{color:var(--text)}
+.lex-fz-dica{display:flex;align-items:center;justify-content:space-between;gap:12px}.lex-fz-dica p{margin:0;font-size:13.5px;line-height:1.45;color:var(--muted)}.lex-fz-dica .lex-btn{flex:none}
+.lex-fz-dia{display:flex;align-items:baseline;gap:8px;margin:22px 0 0;padding-bottom:8px;border-bottom:1px solid var(--line);font-size:16px;font-weight:600}.lex-fz-dia span{font-size:13.5px;font-weight:400;color:var(--muted)}.lex-fz-dia em{margin-left:auto;font-style:normal;font-size:13.5px;font-weight:400;color:var(--muted)}.lex-fz-dia.passou span{color:var(--perigo)}
+.lex-fz{display:flex;gap:4px;padding:14px 0;border-bottom:1px solid var(--line)}.lex-fz-corpo{flex:1;min-width:0;display:grid;gap:7px}
+body.lex-commercial #content .lex-fz-ler{display:grid;gap:2px;width:100%;min-height:44px;padding:0;border:0;background:none;text-align:left;color:var(--text)}
+.lex-fz-ler b{font-size:15.5px;font-weight:600;overflow-wrap:anywhere}.lex-fz-ler b i{font-style:normal;font-weight:400;font-size:13px;color:var(--muted)}.lex-fz-ler span{font-size:15px}.lex-fz-ler small{font-size:13.5px;color:var(--muted);overflow-wrap:anywhere}
+.lex-fz-passo{margin:0;padding-left:10px;border-left:2px solid var(--realce);font-size:14.5px;line-height:1.45}.lex-fz-nota{margin:0;font-size:13.5px;color:var(--muted)}.lex-fz-nota.ok{color:var(--text)}
+.lex-fz-marca{display:grid;place-items:center;flex:none;width:44px;min-height:44px}.lex-fz-marca input{width:22px;height:22px;accent-color:var(--acao)}
+.lex-fz-barra{position:fixed;z-index:60;left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));display:flex;align-items:center;justify-content:space-between;gap:12px;max-width:560px;margin:0 auto;padding:10px 12px 10px 16px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--text);font-size:14.5px;box-shadow:0 8px 28px rgba(0,0,0,.28)}
+.lex-fz-regra{margin:22px 0 0;font-size:13.5px;color:var(--muted)}.lex-fz-conta{margin:0 0 10px;font-size:14.5px;color:var(--muted)}.lex-fz-conta b{color:var(--text)}
+.lex-fz-resumo{display:grid;gap:4px;padding:12px 14px;border:1px solid var(--line);border-radius:6px;background:var(--card2);font-size:14.5px}.lex-fz-resumo small{font-size:13.5px;color:var(--muted)}
+.lex-diario-campo textarea{width:100%;padding:12px 13px;border:1px solid var(--line);border-radius:6px;background:var(--card2);color:inherit;font:inherit;font-weight:400;font-size:16px;line-height:1.5;resize:vertical}
+.lex-linha .lex-cl-falta{color:var(--text)}.lex-cl-proc .lex-diario-acoes{margin-top:8px}
+@media(min-width:900px){.lex-fz-grupos{margin-left:0;margin-right:0;padding:0;flex-wrap:wrap}.lex-fz-barra{bottom:24px}}
+.lex-inicio-grupos{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.lex-inicio-grupos .lex-btn{font-size:14px;padding:0 12px}.lex-inicio-grupos b{margin-left:4px;font-weight:600}
