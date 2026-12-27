@@ -999,7 +999,7 @@ async function _entregarTarefa(notice,result){
   if(process.env.LEX_OPERATOR_WHATSAPP)await envWhatsApp(notice,process.env.LEX_OPERATOR_WHATSAPP).catch(()=>false);
   return true;
 }
-const telegramPoller = createTelegramPoller({token:TK,requestJson,adapter:adapterTelegram,records:recordStore,takeoverWebhook:process.env.TELEGRAM_POLLING_TAKEOVER==='1'});
+const telegramPoller = createTelegramPoller({token:TK,requestJson,adapter:adapterTelegram,records:recordStore,notify:text=>avisarTitular(text),takeoverWebhook:process.env.TELEGRAM_POLLING_TAKEOVER==='1'});
 let officeProfile={...ESCRITORIO};
 // Citações conferidas na base aberta do STJ, sem IA e sem custo. LEX_CONFERIR_FONTE=0 desliga.
 const leitorSTJ=require('./lib/stj-dados-abertos').criarLeitorSTJ();
