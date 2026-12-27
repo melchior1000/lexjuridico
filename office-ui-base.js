@@ -131,7 +131,7 @@ async function renderTrabalho() {
       <div id="work-feedback" role="status"></div>
       <div class="work-links"><button class="btn-outline" onclick="abrirModalPrep(null)">Novo cliente / caso</button><button class="btn-outline" onclick="document.getElementById('pdf-upload-input').click()">Adicionar autos</button></div>
     </section><section class="work-deliveries"><div class="work-section-head"><h2>Tarefas</h2><span id="work-connection">Lendo as tarefas…</span></div><div id="work-tasks"></div></section></div>
-    <div class="work-footer"><span>Um resumo por dia. Cada resposta chega quando fica pronta.</span><button class="btn-outline" onclick="ir('escritorio',null)">Configurar escritório</button><button class="btn-outline" onclick="ir('agentes',null)">Ver agentes e integrações</button></div>
+    <div class="work-footer"><span>Um resumo por dia. Cada resposta chega quando fica pronta.</span><button class="btn-outline" onclick="ir('dados_escritorio',null)">Configurar escritório</button><button class="btn-outline" onclick="ir('agentes',null)">Ver agentes e integrações</button></div>
     <div id="work-conflict"></div></section>`;
   const surface=document.getElementById('work-home');
   try {
@@ -181,16 +181,15 @@ async function lexReviewTask(id){try{const d=await lexApi('/api/tarefas?id='+id)
 function lexExportConflict(){const url=URL.createObjectURL(new Blob([localStorage.getItem('lex_sync_conflict')||'{}'],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='LEX_alteracoes_para_conferir.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);}
 async function renderEscritorio() {
   const host=document.getElementById('content');
-  host.innerHTML='<div class="work-command" id="office-setup"><h1>Seu escritório</h1><p>Carregando configuração…</p></div>';
+  host.innerHTML='<div class="work-command" id="office-setup"><h1>Dados do escritório</h1><p>Lendo…</p></div>';
   const target=document.getElementById('office-setup');let office=getEscritorio(),notice='';
   try{const d=await lexApi('/api/escritorio');office=d.escritorio;if(d.configurado)setEscritorio(office);}catch(e){notice=e.message;}
   if(!target.isConnected)return;
-  target.innerHTML=`<h1>Seu escritório</h1><p>Configure a identificação usada pelo LEX e nas minutas.</p><form onsubmit="event.preventDefault();lexSaveOffice()">
+  target.innerHTML=`<h1>Dados do escritório</h1><p>Saem no alto da capa dos laudos, na procuração, na declaração e nas minutas.</p><form onsubmit="event.preventDefault();lexSaveOffice()">
     ${[['nome','Nome do escritório'],['responsavel','Advogado responsável'],['registro','OAB / UF'],['endereco','Endereço profissional'],['telefone','Telefone'],['email','E-mail']].map(([id,label])=>`<label for="office-${id}">${label}</label><input id="office-${id}" value="${lexEscape(office[id]||'')}" ${['nome','responsavel','registro'].includes(id)?'required':''}>`).join('')}
-    <button class="btn-primary" type="submit">Salvar configuração</button><p id="office-notice" role="status">${lexEscape(notice)}</p></form>
-    <h2>Próximos passos</h2><div class="work-links"><button class="btn-outline" onclick="abrirModalPrep(null)">Cadastrar primeiro cliente</button><button class="btn-outline" onclick="ir('telegram',null)">Conectar canais</button><button class="btn-outline" onclick="ir('pje',null)">Fontes dos processos</button><button class="btn-outline" onclick="abrirCentroDados()">Importar / exportar dados</button></div>`;
+    <button class="btn-primary" type="submit">Salvar</button><p id="office-notice" role="status">${lexEscape(notice)}</p></form>`;
 }
-async function lexSaveOffice(){const data={};for(const id of ['nome','responsavel','registro','endereco','telefone','email'])data[id]=document.getElementById('office-'+id).value;try{const d=await lexApi('/api/escritorio',{method:'POST',body:JSON.stringify(data)});setEscritorio(d.escritorio);document.getElementById('office-notice').textContent='Configuração salva no servidor.';}catch(e){document.getElementById('office-notice').textContent=e.message;}}
+async function lexSaveOffice(){const data={};for(const id of ['nome','responsavel','registro','endereco','telefone','email'])data[id]=document.getElementById('office-'+id).value;try{const d=await lexApi('/api/escritorio',{method:'POST',body:JSON.stringify(data)});setEscritorio(d.escritorio);document.getElementById('office-notice').textContent='Salvo. Os próximos documentos já saem com estes dados.';}catch(e){document.getElementById('office-notice').textContent=e.message;}}
 async function lexSavePreparation(caso,documentos) {
   const d=await lexApi('/api/escritorio/preparacao',{method:'POST',body:JSON.stringify({caso,documentos})});
   localStorage.setItem(SK,JSON.stringify(d.processos));setVersaoLocal(d.versao);
