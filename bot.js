@@ -947,6 +947,8 @@ const djenVigia=require('./lib/djen-vigia').createDjenVigia({records:recordStore
   notify:async text=>{const ok=await avisarTitular(text).catch(()=>false);if(!ok)await notificationDigest.enqueue(text,CHAT_ID||'central');return ok},
   clientOptions:{base:process.env.DJEN_BASE,gatewayKey:process.env.DJEN_GATEWAY_KEY},
   log:msg=>console.warn(msg)});
+// Perícia e audiência: lembrete ao escritório sete dias antes, na véspera e no dia (LEX_LEMBRETE_COMPROMISSOS=0 desliga).
+const lembreteCompromissos=require('./lib/lembrete-compromissos').createLembreteCompromissos({records:recordStore,sbReq,processStore,notify:text=>avisarTitular(text),log:msg=>console.warn(msg)});
 // Vigia do PJe (MNI): lista expedientes pendentes, nunca abre teor sozinho.
 // Aviso imediato ao titular pelos canais (Telegram + WhatsApp do operador). É a iniciativa do LEX:
 // intimação nova, minuta pronta, tarefa travada — ele fala na hora, não espera o resumo do dia.
@@ -13731,6 +13733,7 @@ setTimeout(() => {
 console.log('[LEX] Motor Proativo agendado — verificação a cada 6h, 7h-22h (economia API)');
 deadlineScheduler.start();
 djenVigia.start();
+if(process.env.LEX_LEMBRETE_COMPROMISSOS!=='0') lembreteCompromissos.start();
 // Criação (ou desfazer) das fichas do Diário pedida pelo dono: roda uma vez e registra o resultado.
 for(const min of [1.5,10,30])setTimeout(()=>require('./lib/carteira-diario').cumprirPedido({records:recordStore,sbReq,processStore})
   .then(r=>{if(r)console.log('[Carteira] pedido de fichas: '+r.status+(r.resultado?' · criadas '+(r.resultado.criados??0)+' · retiradas '+(r.resultado.removidos??0):' · '+r.erro))})
