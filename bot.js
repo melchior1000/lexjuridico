@@ -101,6 +101,7 @@ const {collectJudicialSources,evidenceProfile} = require('./lib/judicial-profile
 const {OFFICIAL_LEGAL_DOMAINS,jurisprudenceAssurance,regraRecencia} = require('./lib/legal-quality');
 const {applyPjeMovement, primaryCnj} = require('./lib/pje-sync');
 const {runDailyOfficeJobs} = require('./lib/office-daily-jobs');
+const FichaDiario = require('./lib/ficha-diario');
 // Andamentos: o mais novo pela data real (nunca a posição no array); Datajud: a mesma leitura da rotina diária.
 const Andamentos = require('./lib/andamentos');
 const Datajud = require('./lib/datajud');
@@ -802,7 +803,7 @@ const _PJE_INTERVALO_PADRAO_HORAS = 6;
 // Modo comercial: um processo = um escritório, banco com RLS. Não liga fora disso.
 require('./lib/tenant-guard').enforceTenantBoot();
 const sbRaw = require('./lib/modo-ensaio').protegerBanco(createSupabaseRequest({url: SB_URL, key: SB_KEY, https}));
-const processStore = new ProcessStore(sbRaw, {onCommit:(rows,version,device)=>{
+const processStore = new ProcessStore(sbRaw, {guardar:true,onCommit:(rows,version,device)=>{
   processos.splice(0,processos.length,...rows);
   processosVersao=version;
   processosBaseJson=JSON.stringify(rows);
@@ -942,7 +943,7 @@ const djenVigia=require('./lib/djen-vigia').createDjenVigia({records:recordStore
   oabs:()=>{try{return require('./lib/djen-monitor').parseOabs()}catch{return[]}},
   syncDjen:args=>require('./lib/djen-monitor').syncDjen(args),
   alertsTick:()=>djenAlerts.tick(),
-  sugerir:rows=>require('./lib/djen-monitor').suggestPendingDeadlines(sbReq,rows,{aiAnalyze:aiAvailable()?input=>_analisarPrazoDjen(input):null,calendarioVerificado:false}),
+  sugerir:rows=>require('./lib/djen-monitor').suggestPendingDeadlines(sbReq,rows,{iaDesde:new Date(Date.now()-10*864e5).toISOString().slice(0,10),aiAnalyze:aiAvailable()?input=>_analisarPrazoDjen(input):null,calendarioVerificado:false}),
   notify:async text=>{const ok=await avisarTitular(text).catch(()=>false);if(!ok)await notificationDigest.enqueue(text,CHAT_ID||'central');return ok},
   clientOptions:{base:process.env.DJEN_BASE,gatewayKey:process.env.DJEN_GATEWAY_KEY},
   log:msg=>console.warn(msg)});
@@ -1814,7 +1815,7 @@ function horaBrasilia() {
 
 function sysAssessor(mem, memoriaCasoTexto) {
   const selected=mem?.casoAtual?processos.filter(p=>p.nome===mem.casoAtual):[];
-  const context=selected.length===1?JSON.stringify(selected[0]):JSON.stringify(processos.map(p=>({id:p.id,nome:p.nome,numero:p.numero,status:p.status})));
+  const context=selected.length===1?JSON.stringify(selected[0]):(()=>{const f=FichaDiario.recortar(processos,(mem?.hist||[]).slice(-3).map(m=>typeof m?.content==='string'?m.content:'').join(' '));return JSON.stringify(f.processos.map(p=>({id:p.id,nome:p.nome,numero:p.numero,status:p.status})))+FichaDiario.avisoFora(f.fora)})();
   return `Você é o LEX, coordenador do escritório ${ESCRITORIO.nome}.
 Data da consulta: ${new Date().toISOString()}.
 Responsável: ${ESCRITORIO.responsavel||'não configurado'}; inscrição: ${ESCRITORIO.registro||'não configurada'}.
@@ -6019,6 +6020,7 @@ function _processosParaCobrar() {
   const candidatos = [];
   let houveMudancaStatus = false;
   for(const p of processos) {
+    if(FichaDiario.soDoDiario(p)) continue; // quem cuida é a tela O que fazer
     const setor = _normalizarSetorProcesso(p?.setor, p?.tipo, p?.area);
     const st = String(p.status||'').toUpperCase();
     const monitora = setor === 'autuacao'
@@ -7362,7 +7364,8 @@ async function _detectarIntencaoProcesso(txt, ctx, mem) {
   if(!temContexto) return false;
   
   // Lista ENRIQUECIDA — busca por qualquer campo
-  const listaProcs = processos.map(p => {
+  const recorte = FichaDiario.recortar(processos, txt);
+  const listaProcs = recorte.processos.map(p => {
     const autorN = p.autor && typeof p.autor === 'object' ? (p.autor.nome||'') : (p.autor||'');
     const reuN = p.reu && typeof p.reu === 'object' ? (p.reu.nome||'') : (p.reu||'');
     return 'ID:'+p.id+' | '+p.nome+' | Nº:'+(p.numero||'—')+' | Partes:'+(p.partes||'—')+' | Autor:'+(autorN||'—')+' | Réu:'+(reuN||'—')+' | Cliente:'+(p.cliente||'—')+' | Área:'+(p.area||p.area_direito||'—')+' | Tipo:'+(p.tipo_acao||p.tipo||'—')+' | Status:'+(p.status||'—')+' | Prazo:'+(p.prazo||'—')+' | Vara:'+(p.vara||'—')+' | Juiz:'+(p.juiz||p.juiz_relator||'—');
@@ -7372,7 +7375,7 @@ async function _detectarIntencaoProcesso(txt, ctx, mem) {
 O usuário mandou mensagem via ${ctx.canal||'telegram'}. Analise se quer consultar, atualizar ou agir sobre algum processo.
 
 PROCESSOS CADASTRADOS (busque por QUALQUER campo: nome, número, partes, autor, réu, cliente, área, tipo):
-${listaProcs || '(nenhum)'}
+${listaProcs || '(nenhum)'}${FichaDiario.avisoFora(recorte.fora)}
 
 AÇÕES DISPONÍVEIS:
 1. CONSULTAR — quer informações: responda com TODOS os dados formatados
@@ -7913,8 +7916,9 @@ async function _conversaInteligente(ctx, mem, txt, low) {
     ? memCaso.map(f=>`[${f.tipo}|${(f.data||'').substring(0,10)}] ${f.texto}`).join('\n')
     : '';
 
+  const recorteCtx = FichaDiario.recortar(processos, txt);
   const ctxProcessos = processos.length
-    ? '\n\nPROCESSOS:\n'+processos.map(p=>`ID:${p.id} | ${p.nome} | ${p.status}${p.prazo?' | Prazo:'+p.prazo:''}${p.proxacao?' | Próx:'+p.proxacao:''}`).join('\n')
+    ? '\n\nPROCESSOS:\n'+recorteCtx.processos.map(p=>`ID:${p.id} | ${p.nome} | ${p.status}${p.prazo?' | Prazo:'+p.prazo:''}${p.proxacao?' | Próx:'+p.proxacao:''}`).join('\n')+FichaDiario.avisoFora(recorteCtx.fora)
     : '\n\nSem processos carregados.';
 
   const sys = getSistema(ctx.chatId, mem, memCasoTexto) + ctxProcessos;
@@ -8784,7 +8788,9 @@ function _encontrarProcesso(analise) {
   // Estratégia 3: similaridade de partes (nome que aparece em ambos)
   if(partesAnalise.length > 5) {
     // Extrai palavras relevantes das partes do PDF (4+ letras, não stop word)
-    const stop = ['vara','cível','civil','federal','estadual','processo','autos','contra','versus','de','da','do','dos','das','em','e'];
+    const stop = ['vara','cível','civil','federal','estadual','processo','autos','contra','versus','de','da','do','dos','das','em','e',
+      // parte em centenas de processos não identifica nenhum
+      'instituto','nacional','seguro','social','inss','união','fazenda','pública','caixa','econômica','banco','silva','santos','souza','sousa','oliveira','pereira'];
     const palavrasAnalise = partesAnalise.split(/\s+/)
       .filter(w => w.length >= 4 && !stop.includes(w));
 
@@ -13610,6 +13616,7 @@ async function _motorProativoLex() {
   const acoes = [];
   
   for(const p of processos) {
+    if(FichaDiario.soDoDiario(p)) continue; // quem cuida é a tela O que fazer
     const st = String(p.status||'').toUpperCase();
     const setor = String(p.setor||'').toLowerCase();
     const dias = _diasSemAtualizacao(p);
@@ -13724,6 +13731,10 @@ setTimeout(() => {
 console.log('[LEX] Motor Proativo agendado — verificação a cada 6h, 7h-22h (economia API)');
 deadlineScheduler.start();
 djenVigia.start();
+// Criação (ou desfazer) das fichas do Diário pedida pelo dono: roda uma vez e registra o resultado.
+for(const min of [1.5,10,30])setTimeout(()=>require('./lib/carteira-diario').cumprirPedido({records:recordStore,sbReq,processStore})
+  .then(r=>{if(r)console.log('[Carteira] pedido de fichas: '+r.status+(r.resultado?' · criadas '+(r.resultado.criados??0)+' · retiradas '+(r.resultado.removidos??0):' · '+r.erro))})
+  .catch(e=>console.warn('[Carteira] pedido de fichas: '+(e?.message||e))),min*60*1000).unref?.();
 if(process.env.LEX_VIGIA_JULGADOS!=='0') vigiaJulgados.start();
 // Bom dia e painel: WhatsApp do titular e, se o WhatsApp não confirmar (Evolution fora do ar),
 // o Telegram. Antes iam só pelo WhatsApp e, com ele parado, não chegavam por canal nenhum.

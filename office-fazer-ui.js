@@ -30,21 +30,22 @@ function tituloDaData(x){
 }
 function acaoPrincipal(x){
   if(x.mensagem&&!x.avisado&&x.grupo!=='conferir')return['avisar','Avisar cliente'];
-  if(x.grupo==='abrir')return x.link?['tribunal','Abrir no tribunal']:['ler','Ver detalhes'];
+  if(x.correr)return['dia','Anotar o dia'];
+  if(x.grupo==='abrir')return x.link?['tribunal','Abrir no tribunal']:['ler','Ver o resumo'];
   if(x.grupo==='conferir'&&x.passou)return['feito','Foi cumprido'];
   if(x.data&&!x.passou&&['prazo','recurso'].includes(x.data_tipo))return['prazo','Confirmar prazo'];
   if(x.grupo==='tribunal'||x.grupo==='ciencia')return['feito','Li'];
-  return['ler','Ler e decidir'];
+  return['ler','Ver o resumo'];
 }
 function cartao(x){
-  const [ac,rot]=acaoPrincipal(x),k=esc(x.k),avisos=[x.varios&&'Há mais de um prazo no texto',x.outra_parte&&'O prazo parece ser da outra parte',x.ids.length>1&&n(x.ids.length,'publicação','publicações')+' neste processo'].filter(Boolean);
+  const [ac,rot]=acaoPrincipal(x),k=esc(x.k),avisos=[x.outro_passou&&'Outro prazo do mesmo texto era '+br(x.outro_passou)+': confira se foi cumprido',x.varios&&!x.outro_passou&&'Há mais de um prazo no texto',x.outra_parte&&'O prazo parece ser da outra parte',x.ids.length>1&&n(x.ids.length,'publicação','publicações')+' neste processo'].filter(Boolean);
   const quando=tituloDaData(x);
   return'<article class="lex-fz'+(x.passou?' passou':'')+'" data-k="'+k+'">'
     +(escolhendo?'<label class="lex-fz-marca"><input type="checkbox" data-fz="marcar"'+(marcados.has(x.k)?' checked':'')+' aria-label="Escolher '+esc(x.cliente||x.numero)+'"></label>':'')
     +'<div class="lex-fz-corpo"><button type="button" class="lex-fz-ler" data-fz="ler"><b>'+esc(x.cliente||'Cliente a identificar')+(x.proprio?' <i>caso do escritório</i>':'')+'</b><span>'+esc(x.titulo)+'</span><small>'+esc([quando,x.tribunal,x.numero].filter(Boolean).join(' · '))+'</small></button>'
     +'<p class="lex-fz-passo">'+esc(x.passo)+'.</p>'
     +(avisos.length?'<p class="lex-fz-nota">'+esc(avisos.join('. '))+'.</p>':'')+(x.avisado?'<p class="lex-fz-nota ok">Cliente avisado em '+esc(br(String(x.avisado).slice(0,10)))+'.</p>':'')
-    +(escolhendo?'':'<div class="lex-diario-acoes"><button type="button" data-fz="'+ac+'">'+rot+'</button>'+(ac==='ler'?'':'<button type="button" class="ghost" data-fz="ler">Ler</button>')+(x.grupo!=='tribunal'&&x.grupo!=='ciencia'&&ac!=='feito'?'<button type="button" class="ghost" data-fz="feito">Já resolvi</button>':'')+'</div>')+'</div></article>';
+    +(escolhendo?'':'<div class="lex-diario-acoes"><button type="button" data-fz="'+ac+'">'+rot+'</button>'+(ac==='dia'&&x.link?'<button type="button" class="ghost" data-fz="tribunal">Abrir no tribunal</button>':'')+(ac==='ler'?'':'<button type="button" class="ghost" data-fz="ler">Ver o resumo</button>')+(x.anotado?'<button type="button" class="ghost" data-fz="dia">Mudar o dia</button>':'')+(x.grupo!=='tribunal'&&x.grupo!=='ciencia'&&ac!=='feito'?'<button type="button" class="ghost" data-fz="feito">Já resolvi</button>':'')+'</div>')+'</div></article>';
 }
 function lista(){
   const q=simples(busca),dig=busca.replace(/\D/g,'');
@@ -58,7 +59,7 @@ function listaHtml(){
   for(const x of l.slice(0,limite)){
     const cab=busca?NOMES[x.grupo]:x.data?x.data:x.correr?'correr':'sem';
     if(cab!==antes){antes=cab;const total=l.filter(y=>(busca?NOMES[y.grupo]:y.data?y.data:y.correr?'correr':'sem')===cab).length;
-      html+='<h2 class="lex-fz-dia'+(x.passou&&!busca?' passou':'')+'">'+(busca?esc(cab):x.data?esc(SEM.format(dt(x.data)).replace(/^./,c=>c.toUpperCase())+', '+br(x.data))+' <span>'+falta(x.dias_ate)+'</span>':x.correr?'Sem o dia no Diário':'Sem data')+'<em>'+total+'</em></h2>'}
+      html+='<h2 class="lex-fz-dia'+(x.passou&&!busca?' passou':'')+'">'+(busca?esc(cab):x.data?esc(SEM.format(dt(x.data)).replace(/^./,c=>c.toUpperCase())+', '+br(x.data))+' <span>'+falta(x.dias_ate)+'</span>':x.correr?'Falta ver o dia no processo':'Sem data')+'<em>'+total+'</em></h2>'}
     html+=cartao(x);
   }
   return html+(l.length>limite?'<div class="lex-mais-lista"><button type="button" data-fz="mais">Mostrar mais '+Math.min(PASSO,l.length-limite)+'</button><span>'+limite+' de '+l.length+'</span></div>':'');
@@ -68,7 +69,7 @@ function desenhar(){
   const chips=Object.keys(NOMES).map(g=>'<button type="button" role="tab" aria-selected="'+(g===grupo&&!busca)+'" class="'+(g===grupo&&!busca?'on':'')+'" data-grupo="'+g+'">'+NOMES[g]+' <b>'+(D.grupos[g]?.length||0)+'</b></button>').join('');
   $('#lex-fz-grupos').innerHTML=chips;
   const c=D.correr||{},sem=(c.pericias||0)+(c.audiencias||0);
-  $('#lex-fz-topo').innerHTML=sem&&grupo!=='abrir'&&!busca?'<div class="lex-pub-estado falta"><span>'+[c.pericias?n(c.pericias,'perícia','perícias'):'',c.audiencias?n(c.audiencias,'audiência','audiências'):''].filter(Boolean).join(' e ')+' sem o dia no Diário. Quem falta à perícia pode perder o processo.</span><button type="button" class="lex-btn" data-grupo="abrir">Ver</button></div>':'';
+  $('#lex-fz-topo').innerHTML=sem&&grupo!=='abrir'&&!busca?'<div class="lex-pub-estado falta"><span>'+[c.pericias?n(c.pericias,'perícia','perícias'):'',c.audiencias?n(c.audiencias,'audiência','audiências'):''].filter(Boolean).join(' e ')+'. Falta ver o dia no processo: o Diário não trouxe. Quem falta à perícia pode perder o processo.</span><button type="button" class="lex-btn" data-grupo="abrir">Ver</button></div>':'';
   const l=lista(),podeLote=grupo==='ciencia'||grupo==='conferir'||grupo==='tribunal';
   $('#lex-fz-dica').innerHTML=busca?'':'<p>'+DICAS[grupo]+'</p>'+(grupo==='ciencia'&&l.length?'<button type="button" class="lex-btn" data-lote="todas">Marcar '+n(l.length,'aviso como lido','avisos como lidos')+'</button>':podeLote&&l.length>1?'<button type="button" class="lex-btn" data-lote="escolher">'+(escolhendo?'Parar de escolher':'Marcar vários')+'</button>':'');
   box.innerHTML=listaHtml();barra();vigiar();
@@ -115,7 +116,7 @@ function folhaAviso(x){
     +'<label class="lex-diario-campo">WhatsApp do cliente<input type="tel" inputmode="tel" data-av="fone" value="'+esc(foneBonito(x.telefone))+'" placeholder="(38) 90000-0000"></label>'
     +'<p class="lex-sheet-msg" role="status" aria-live="polite"></p><button type="button" class="lex-sheet-main" data-av="abrir">Abrir no WhatsApp</button><div class="lex-diario-acoes"><button type="button" class="ghost" data-av="copiar">Copiar</button><button type="button" class="ghost" data-av="ja">Já avisei</button></div>';
   const q=a=>s.body.querySelector('[data-av="'+a+'"]'),msg=s.body.querySelector('.lex-sheet-msg');
-  const anotar=async()=>{try{await api('/api/escritorio/providencias/avisado',{ids:x.ids});x.avisado=new Date().toISOString();desenhar()}catch(err){msg.textContent=(err?.message||'Não consegui anotar')+'.'}};
+  const anotar=async()=>{try{await api('/api/escritorio/providencias/avisado',{ids:x.ids});x.avisado=new Date().toISOString();for(const y of Object.values(D?.grupos||{}).flat())if(y.ids.some(i=>x.ids.includes(i)))y.avisado=x.avisado;desenhar()}catch(err){msg.textContent=(err?.message||'Não consegui anotar')+'.'}};
   q('abrir').addEventListener('click',async()=>{
     const d=q('fone').value.replace(/\D/g,'').replace(/^55(?=\d{10,11}$)/,''),texto=q('texto').value.trim();
     if(/\[[^\]]+\]/.test(texto)){msg.className='lex-sheet-msg lex-sheet-err';msg.textContent='Complete o que está entre colchetes antes de mandar.';q('texto').focus();return}
@@ -127,6 +128,24 @@ function folhaAviso(x){
   q('copiar').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(q('texto').value);msg.textContent='Copiado.'}catch{q('texto').select();msg.textContent='Selecionei o texto. Copie pelo menu do aparelho.'}});
   q('ja').addEventListener('click',async()=>{await anotar();if(x.avisado)s.close()});
 }
+// ---- O dia que o Diário não trouxe: anota aqui o que viu no processo, e o aviso ao cliente já sai pronto. ----
+function folhaDia(x){
+  const nome=x.evento_do_dia==='audiencia'?'audiência':'perícia',s=window.lexSheet('Dia da '+nome);
+  s.body.innerHTML='<p class="lex-sheet-lead"><b>'+esc(x.cliente||'')+'</b><br>'+esc([x.numero,x.tribunal].filter(Boolean).join(' · '))+'</p><p class="lex-sheet-lead">Veja no processo o evento da '+nome+' e anote aqui. O aviso ao cliente fica pronto para você mandar.</p>'
+    +(x.link||x.numero?'<div class="lex-diario-acoes">'+(x.link?'<button type="button" class="ghost" data-dia="tribunal">Abrir no tribunal</button>':'')+'<button type="button" class="ghost" data-dia="numero">Copiar o número</button></div>':'')
+    +'<label class="lex-diario-campo">Dia<input type="date" data-dia="data" value="'+esc(x.anotado?x.data:'')+'"></label><label class="lex-diario-campo">Hora<input type="time" data-dia="hora" value="'+esc(x.anotado?x.hora||'':'')+'"></label><label class="lex-diario-campo">Local<textarea rows="3" data-dia="local" placeholder="Endereço que está no processo">'+esc(x.anotado?x.local||'':'')+'</textarea></label>'
+    +'<p class="lex-sheet-msg" role="status" aria-live="polite"></p><button type="button" class="lex-sheet-main" data-dia="gravar">Guardar e ver o aviso</button>'+(x.anotado?'<div class="lex-diario-acoes"><button type="button" class="ghost" data-dia="apagar">Apagar o dia anotado</button></div>':'');
+  const q=a=>s.body.querySelector('[data-dia="'+a+'"]'),msg=s.body.querySelector('.lex-sheet-msg'),id=x.id_do_dia||x.ids[0];
+  q('tribunal')?.addEventListener('click',()=>window.open(x.link,'_blank','noopener'));
+  q('numero')?.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(x.numero||'');msg.textContent='Número copiado.'}catch{msg.textContent=x.numero||''}});
+  const gravar=async(corpo,b)=>{b.disabled=true;msg.className='lex-sheet-msg';try{
+    await api('/api/escritorio/providencias/dia',{ids:[id],...corpo});await ler(true);s.close();
+    const novo=Object.values(D.grupos).flat().find(y=>y.id_do_dia===id);if(corpo.data){grupo=novo?.grupo||'tempo'}desenhar();
+    if(novo?.mensagem&&!novo.passou)folhaAviso(novo);else avisar(corpo.data?'Dia anotado.':'Dia apagado.');
+  }catch(err){b.disabled=false;msg.className='lex-sheet-msg lex-sheet-err';msg.textContent=(err?.message||'Não consegui guardar')+'.'}};
+  q('gravar').addEventListener('click',e=>{const data=q('data').value;if(!data){msg.className='lex-sheet-msg lex-sheet-err';msg.textContent='Escolha o dia.';q('data').focus();return}gravar({data,hora:q('hora').value,local:q('local').value.trim()},e.currentTarget)});
+  q('apagar')?.addEventListener('click',e=>gravar({data:null},e.currentTarget));
+}
 // ---- Ler por inteiro ----
 async function folhaLer(x){
   const s=window.lexSheet(x.cliente||x.numero||'Publicação');s.el.classList.add('larga');s.body.innerHTML='<p class="lex-vazio">Abrindo a publicação…</p>';let i=0;
@@ -136,8 +155,8 @@ async function folhaLer(x){
     s.body.innerHTML='<div class="lex-diario-folha"><section class="lex-diario-texto" aria-label="Texto da publicação"><b>'+esc(p.cnj_formatado||'')+'</b><small>'+esc([p.tribunal,p.vara,p.classe].filter(Boolean).join(' · '))+'</small><small>'+esc(p.tipo)+', disponibilizada em '+esc(p.disponibilizada_em?br(p.disponibilizada_em):'')+(p.publicada_em?', publicada em '+esc(br(p.publicada_em)):'')+'</small><p>'+esc(p.texto||'O Diário não trouxe o texto.')+'</p></section>'
       +'<section class="lex-diario-decisao"><div class="lex-fz-resumo"><b>'+esc(v.titulo)+'</b><span>'+esc(v.passo)+'.</span>'+(v.data?'<span>'+esc(tituloDaData({...v,data:v.data}))+'</span>':'')+'<small>Leitura automática, por regra. Confira no texto.</small></div>'
       +(x.ids.length>1?'<div class="lex-diario-acoes"><button type="button" class="ghost" data-l="outra">Outra publicação deste processo ('+(i+1)+' de '+x.ids.length+')</button></div>':'')
-      +(prazo||p.prazo_proposto||v.grupo!=='ciencia'?'<button type="button" class="lex-sheet-main" data-l="prazo">Confirmar prazo</button>':'')
-      +'<div class="lex-diario-acoes">'+(p.link?'<button type="button" class="ghost" data-l="tribunal">Abrir no tribunal</button>':'')+(x.mensagem?'<button type="button" class="ghost" data-l="avisar">Avisar cliente</button>':'')+'<button type="button" class="ghost" data-l="feito">Já resolvi</button><button type="button" class="ghost" data-l="aviso">Nada a fazer</button><button type="button" class="ghost" data-l="copiar">Copiar o número</button></div><p class="lex-sheet-msg" role="status"></p></section></div>';
+      +(!x.soLer&&(prazo||p.prazo_proposto||v.grupo!=='ciencia')?'<button type="button" class="lex-sheet-main" data-l="prazo">Confirmar prazo</button>':'')
+      +'<div class="lex-diario-acoes">'+(p.link?'<button type="button" class="ghost" data-l="tribunal">Abrir no tribunal</button>':'')+(x.mensagem?'<button type="button" class="ghost" data-l="avisar">Avisar cliente</button>':'')+(x.soLer?'':'<button type="button" class="ghost" data-l="feito">Já resolvi</button><button type="button" class="ghost" data-l="aviso">Nada a fazer</button>')+'<button type="button" class="ghost" data-l="copiar">Copiar o número</button></div><p class="lex-sheet-msg" role="status"></p></section></div>';
     const em=(a,f)=>s.body.querySelector('[data-l="'+a+'"]')?.addEventListener('click',f);
     em('outra',()=>{i=(i+1)%x.ids.length;mostrar()});em('tribunal',()=>window.open(p.link,'_blank','noopener'));
     em('avisar',()=>{s.close();folhaAviso(x)});em('feito',()=>{s.close();marcar([x],'tratada_fora')});em('aviso',()=>{s.close();marcar([x],'sem_prazo')});
@@ -146,6 +165,42 @@ async function folhaLer(x){
   };
   await mostrar();
 }
+// ---- Resumo do processo: o recado que uma secretária passaria, sempre na mesma ordem. ----
+const diaBr=d=>/^\d{4}-\d{2}-\d{2}/.test(String(d||''))?d.slice(8,10)+'/'+d.slice(5,7)+'/'+d.slice(0,4):'';
+const origem=l=>l.fonte?'Diário de '+diaBr(l.fonte.data):l.lei||'';
+const secaoHtml=(s,toque)=>'<section class="lex-rs-sec" data-rs="'+s.id+'"><h3>'+esc(s.titulo)+'</h3>'+s.linhas.map(l=>'<p'+(l.falta?' class="falta"':'')+'>'+esc(l.texto)+(origem(l)?' '+(toque&&l.fonte?'<button type="button" data-fonte="'+esc(l.fonte.id)+'" aria-label="Ler a publicação de '+esc(diaBr(l.fonte.data))+'">'+esc(origem(l))+'</button>':'<cite>'+esc(origem(l))+'</cite>'):'')+'</p>').join('')+'</section>';
+function imprimir(r){
+  let b=document.getElementById('lex-impressao');if(!b){b=document.createElement('div');b.id='lex-impressao';document.body.appendChild(b)}
+  b.innerHTML='<h1>Resumo do processo</h1><p class="num">'+esc([r.numero,r.cliente].filter(Boolean).join(' · '))+'</p>'+r.secoes.map(s=>secaoHtml(s,false)).join('')+'<p class="nota">'+esc(r.nota)+' Feito em '+esc(diaBr(r.feito_em))+'. LEX, assistente jurídico: não substitui as funções do advogado.</p>';
+  const antes=document.title;document.title='Resumo '+(r.numero||'do processo');document.body.classList.add('lex-imprimindo');
+  const fim=()=>{document.body.classList.remove('lex-imprimindo');document.title=antes;removeEventListener('afterprint',fim)};addEventListener('afterprint',fim);
+  window.print();
+}
+async function folhaResumo(x){
+  const s=window.lexSheet(x.cliente||x.numero||'Resumo do processo');s.el.classList.add('larga');s.body.innerHTML='<p class="lex-vazio">Montando o resumo…</p>';
+  let r;try{r=await api('/api/escritorio/providencias/resumo?'+(x.cnj?'cnj='+encodeURIComponent(x.cnj):'id='+encodeURIComponent(x.ids?.[0]||'')))}catch(err){s.body.innerHTML='<p class="lex-sheet-err">'+esc(err?.message||'Não consegui montar o resumo')+'</p>';return}
+  if(!s.body.isConnected)return;
+  const cartao=x.k?x:Object.values(D?.grupos||{}).flat().find(y=>y.cnj&&y.cnj===r.cnj&&y.grupo!=='ciencia')||null,[ac,rot]=cartao?acaoPrincipal(cartao):[],ids=r.publicacoes.map(p=>p.id);
+  const aviso=r.aviso?{...(cartao||{}),ids:[r.aviso_id],cliente:r.cliente,mensagem:r.aviso,incompleta:/\[[^\]]+\]/.test(r.aviso),telefone:cartao?.telefone||x.telefone||null}:null;
+  s.body.innerHTML='<div class="lex-rs"><p class="lex-rs-num">'+esc(r.numero||'')+'</p>'+r.secoes.map(q=>secaoHtml(q,true)).join('')
+    +(aviso?'<section class="lex-rs-sec" data-rs="aviso"><h3>Aviso ao cliente</h3><p class="lex-rs-aviso">'+esc(r.aviso)+'</p><p class="falta">Rascunho. Só sai quando você mandar.</p></section>':'')
+    +'<p class="lex-fz-regra">'+esc(r.nota)+'</p></div><div class="lex-rs-pe">'
+    +(cartao&&ac!=='ler'&&ac!=='avisar'?'<button type="button" class="lex-sheet-main" data-r="acao">'+esc(rot)+'</button>':aviso?'<button type="button" class="lex-sheet-main" data-r="avisar">Avisar cliente</button>':'<button type="button" class="lex-sheet-main" data-r="ler">Ler a publicação</button>')
+    +'<div class="lex-diario-acoes">'+(aviso&&cartao&&ac!=='avisar'&&ac!=='ler'?'<button type="button" class="ghost" data-r="avisar">Avisar cliente</button>':'')+((cartao&&ac!=='ler')||aviso?'<button type="button" class="ghost" data-r="ler">Ler a publicação</button>':'')+'<button type="button" class="ghost" data-r="copiar">Copiar resumo</button><button type="button" class="ghost" data-r="pdf">PDF ou imprimir</button>'+(r.link?'<button type="button" class="ghost" data-r="tribunal">Abrir no tribunal</button>':'')+(r.processo_id&&!x.daFicha?'<button type="button" class="ghost" data-r="ficha">Abrir a ficha</button>':'')+'</div><p class="lex-sheet-msg" role="status"></p></div>';
+  const msg=s.body.querySelector('.lex-sheet-msg'),ler=id=>{const i=ids.indexOf(id);s.close();folhaLer({...(cartao||{}),cliente:r.cliente||x.cliente,numero:r.numero,ids:i>0?[...ids.slice(i),...ids.slice(0,i)]:ids,soLer:!cartao})};
+  s.body.addEventListener('click',async e=>{
+    const f=e.target.closest('[data-fonte]');if(f){ler(f.dataset.fonte);return}
+    const b=e.target.closest('[data-r]');if(!b)return;const a=b.dataset.r;
+    if(a==='ler')ler(cartao?.ids?.[0]||ids[0]);
+    if(a==='avisar'){s.close();folhaAviso(aviso)}
+    if(a==='pdf')imprimir(r);
+    if(a==='tribunal')window.open(r.link,'_blank','noopener');
+    if(a==='ficha'){s.close();window.lexOpenProc?.(r.processo_id)}
+    if(a==='copiar'){try{await navigator.clipboard.writeText(r.texto);msg.textContent='Resumo copiado.'}catch{msg.textContent='Não consegui copiar neste aparelho.'}}
+    if(a==='acao'){s.close();fazer(ac,cartao)}
+  });
+}
+window.lexResumoProcesso=async(numero,extra={})=>{const c=String(numero||'').replace(/\D/g,'').slice(0,20);if(!D)await ler(false).catch(()=>{});return folhaResumo({cnj:c,numero,...extra})};
 // Confirmar prazo usa a folha de sempre. Processo sem ficha ganha a dele antes, no mesmo toque.
 async function confirmarPrazo(x,p,v){
   if(!p){try{const r=await api('/api/escritorio/providencias/ler?id='+encodeURIComponent(x.ids[0]));p=r.item;v=r.providencia}catch(err){avisar(err?.message||'Não consegui abrir a publicação.');return}}
@@ -155,7 +210,8 @@ async function confirmarPrazo(x,p,v){
     await api('/api/escritorio/prazos/cunhar',{djen_id:i.djen_id,due_at:iso,regime:i.regime||'manual',suggestion_source_hash:i.sugestao_hash||null,observacao:'Confirmado em O que fazer'});
     if(x.ids.length>1)x.ids=x.ids.filter(y=>y!==i.djen_id);else tirar(new Set([x.k]));
     desenhar();avisar('Prazo confirmado: '+br(iso)+'. Está em Prazos.');
-    try{if(typeof verificarESincronizar==='function')await verificarESincronizar()}catch{/* a sincronização periódica traz */}
+    // A folha fecha já; a carteira se atualiza por trás.
+    if(typeof verificarESincronizar==='function')Promise.resolve(verificarESincronizar()).catch(()=>{});
   });
 }
 // ---- Telas ----
@@ -176,6 +232,7 @@ document.addEventListener('input',e=>{
   if(e.target?.id==='lex-fz-q'){busca=e.target.value;limite=PASSO;desenhar()}
   if(e.target?.id==='lex-cl-q'){clBusca=e.target.value;clLimite=PASSO;clDesenhar()}
 });
+const fazer=(a,x)=>({dia:()=>folhaDia(x),ler:()=>folhaResumo(x),avisar:()=>folhaAviso(x),tribunal:()=>window.open(x.link,'_blank','noopener'),feito:()=>marcar([x],x.grupo==='ciencia'||x.grupo==='tribunal'?'sem_prazo':'tratada_fora'),prazo:()=>confirmarPrazo(x)})[a]?.();
 document.addEventListener('click',e=>{
   const g=e.target.closest?.('[data-grupo]');
   if(g&&$('#lex-fz-lista')){grupo=g.dataset.grupo;busca='';const q=$('#lex-fz-q');if(q)q.value='';limite=PASSO;escolhendo=false;marcados.clear();desenhar();return}
@@ -188,7 +245,8 @@ document.addEventListener('click',e=>{
   const b=e.target.closest?.('[data-fz]');if(!b||!D)return;
   if(b.dataset.fz==='mais'){limite+=PASSO;desenhar();return}
   const x=achar(b.closest('[data-k]')?.dataset.k);if(!x)return;
-  ({marcar:()=>{b.checked?marcados.add(x.k):marcados.delete(x.k);barra()},ler:()=>escolhendo?null:folhaLer(x),avisar:()=>folhaAviso(x),tribunal:()=>window.open(x.link,'_blank','noopener'),feito:()=>marcar([x],x.grupo==='ciencia'||x.grupo==='tribunal'?'sem_prazo':'tratada_fora'),prazo:()=>confirmarPrazo(x)})[b.dataset.fz]?.();
+  if(b.dataset.fz==='marcar'){b.checked?marcados.add(x.k):marcados.delete(x.k);barra();return}
+  if(!escolhendo||b.dataset.fz!=='ler')fazer(b.dataset.fz,x);
 });
 // ---- Clientes ----
 let clBusca='',clLimite=PASSO;
@@ -210,10 +268,10 @@ function fichaCliente(c){
   s.body.innerHTML=(c.homonimo?'<p class="lex-diario-alerta">O mesmo nome aparece em mais de um tribunal. O Diário não traz CPF: confira se é a mesma pessoa.</p>':'')
     +(c.proprio?'':'<label class="lex-diario-campo">WhatsApp<input type="tel" inputmode="tel" data-fc="fone" value="'+esc(foneBonito(c.telefone))+'" placeholder="(38) 90000-0000"></label><div class="lex-diario-acoes"><button type="button" class="ghost" data-fc="salvar">Guardar telefone</button></div>')
     +(c.falta.length?'<p class="lex-sheet-lead">Falta na ficha: '+esc(c.falta.join(', '))+'.</p>':'')
-    +c.processos.map((p,i)=>'<div class="lex-linha lex-cl-proc"><div class="cima"><b>'+esc(p.titulo)+'</b><span class="lado">'+(p.data?esc(br(p.data))+(p.passou?' <span class="lex-vencido">passou</span>':''):'')+'</span></div><small>'+esc([p.numero,p.tribunal,p.vara].filter(Boolean).join(' · '))+'</small><div class="lex-diario-acoes">'+(p.grupo?'<button type="button" data-fc="ir" data-i="'+i+'">Ver o que fazer</button>':'')+(p.processo_id?'<button type="button" class="ghost" data-fc="ficha" data-i="'+i+'">Abrir a ficha</button>':'')+'</div></div>').join('')+'<p class="lex-sheet-msg" role="status"></p>';
+    +c.processos.map((p,i)=>'<div class="lex-linha lex-cl-proc"><div class="cima"><b>'+esc(p.titulo)+'</b><span class="lado">'+(p.data?esc(br(p.data))+(p.passou?' <span class="lex-vencido">passou</span>':''):'')+'</span></div><small>'+esc([p.numero,p.tribunal,p.vara].filter(Boolean).join(' · '))+'</small><div class="lex-diario-acoes">'+(p.grupo?'<button type="button" data-fc="ir" data-i="'+i+'">Ver o resumo</button>':'')+(p.processo_id?'<button type="button" class="ghost" data-fc="ficha" data-i="'+i+'">Abrir a ficha</button>':'')+'</div></div>').join('')+'<p class="lex-sheet-msg" role="status"></p>';
   s.body.addEventListener('click',async e=>{
     const b=e.target.closest('[data-fc]');if(!b||b.tagName!=='BUTTON')return;const p=c.processos[Number(b.dataset.i)],msg=s.body.querySelector('.lex-sheet-msg');
-    if(b.dataset.fc==='ir'){const x=Object.values(D.grupos).flat().find(y=>y.cnj===p.cnj&&y.grupo===p.grupo);s.close();if(x)folhaLer(x)}
+    if(b.dataset.fc==='ir'){const x=Object.values(D.grupos).flat().find(y=>y.cnj===p.cnj&&y.grupo===p.grupo);s.close();folhaResumo(x||{cnj:p.cnj,numero:p.numero,cliente:c.nome,telefone:c.telefone})}
     if(b.dataset.fc==='ficha'){s.close();window.lexOpenProc?.(p.processo_id)}
     if(b.dataset.fc==='salvar'){const d=s.body.querySelector('[data-fc="fone"]').value.replace(/\D/g,'').replace(/^55(?=\d{10,11}$)/,'');if(!/^\d{10,11}$/.test(d)){msg.textContent='Digite com o DDD.';return}
       try{await api('/api/contatos',{nome:c.nome,telefone:d});c.telefone=d;c.falta=c.falta.filter(f=>f!=='telefone');for(const y of Object.values(D.grupos).flat())if(y.cliente_chave===c.chave)y.telefone=d;msg.textContent='Guardado.';clDesenhar()}catch(err){msg.textContent=(err?.message||'Não consegui guardar')+'.'}}

@@ -259,7 +259,7 @@ async function inicio(){
   +dock()+'</main>';
  const tela=host.firstElementChild,q=x=>tela.querySelector(x),por=(x,h)=>{const e=q(x);if(e)e.innerHTML=h};
  const vaga='<p class="lex-vazio">Não consegui ler agora. Isso não quer dizer que não há nada.</p>';
- const [b,pub]=await Promise.all([briefing(),lexApi('/api/escritorio/providencias').then(d=>({...d,total:d.publicacoes})).catch(()=>lexApi('/api/escritorio/intimacoes').catch(()=>null))]);
+ const [b,pub]=await Promise.all([briefing(),lexApi('/api/escritorio/providencias').then(d=>{if(!d?.grupos)throw new Error('sem painel');return{...d,total:d.publicacoes}}).catch(()=>lexApi('/api/escritorio/intimacoes').catch(()=>null))]);
  if(!tela.isConnected)return;
  if(b.failures.length)por('.lex-inicio-falha','<div class="lex-pub-estado falta"><span>Não consegui ler '+esc(b.failures.join(', '))+'. Falta de dado não quer dizer falta de pendência.</span><button type="button" class="lex-btn" onclick="lexHome()">Tentar de novo</button></div>');
  const pz=b.trabalho&&!b.trabalho.prazos?.erro?prazosDoInicio(b.trabalho):{resumo:'',html:vaga};

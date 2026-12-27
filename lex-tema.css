@@ -327,3 +327,14 @@ body.lex-commercial #content .lex-fz-ler{display:grid;gap:2px;width:100%;min-hei
 .lex-linha .lex-cl-falta{color:var(--text)}.lex-cl-proc .lex-diario-acoes{margin-top:8px}
 @media(min-width:900px){.lex-fz-grupos{margin-left:0;margin-right:0;padding:0;flex-wrap:wrap}.lex-fz-barra{bottom:24px}}
 .lex-inicio-grupos{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.lex-inicio-grupos .lex-btn{font-size:14px;padding:0 12px}.lex-inicio-grupos b{margin-left:4px;font-weight:600}
+/* Resumo do processo: o que é, onde está, o que fazer, se não fizer, depois, custas. */
+.lex-rs{display:grid;gap:18px}.lex-rs-num{margin:0;font-size:13.5px;color:var(--muted)}
+.lex-rs-sec h3{margin:0 0 6px;font-size:16px;font-weight:600}.lex-rs-sec p{margin:0 0 8px;font-size:15px;line-height:1.5}.lex-rs-sec p:last-child{margin-bottom:0}.lex-rs-sec p.falta{color:var(--muted)}
+.lex-rs-sec[data-rs="o_que_fazer"]{padding-left:12px;border-left:2px solid var(--realce)}
+.lex-rs-sec cite{font-style:normal;font-size:13px;color:var(--muted)}
+.lex-rs-sec p button{display:inline;min-height:0;padding:6px 0;border:0;background:none;color:var(--realce);font-size:13px;text-decoration:underline;text-underline-offset:3px}
+.lex-rs-aviso{padding:12px 14px;border:1px solid var(--line);border-radius:6px;background:var(--card2)}
+.lex-rs-pe{margin-top:18px}
+#lex-impressao{display:none}
+@media print{body.lex-imprimindo>*:not(#lex-impressao){display:none!important}body.lex-imprimindo{background:#fff!important}body.lex-imprimindo #lex-impressao{display:block;color:#000;background:#fff;font:12pt/1.5 Georgia,serif}
+ #lex-impressao h1{font-size:18pt;margin:0 0 4pt}#lex-impressao h3{font-size:13pt;margin:12pt 0 4pt}#lex-impressao p{margin:0 0 4pt}#lex-impressao cite{font-style:normal;font-size:9.5pt;color:#444}#lex-impressao .nota{margin-top:14pt;font-size:9.5pt;color:#444}}

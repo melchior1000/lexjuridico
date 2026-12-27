@@ -14,11 +14,11 @@ const EVENTO=t=>'ATO ORDINATÓRIO Intimação realizada no sistema eproc. O ato 
 // [peso, há quantos dias saiu, texto, classe, tipo]
 const JEF='PROCEDIMENTO DO JUIZADO ESPECIAL CÍVEL',REC='RECURSO INOMINADO CÍVEL',CUMP='CUMPRIMENTO DE SENTENÇA CONTRA A FAZENDA PÚBLICA';
 const MODELOS=h=>[
-  [1,8,'ATO ORDINATÓRIO Incluo o processo na pauta de PERÍCIA MÉDICA do dia '+br(mais(h,11)).replace(/\//g,'.')+' às 09h40min, a ser realizada na Sala de Perícias da Justiça Federal de Cidade Exemplo, localizada na Rua Modelo, nº 10, Centro. ATENÇÃO: levar documento com foto e exames.',JEF],
+  [1,8,'ATO ORDINATÓRIO Incluo o processo na pauta de PERÍCIA MÉDICA do dia '+br(mais(h,11)).replace(/\//g,'.')+' às 09h40min, a ser realizada na Sala de Perícias da Justiça Federal de Cidade Exemplo, localizada na Rua Modelo, nº 10, Centro. ATENÇÃO: Comparecer munida de documento pessoal com foto, exames, laudos e receitas. Estar presente com antecedência de 10 minutos. Não comparecendo a parte autora, sem justificativa, o processo será encaminhado para sentença extintiva. O perito deverá apresentar o laudo em 15 (quinze) dias. Fica a parte autora intimada para, querendo, formular quesitos e indicar assistente técnico. Prazo de 10 (dez) dias. Após, citação do INSS para apresentar resposta no prazo de 30 (trinta) dias. Intimação da parte autora para manifestação sobre o laudo médico no prazo de 05 (cinco) dias. Trata-se de ação em que a parte autora pretende a concessão de auxílio-doença em face do INSS.',JEF],
   [2,10,'ATO ORDINATÓRIO O presente processo foi incluído na pauta de audiência do dia '+br(mais(h,46))+' 14:30:00, com a finalidade de colher-se o depoimento da parte autora. A audiência será realizada de forma presencial, na sala de audiências da Justiça Federal de Cidade Exemplo.',JEF],
   [1,11,'DESPACHO Manifeste-se a parte autora em 48 (quarenta e oito) horas sobre a certidão do oficial de justiça.',JEF],
   [22,11,'ATO ORDINATÓRIO Vista à parte autora para se manifestar sobre o laudo pericial, no prazo de 10 (dez) dias.',JEF],
-  [24,12,'SENTENÇA Ante o exposto, JULGO IMPROCEDENTE o pedido, resolvendo o mérito nos termos do art. 487, I, do Código de Processo Civil.',JEF],
+  [24,12,'SENTENÇA Ante o exposto, JULGO IMPROCEDENTE o pedido, resolvendo o mérito nos termos do art. 487, I, do Código de Processo Civil. Trata-se de ação em que se requer benefício assistencial (BPC) em face do INSS. Defiro os benefícios da justiça gratuita. Sem custas e honorários (art. 55 da Lei 9.099/95). Havendo recurso, intime-se a parte recorrida para contrarrazões no prazo de 10 (dez) dias. Após o trânsito em julgado, arquivem-se os autos.',JEF],
   [16,12,'ABRA-SE VISTA à parte autora para manifestação acerca da proposta de acordo apresentada nos autos, no prazo de 5 (cinco) dias.',JEF],
   [14,13,'DESPACHO Intime-se a parte autora para emendar a inicial, no prazo de 15 (quinze) dias, sob pena de indeferimento da inicial, juntando comprovante de residência atualizado.',JEF],
   [18,11,'ACÓRDÃO A 1ª Turma Recursal de Exemplo decidiu, por unanimidade, NEGAR PROVIMENTO AO RECURSO DA PARTE AUTORA, nos termos do voto do Relator. RECORRENTE : (AUTOR)',REC],
@@ -30,6 +30,7 @@ const MODELOS=h=>[
   [9,20,'ATO ORDINATÓRIO Intime-se a parte autora acerca da disponibilidade do crédito da RPV para saque na data informada no Demonstrativo de Pagamento.',CUMP],
   [8,12,'Tendo em vista o trânsito em julgado, intime-se a parte autora para, no prazo de 10 (dez) dias, apresentar planilha de cálculos referente aos valores devidos.',JEF],
   [12,16,'EXTRATO DE ATA DA SESSÃO VIRTUAL A 1ª TURMA RECURSAL DE EXEMPLO DECIDIU, POR UNANIMIDADE, NEGAR PROVIMENTO AO RECURSO DA PARTE AUTORA. RECORRENTE : (AUTOR)',REC,'Ata de sessão'],
+  [4,13,'DECISÃO Trata-se de ação de cobrança cumulada com reparação de danos, ajuizada em 2026 (valor da causa de R$ 25.000,00). Intime-se a parte autora para se manifestar sobre a contestação, no prazo de 15 (quinze) dias. Após, voltem conclusos para saneamento.','PROCEDIMENTO COMUM CÍVEL'],
   [6,18,EVENTO('Remetidos os Autos à Vara/Turma de Origem - Central de Perícias'),JEF],[3,18,'Processo distribuído por sorteio à 2ª Turma Recursal de Exemplo.',REC,'Lista de distribuição']
 ];
 function gerar(total,hoje){
@@ -38,9 +39,9 @@ function gerar(total,hoje){
   // Um de cada para começar; o resto na proporção da carteira de verdade.
   const rows=[];
   for(let i=0;i<total;i++){
-    const m=modelos[i]||modelos[fila[(i*31)%fila.length]],trf1=i%3===0,cliente=nome(i%Math.max(1,Math.round(total*.96))),n=cnj(2000000+i*3,'2026',trf1?'4013400':'4063818');
-    const linha=(id,mod)=>({djen_id:String(id),status:'orfa',cnj:n,tribunal:trf1?'TRF1':'TRF6',tipo:mod[4]||'Intimação',data_disponibilizacao:util(mais(hoje,-mod[1])),data_publicacao:null,processo_id:null,prazo_cunhado:false,prazo_sugestao:null,motivo_cancelamento:null,numero_oab:'100001',uf_oab:'MG',
-      texto:mod[3]+' AUTOR : '+cliente.toUpperCase()+' ADVOGADO(A) : ANA MODELO (OAB MG100001) '+mod[2],advogados:[{advogado:{nome:'ANA MODELO',numero_oab:'100001',uf_oab:'MG'}}],destinatarios:[{nome:cliente.toUpperCase(),polo:'A'}],classe:mod[3],orgao:trf1?'Juizado Federal de Exemplo':'Vara Federal de Cidade Exemplo',link:null});
+    const m=modelos[i]||modelos[fila[(i*31)%fila.length]],trf1=i%3===0,cliente=nome(i%Math.max(1,Math.round(total*.96))),comum=/COMUM/.test(m[3]),n=cnj(2000000+i*3,'2026',comum?'8130000':trf1?'4013400':'4063818');
+    const linha=(id,mod)=>({djen_id:String(id),status:'orfa',cnj:n,tribunal:comum?'TJMG':trf1?'TRF1':'TRF6',tipo:mod[4]||'Intimação',data_disponibilizacao:util(mais(hoje,-mod[1])),data_publicacao:null,processo_id:null,prazo_cunhado:false,prazo_sugestao:null,motivo_cancelamento:null,numero_oab:'100001',uf_oab:'MG',
+      texto:mod[3]+' AUTOR : '+cliente.toUpperCase()+' ADVOGADO(A) : ANA MODELO (OAB MG100001) '+mod[2],advogados:[{advogado:{nome:'ANA MODELO',numero_oab:'100001',uf_oab:'MG'}}],destinatarios:[{nome:cliente.toUpperCase(),polo:'A'},...(comum?[{nome:'EMPRESA MODELO LTDA',polo:'P'}]:trf1?[{nome:'INSTITUTO NACIONAL DO SEGURO SOCIAL',polo:'P'}]:[])],classe:mod[3],orgao:comum?'1ª Vara Cível da Comarca de Cidade Exemplo':trf1?'Juizado Federal de Exemplo':'Vara Federal de Cidade Exemplo',link:null});
     rows.push(linha(700000+i,m));
     if(i%6===0)rows.push(linha(800000+i,modelos[13]));
   }
@@ -60,9 +61,11 @@ function novoDiario({total=60,hoje,processos=[],leitura}){
     const u=new URL(url),p=u.pathname,now=new Date();
     try{
       if(p==='/api/escritorio/providencias')return[200,{...await Carteira.montarPainel(deps,{now}),leitura}];
+      if(p.endsWith('/providencias/resumo'))return[200,await Carteira.resumoDoProcesso(deps,{cnj:u.searchParams.get('cnj'),id:u.searchParams.get('id')},{now})];
       if(p.endsWith('/providencias/ler'))return[200,await Carteira.verPublicacao(deps,u.searchParams.get('id'),{now})];
       if(p.endsWith('/providencias/marcar'))return[200,await Tratamento.tratarLote(deps,{ids:b.ids,acao:b.acao,perfil,now})];
       if(p.endsWith('/providencias/desfazer'))return[200,await Tratamento.reabrirLote(deps,{ids:b.ids,perfil,now})];
+      if(p.endsWith('/providencias/dia'))return[200,await Tratamento.anotarDia(deps,{ids:b.ids,data:b.data,hora:b.hora,local:b.local,perfil,now})];
       if(p.endsWith('/providencias/avisado'))return[200,await Tratamento.marcarAvisado(deps,{ids:b.ids,desfazer:b.desfazer===true,perfil,now})];
       if(p==='/api/escritorio/carteira/diario')return[200,b.acao==='desfazer'?await Carteira.desfazerFichas(deps,{perfil,now}):await Carteira.criarFichas(deps,{cnjs:b.cnjs||null,perfil,now})];
       if(p==='/api/contatos'&&metodo==='POST')return[200,{ok:true,contatos:await Contatos.salvar(records,b,{por:perfil})}];
