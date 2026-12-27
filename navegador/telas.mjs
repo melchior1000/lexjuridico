@@ -128,6 +128,19 @@ async function caminhos(aparelho,modo){
   await passo('conversas: sem ligação, avisa e volta sozinha',async()=>{srv.falhar.add('/api/escritorio/conversa');await p.ver('Sem ligação com o LEX agora',12000);srv.falhar.delete('/api/escritorio/conversa');await p.ate('!/Sem ligação/.test(document.querySelector(".lex-minha-pe").innerText)',12000,'voltou');await p.js('lexCloseChannelContact()');await p.ver('Saiu alguma decisão')});
   await passo('WhatsApp fora do ar: a tela diz o que falta, sem botão que não resolve',async()=>{srv.canais.whatsapp={conectado:false,estado:'falha_na_verificacao'};await p.js('lexCanaisEstado.em=0;lexChannel("all")');await p.tocar('#lex-canal-aviso button','Ver o que falta');await p.ver('o serviço que faz a ligação está fora do ar');exigir(!await p.js('!!document.querySelector("#wa-ligar button")'),'sem botão de gerar código');await p.espera(150);await foto('6d-whatsapp-fora');await medir(p,onde,'WhatsApp fora do ar');
     srv.canais.whatsapp={conectado:false,estado:'aguardando_pareamento'};await p.js('goLex("whatsapp")');await p.ver('Gerar o código');srv.canais.whatsapp={conectado:true};srv.canais.telegram={conectado:false};await p.js('lexCanaisEstado.em=0;lexChannel("all")');await p.ate('/desligado/.test(document.querySelector("#lex-canal-telegram").innerText)',9000,'Telegram desligado')});
+  await passo('versão nova no ar: espera quem está escrevendo e depois troca sozinha, na mesma tela',async()=>{
+    const voltar='document.dispatchEvent(new Event("visibilitychange"))';await p.js('window._velha=1');
+    await p.js('(e=>{e.focus();e.value="cliente modelo"})(document.querySelector(".lex-channel-search input"))');
+    site.trocas.set('versao.json','{"v":"20990101a"}');
+    try{
+      await p.espera(3100);await p.js(voltar);await p.ver('Saiu uma versão nova do LEX');exigir(await p.js('window._velha===1'),'não recarrega com algo escrito');await p.espera(150);await foto('6e-versao-nova');await medir(p,onde,'aviso de versão nova');
+      await p.tocar('#lex-versao-nova button','Atualizar');await p.ver('Há algo escrito');exigir(await p.js('window._velha===1'),'avisa antes de perder o que está escrito');
+      await p.js('(e=>{e.value="";e.blur()})(document.querySelector(".lex-channel-search input"));'+voltar);
+      await p.ate('!window._velha&&document.readyState==="complete"&&location.hash==="#/conversas"&&!!document.querySelector("#lex-channel-console")',15000,'recarregar na tela Conversas');
+      // O site de teste segue com a versão antiga: a tela avisa e não fica recarregando sem parar.
+      await p.js('window._velha=2');await p.ver('Saiu uma versão nova do LEX',9000);await p.espera(1500);exigir(await p.js('window._velha===2'),'não entra em círculo');
+    }finally{site.trocas.delete('versao.json')}
+    await p.js('sessionStorage.removeItem("lex_versao_tentada");location.reload()');await p.ate('!window._velha&&document.readyState==="complete"&&!!document.querySelector("#lex-channel-console")',15000,'voltar ao normal');await p.espera(1800);exigir(!await p.js('!!document.querySelector("#lex-versao-nova")'),'sem aviso quando está em dia');await p.ver('Saiu alguma decisão')});
   await p.espera(200);await foto('6-conversas');await medir(p,onde,'Conversas');
   await passo('abrir uma conversa',async()=>{await p.js('lexSelectChannelContact("whatsapp","5500000000001")');await p.ver('mesmo processo?'.replace('mesmo','meu'));exigir(!srv.ped.some(x=>/mensagens\/enviar|recepcao\/comando/.test(x[1])&&x[0]==='POST'),'nenhuma mensagem enviada')});
   await p.espera(200);await foto('7-conversa-aberta');await medir(p,onde,'conversa aberta');
