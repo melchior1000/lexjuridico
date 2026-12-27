@@ -20,7 +20,9 @@ test('últimos 30 dias: traz também a que já tem prazo confirmado e a cancelad
 
 test('leitura do Diário: diz quando foi, por OAB; sem OAB ou com banco fora não finge que leu',async()=>{
   const hoje=await T.lerLeitura(deps([],{last_success_at:'2026-10-13T09:00:00Z'}),{now:NOW});
-  assert.deepEqual(hoje.oabs,[{oab:'123456/MG',ultima:'2026-10-13T09:00:00Z',lida_hoje:true}]);
+  // NOW é 10h em Brasília: leu às 6h e não leu mais. Isso não é "lido hoje e pronto".
+  assert.deepEqual(hoje.oabs,[{oab:'123456/MG',ultima:'2026-10-13T09:00:00Z',lida_hoje:true,parada:true}]);
+  assert.equal((await T.lerLeitura(deps([],{last_success_at:new Date(NOW.getTime()-2*3600e3).toISOString()}),{now:NOW})).oabs[0].parada,undefined);
   assert.equal((await T.lerLeitura(deps([],{last_success_at:'2026-10-12T09:00:00Z'}),{now:NOW})).oabs[0].lida_hoje,false);
   assert.equal((await T.lerLeitura(deps([],null),{now:NOW})).oabs[0].ultima,null);
   assert.deepEqual(await T.lerLeitura(deps([],null,[]),{now:NOW}),{oabs:[]});
@@ -50,6 +52,8 @@ test('estado do Diário: sem OAB, nunca lido, atrasado e em dia têm textos pró
   assert.match(e({oabs:[{oab:'1/MG',ultima:'2026-10-12T09:00:00Z',lida_hoje:false}]}).texto,/ainda não foi lido hoje[\s\S]*Última leitura/);
   assert.equal(e({oabs:[{oab:'1/MG',ultima:'2026-10-13T09:00:00Z',lida_hoje:true}]}).ok,true);
   assert.equal(e({erro:'Banco indisponível.'}).ok,false);
+  const parou=e({oabs:[{oab:'1/MG',ultima:'2026-10-13T09:00:00Z',lida_hoje:true,parada:true}]});assert.equal(parou.ok,false);assert.match(parou.texto,/parou de conseguir ler/);
+  const mudo=e({oabs:[{oab:'1/MG',ultima:'2026-10-13T09:00:00Z',lida_hoje:true}],aviso_sem_entrega_desde:'2026-10-13T10:00:00Z'});assert.equal(mudo.ok,false);assert.match(mudo.texto,/avisos não chegam/);
 });
 
 test('conta de prazo: passo a passo, dias que não contam e a mesma data do calendário',()=>{

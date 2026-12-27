@@ -941,8 +941,8 @@ const djenVigia=require('./lib/djen-vigia').createDjenVigia({records:recordStore
   oabs:()=>{try{return require('./lib/djen-monitor').parseOabs()}catch{return[]}},
   syncDjen:args=>require('./lib/djen-monitor').syncDjen(args),
   alertsTick:()=>djenAlerts.tick(),
-  sugerir:rows=>require('./lib/djen-monitor').suggestPendingDeadlines(sbReq,rows,{iaDesde:new Date(Date.now()-10*864e5).toISOString().slice(0,10),aiAnalyze:aiAvailable()?input=>_analisarPrazoDjen(input):null,calendarioVerificado:false}),
-  notify:async text=>{const ok=await avisarTitular(text).catch(()=>false);if(!ok)await notificationDigest.enqueue(text,CHAT_ID||'central');return ok},
+  sugerir:()=>require('./lib/djen-monitor').proporPendentes(sbReq,{iaDesde:new Date(Date.now()-10*864e5).toISOString().slice(0,10),aiAnalyze:aiAvailable()?input=>_analisarPrazoDjen(input):null,calendarioVerificado:false}),
+  notify:text=>avisarTitular(text).catch(()=>false),
   clientOptions:{base:process.env.DJEN_BASE,gatewayKey:process.env.DJEN_GATEWAY_KEY},
   log:msg=>console.warn(msg)});
 // Diário dos meses anteriores: só lê com pedido do dono gravado no banco (lib/diario-antigo.js).
@@ -955,7 +955,7 @@ const diarioNomeAntigo=(A=>A.createDiarioAntigo({records:recordStore,sbReq,proce
   nomes:()=>{const M=require('./lib/djen-monitor');return M.nomesDasOabs(sbReq,M.parseOabs())},
   clientOptions:{base:process.env.DJEN_BASE,gatewayKey:process.env.DJEN_GATEWAY_KEY},log:msg=>console.warn(msg)}))(require('./lib/diario-antigo'));
 // Diário pelo número do processo, para o que não sai com a nossa OAB. Também só com pedido (lib/diario-por-numero.js).
-const diarioPorNumero=require('./lib/diario-por-numero').createDiarioPorNumero({records:recordStore,sbReq,processStore,guardar:diarioAntigo.guardar,
+const diarioPorNumero=require('./lib/diario-por-numero').createDiarioPorNumero({records:recordStore,sbReq,processStore,guardar:diarioAntigo.guardar,avisar:text=>avisarTitular(text),
   oabs:()=>{try{return require('./lib/djen-monitor').parseOabs()}catch{return[]}},
   clientOptions:{base:process.env.DJEN_BASE,gatewayKey:process.env.DJEN_GATEWAY_KEY},log:msg=>console.warn(msg)});
 // Perícia e audiência: lembrete ao escritório sete dias antes, na véspera e no dia (LEX_LEMBRETE_COMPROMISSOS=0 desliga).
