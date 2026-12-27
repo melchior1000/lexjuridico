@@ -28,7 +28,7 @@ test('número pela metade só se liga quando há um único que serve; a ficha fe
 });
 test('buscar o caso traz todos os processos juntos; nunca diz "sem publicação" quando falta o número',async()=>{
   const d=novoDiario({total:30,hoje,caso:true}),p=await C.montarPainel(d.deps,{now}),q=p.clientes.filter(x=>x.caso);
-  assert.equal(q.length,1);assert.equal(q[0].nome,'Loja Exemplo');assert.equal(p.totais.casos,1);
+  assert.equal(q.length,1);assert.equal(q[0].nome,'Madeireira Modelo');assert.equal(p.totais.casos,1);
   const l=q[0].processos;assert.equal(l.length,6);assert.equal(l.filter(x=>x.ultima).length,2);
   assert.equal(l.find(x=>x.cnj===d.inventado.numeros.B).processo_id,'9002','a publicação entrou na ficha que tinha o número pela metade');
   for(const x of l.filter(x=>x.estado!=='completo'))assert.doesNotMatch(x.titulo,/Sem publicação/,x.titulo);
@@ -52,7 +52,7 @@ test('correção: completa, junta a repetida, abre a que faltava, guarda cópia 
   for(const r of d.rows)if(r.cnj===B)Object.assign(r,{status:'casada',processo_id:'dj-b'});
   await d.deps.records.change('lex_andamento_estado',()=>({conhecidos:['9002','9001']}));
   const antes=JSON.stringify((await d.deps.processStore.read()).processes),velho=(await d.deps.processStore.read()).processes.find(p=>p.id===9002).numero;
-  const ops=[{op:'alterar',id:9002,se:{numero:velho},campos:{numero:mascara(B),nome:'Loja Exemplo — Monitória'}},{op:'texto',id:9002,trocas:[['Execu\ufffd\ufffdão','Execução']]},{op:'juntar',de:'dj-b',para:9002},{op:'criar',ficha:{id:9005,nome:'Loja Exemplo — Execução',grupo:'Loja Exemplo',numero:mascara(c3),numeros_a_confirmar:[c3]}}];
+  const ops=[{op:'alterar',id:9002,se:{numero:velho},campos:{numero:mascara(B),nome:'Madeireira Modelo — Monitória'}},{op:'texto',id:9002,trocas:[['Execu\ufffd\ufffdão','Execução']]},{op:'juntar',de:'dj-b',para:9002},{op:'criar',ficha:{id:9005,nome:'Madeireira Modelo — Execução',grupo:'Madeireira Modelo',numero:mascara(c3),numeros_a_confirmar:[c3]}}];
   await assert.rejects(X.corrigir(d.deps,[{op:'alterar',id:9002,se:{numero:'outro'},campos:{numero:mascara(B)}}]),/mudou depois da conferência/);
   await assert.rejects(X.corrigir(d.deps,[{op:'criar',ficha:{id:1,nome:'x',numero:mascara(A)}}]),/já tem ficha/);
   assert.equal(JSON.stringify((await d.deps.processStore.read()).processes),antes,'recusa não grava nada');

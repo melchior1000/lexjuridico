@@ -52,11 +52,11 @@ function gerar(total,hoje){
 const mascara=c=>c.replace(/(\d{7})(\d\d)(\d{4})(\d)(\d\d)(\d{4})/,'$1-$2.$3.$4.$5.$6');
 function casoInventado(hoje){
   const A=cnj(3000101,'2024','8130001'),B=cnj(3000202,'2024','8130001'),C=cnj(3000303,'2025','8130001'),D=cnj(3000404,'2025','8130000'),x=c=>mascara(c).replace(/-\d\d\./,'-xx.');
-  const ficha=(id,nome,numero)=>({id,nome:'Loja Exemplo — '+nome,grupo:'Loja Exemplo',numero,partes:'Ana Modelo vs. Loja Exemplo / Beto',tribunal:'Vara Cível de Cidade Exemplo',status:'ATIVO',tipo:'judicial'});
+  const ficha=(id,nome,numero)=>({id,nome:'Madeireira Modelo — '+nome,grupo:'Madeireira Modelo',numero,partes:'Ana Modelo vs. Madeireira Modelo / Beto',tribunal:'Vara Cível de Cidade Exemplo',status:'ATIVO',tipo:'judicial'});
   const linha=(id,c,dias,texto,classe)=>({djen_id:String(id),status:'orfa',cnj:c,tribunal:'TJMG',tipo:'Intimação',data_disponibilizacao:util(mais(hoje,-dias)),data_publicacao:null,processo_id:null,prazo_cunhado:false,prazo_sugestao:null,texto,classe,orgao:'2ª Vara Cível de Cidade Exemplo',link:null,motivo_cancelamento:null,numero_oab:'100001',uf_oab:'MG',
-    advogados:[{advogado:{nome:'ANA MODELO',numero_oab:'100001',uf_oab:'MG'}}],destinatarios:[{nome:'ANA MODELO',polo:'A'},{nome:'LOJA EXEMPLO LTDA',polo:'P'}]});
+    advogados:[{advogado:{nome:'ANA MODELO',numero_oab:'100001',uf_oab:'MG'}}],destinatarios:[{nome:'ANA MODELO',polo:'A'},{nome:'MADEIREIRA MODELO LTDA',polo:'P'}]});
   return{numeros:{A,B,C,D},fichas:[ficha(9001,'Obrigação de Fazer',mascara(A)),ficha(9002,'Monitória + Execução',x(B)+' / '+x(C)),ficha(9003,'Recursos','AI '+mascara(D)+' / Ap 1.0000.25.000001-0/001'),ficha(9004,'Representação','Em apuração')],
-    rows:[linha(910001,A,9,'DESPACHO Manifestem-se as partes sobre o laudo, no prazo de 15 (quinze) dias.','PROCEDIMENTO COMUM CÍVEL'),linha(910002,B,25,'Recorrente(s) - ANA MODELO; Recorrido(a)(s) - LOJA EXEMPLO LTDA; Remessa para ciência do despacho/decisão','RECURSO ESPECIAL')]};
+    rows:[linha(910001,A,9,'DESPACHO Manifestem-se as partes sobre o laudo, no prazo de 15 (quinze) dias.','PROCEDIMENTO COMUM CÍVEL'),linha(910002,B,25,'Recorrente(s) - ANA MODELO; Recorrido(a)(s) - MADEIREIRA MODELO LTDA; Remessa para ciência do despacho/decisão','RECURSO ESPECIAL')]};
 }
 const PREFIXOS=['/api/escritorio/providencias','/api/escritorio/carteira/diario'];
 function novoDiario({total=60,hoje,processos=[],leitura,caso=false}){
