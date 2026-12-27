@@ -91,8 +91,8 @@ document.write('<script src="office-dossier-ui.js?v=20261227t"><\/script>');
 document.write('<script src="lex2-interface-core.js?v=20261227t"><\/script>');
 document.write('<script src="lex2-coordinator-ui.js?v=20261227t"><\/script>');
 document.write('<script src="lex-telas.js?v=20261227t"><\/script>');
+// Tela aberta há tempo troca sozinha para a versão no ar. Ao publicar, versao.json leva a mesma versão.
+document.write('<script src="lex-versao.js?v=20261227t"><\/script>');
 // Roteador único: carregado por último para prevalecer sobre as camadas antigas.
 document.write('<script src="lex-legacy-frame.js?v=20261227t"><\/script>');
 document.write('<script src="lex-nav.js?v=20261227t"><\/script>');
-// Tela aberta há tempo troca sozinha para a versão no ar. Ao publicar, versao.json leva a mesma versão.
-document.write('<script src="lex-versao.js?v=20261227t"><\/script>');
