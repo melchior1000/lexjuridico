@@ -310,14 +310,15 @@ test('7. Telegram sem marcador salvo: atende o que estava na fila (recente), nã
   assert.equal(s.mem.get('lex_telegram_poll_cursor_v1').update_id,501);
 });
 
-test('7. Telegram sem marcador: no máximo as 20 mais recentes',async()=>{
+// Regra mudou em 27/12/2026: o corte em 20 deixava mensagem recente do titular sem resposta.
+test('7. Telegram sem marcador: atende todas as das últimas 24 horas',async()=>{
   const {createTelegramPoller}=require('../lib/telegram-poller');
   const agora=Math.floor(Date.now()/1000);
   const fila=Array.from({length:30},(_,i)=>({update_id:1000+i,message:{message_id:i,date:agora-300+i,text:'m'+i,chat:{id:1}}}));
   const atendidas=[];let tick;
   const p=createTelegramPoller({token:'t',requestJson:telegramFake(fila),adapter:async m=>atendidas.push(m.text),records:memStore(),logger:silencio,setTimer:fn=>{tick=fn;return 1;},clearTimer(){}});
   await p.start();await tick();await p.stop();
-  assert.deepEqual(atendidas,fila.slice(-20).map(u=>u.message.text));
+  assert.deepEqual(atendidas,fila.map(u=>u.message.text));
 });
 
 test('8. Telegram grava o marcador só depois de atender; reinício no meio do atendimento não perde a mensagem',async t=>{
