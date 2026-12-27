@@ -99,3 +99,11 @@ test('WhatsApp fora do ar não atrasa a resposta sobre o Telegram',()=>{
   const r=source.slice(source.indexOf("if(url==='/api/integracoes/status'"),source.indexOf("if(url==='/api/whatsapp/configurar'"));
   assert.match(r,/Promise\.race\(\[whatsappStatus\(/);assert.match(r,/sem_resposta'\}\),6000/);assert.match(r,/ultima_leitura_em/);
 });
+test('aviso ao titular: quem está há uma semana sem escrever recebe um, e só um em 30 dias',async()=>{
+  const {convidarTitular}=require('../lib/convite-telegram'),m=new Map(),saiu=[];let agora=Date.parse('2026-12-27T09:00:00Z');
+  const records={read:async k=>m.has(k)?{value:m.get(k)}:null,change:async(k,f)=>{m.set(k,f(m.get(k)))}},ir=(ultima,ok=true)=>convidarTitular({records,ultimaMensagemEm:ultima,now:()=>agora,enviar:async t=>{if(ok)saiu.push(t);return ok}});
+  assert.equal((await ir('2026-12-26T12:00:00Z')).motivo,'conversa_ativa');
+  assert.equal((await ir('2026-09-28T12:00:00Z',false)).motivo,'recusado');assert.equal(m.size,0);
+  assert.equal((await ir('2026-09-28T12:00:00Z')).enviado,true);assert.equal((await ir(null)).motivo,'ja_enviado');assert.equal(saiu.length,1);
+  agora+=31*86400000;assert.equal((await ir(null)).enviado,true);
+});

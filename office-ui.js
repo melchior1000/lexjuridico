@@ -1,8 +1,8 @@
-document.write('<script src="lex-text.js?v=20261227c"><\/script>');
-document.write('<script src="lex-legacy-guard.js?v=20261227c"><\/script>');
-document.write('<script src="lex-icones.js?v=20261227c"><\/script>');
-document.write('<script src="office-ui-base.js?v=20261227c"><\/script>');
-document.write('<script src="lex-abertura.js?v=20261227c"><\/script>');
+document.write('<script src="lex-text.js?v=20261227e"><\/script>');
+document.write('<script src="lex-legacy-guard.js?v=20261227e"><\/script>');
+document.write('<script src="lex-icones.js?v=20261227e"><\/script>');
+document.write('<script src="office-ui-base.js?v=20261227e"><\/script>');
+document.write('<script src="lex-abertura.js?v=20261227e"><\/script>');
 (function(){
   function setPageTitle(text){const el=document.querySelector('.page-title');if(el)el.textContent=text;}
   function activate(btn){document.querySelectorAll('.nav-btn').forEach(b=>b.classList.remove('active'));if(btn)btn.classList.add('active');const sidebar=document.getElementById('sidebar'),overlay=document.getElementById('overlay');if(window.innerWidth<=900){sidebar?.classList.remove('open');overlay?.classList.remove('show')}}
@@ -22,36 +22,52 @@ document.write('<script src="lex-abertura.js?v=20261227c"><\/script>');
   // Leva direto ao robô certo: ao tocar em Iniciar, o LEX responde e a pessoa vê que ele está ouvindo.
   const enderecoTelegram=t=>t?.conectado&&/^[A-Za-z0-9_]{5,32}$/.test(String(t.bot||''))?'https://t.me/'+t.bot+'?start=lex':'';
   window.lexEnderecoTelegram=enderecoTelegram;
+  // No celular, o t.me aberto dentro de outro aplicativo para na página do Telegram e não chega ao aplicativo
+  // (visto no iPhone em 27/12/2026). O toque chama o aplicativo direto; se em dois segundos o LEX continuar na
+  // tela, aparece o que fazer. No computador o endereço t.me segue como antes.
+  window.lexAbrirTelegram=function(ev,bot){
+    if(!/^[A-Za-z0-9_]{5,32}$/.test(String(bot||''))||!/iPhone|iPad|iPod|Android/i.test(navigator.userAgent||''))return true;
+    ev?.preventDefault?.();
+    const caixa=ev?.currentTarget?.closest?.('#lex-canal-minha')||ev?.currentTarget?.parentElement,avisar=()=>{
+      if(document.hidden||!caixa||caixa.querySelector('.lex-tg-ajuda'))return;
+      const p=document.createElement('p');p.className='lex-tg-ajuda';p.setAttribute('role','status');p.append('O Telegram não abriu? O LEX está aberto dentro de outro aplicativo. Abra o Telegram, procure '+bot+' e escreva oi. ');
+      const b=document.createElement('button');b.type='button';b.className='lex-btn';b.textContent='Copiar o nome';b.onclick=async()=>{try{await navigator.clipboard.writeText('@'+bot);b.textContent='Copiado'}catch{b.textContent='@'+bot}};
+      p.append(b);caixa.append(p);
+    };
+    setTimeout(avisar,2000);
+    location.href='tg://resolve?domain='+bot+'&start=lex';
+    return false;
+  };
   async function identidadeTelegram(){
     let t=null;try{t=(await lexApi('/api/integracoes/status',{timeoutMs:45000}))?.telegram||null}catch{t=null}
     const el=document.getElementById('tg-identidade');if(el)el.textContent=textoIdentidade(t);
-    const a=document.getElementById('tg-abrir'),u=enderecoTelegram(t);if(a&&u){a.href=u;a.hidden=false}
+    const a=document.getElementById('tg-abrir'),u=enderecoTelegram(t);if(a&&u){a.href=u;a.hidden=false;a.onclick=ev=>window.lexAbrirTelegram(ev,t.bot)}
   }
   function patchChannels(){document.body.classList.add('lex-commercial');window.renderWhatsappCanal=renderWhatsappCanal;window.lexOpenWhatsapp=()=>openWhatsapp(document.getElementById('lex-nav-whatsapp'));window.renderTelegram=renderTelegramCommercial;const nav=document.querySelector('#sidebar nav');if(nav){const tg=[...nav.querySelectorAll('.nav-btn')].find(b=>/Telegram/i.test(b.textContent||''));if(tg&&!tg.getAttribute?.('data-route')){tg.innerHTML='<span class="nav-icon">✈️</span> Telegram';tg.onclick=()=>{activate(tg);setPageTitle('Telegram');renderTelegramCommercial()};if(!document.getElementById('lex-nav-whatsapp')){const section=document.createElement('div');section.className='nav-section lex-canais-label';section.textContent='Canais';const btn=document.createElement('button');btn.id='lex-nav-whatsapp';btn.className='nav-btn';btn.innerHTML='<span class="nav-icon">📱</span> WhatsApp';btn.onclick=()=>openWhatsapp(btn);tg.before(section);section.after(btn)}}}}
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',patchChannels);else patchChannels();
 })();
-document.write('<link rel="stylesheet" href="office-ui-v2.css?v=20261227c">');
+document.write('<link rel="stylesheet" href="office-ui-v2.css?v=20261227e">');
 document.write('<link rel="stylesheet" href="lex-bank-ui.css">');
 document.write('<link rel="stylesheet" href="office-ui-device.css">');
 document.write('<link rel="stylesheet" href="login-theme.css">');
 document.write('<link rel="stylesheet" href="office-flow-ui.css">');
 document.write('<link rel="stylesheet" href="office-dossier-ui.css">');
-document.write('<link rel="stylesheet" href="lex-polish.css?v=20261227c">');
+document.write('<link rel="stylesheet" href="lex-polish.css?v=20261227e">');
 // Aparência das telas (claro e escuro): sempre a última folha de estilo.
-document.write('<link rel="stylesheet" href="lex-tema.css?v=20261227c">');
+document.write('<link rel="stylesheet" href="lex-tema.css?v=20261227e">');
 document.write('<script src="office-ui-device.js"><\/script>');
-document.write('<script src="office-ui-v2.js?v=20261227c"><\/script>');
-document.write('<script src="office-fazer-ui.js?v=20261227c"><\/script>');
+document.write('<script src="office-ui-v2.js?v=20261227e"><\/script>');
+document.write('<script src="office-fazer-ui.js?v=20261227e"><\/script>');
 document.write('<script src="login-theme.js"><\/script>');
 document.write('<script src="office-flow-ui.js"><\/script>');
-document.write('<script src="lib/office-command.js?v=20261227c"><\/script>');
+document.write('<script src="lib/office-command.js?v=20261227e"><\/script>');
 document.write('<script src="office-command-ui.js"><\/script>');
 document.write('<script src="reception-handoff-ui.js"><\/script>');
-document.write('<script src="office-attachment-ui.js?v=20261227c"><\/script>');
-document.write('<script src="office-dossier-ui.js?v=20261227c"><\/script>');
-document.write('<script src="lex2-interface-core.js?v=20261227c"><\/script>');
-document.write('<script src="lex2-coordinator-ui.js?v=20261227c"><\/script>');
-document.write('<script src="lex-telas.js?v=20261227c"><\/script>');
+document.write('<script src="office-attachment-ui.js?v=20261227e"><\/script>');
+document.write('<script src="office-dossier-ui.js?v=20261227e"><\/script>');
+document.write('<script src="lex2-interface-core.js?v=20261227e"><\/script>');
+document.write('<script src="lex2-coordinator-ui.js?v=20261227e"><\/script>');
+document.write('<script src="lex-telas.js?v=20261227e"><\/script>');
 // Roteador único: carregado por último para prevalecer sobre as camadas antigas.
-document.write('<script src="lex-legacy-frame.js?v=20261227c"><\/script>');
-document.write('<script src="lex-nav.js?v=20261227c"><\/script>');
+document.write('<script src="lex-legacy-frame.js?v=20261227e"><\/script>');
+document.write('<script src="lex-nav.js?v=20261227e"><\/script>');

@@ -14464,6 +14464,8 @@ async function bootInicio() {
   }
 
   await telegramPoller.start();
+  if(TK&&CHAT_ID)require('./lib/convite-telegram').convidarTitular({records:recordStore,ultimaMensagemEm:telegramPoller.state().ultima_mensagem_em,
+    enviar:texto=>envTelegram(texto,null,CHAT_ID),log:m=>console.log(m)}).catch(e=>console.warn('[Telegram] aviso de teste: '+(e?.message||e)));
   // Vigia do Telegram: se a leitura parou (token recusado, webhook de outro programa, erro na
   // partida), tenta de novo a cada 10 min. Antes só religava num novo boot do servidor.
   setInterval(()=>{
