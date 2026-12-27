@@ -42,7 +42,8 @@ function stageOf(p){
   if(String(p?.docsFaltantes||p?.docs_faltantes||'').trim())return'cadastro';
   if(String(p?.setor||'').toLowerCase()==='autuacao'||/EM_PREP|PRONTO|AGUARDANDO_APROVACAO/i.test(String(p?.status||'')))return'iniciais';
   if(p?.prazoReal||p?.prazo)return'prazos';
-  return'processos';
+  const auto=String(p?.setor_auto?.setor||''); // regra do servidor (lib/setores-auto.js)
+  return OFFICE_SECTORS.some(([code])=>code===auto)?auto:'processos';
 }
 function sectorCounts(){
   const counts=Object.fromEntries(OFFICE_SECTORS.map(([code])=>[code,0]));
