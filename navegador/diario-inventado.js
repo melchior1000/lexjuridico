@@ -55,12 +55,14 @@ function casoInventado(hoje){
   const ficha=(id,nome,numero)=>({id,nome:'Madeireira Modelo — '+nome,grupo:'Madeireira Modelo',numero,partes:'Ana Modelo vs. Madeireira Modelo / Beto',tribunal:'Vara Cível de Cidade Exemplo',status:'ATIVO',tipo:'judicial'});
   const linha=(id,c,dias,texto,classe)=>({djen_id:String(id),status:'orfa',cnj:c,tribunal:'TJMG',tipo:'Intimação',data_disponibilizacao:util(mais(hoje,-dias)),data_publicacao:null,processo_id:null,prazo_cunhado:false,prazo_sugestao:null,texto,classe,orgao:'2ª Vara Cível de Cidade Exemplo',link:null,motivo_cancelamento:null,numero_oab:'100001',uf_oab:'MG',
     advogados:[{advogado:{nome:'ANA MODELO',numero_oab:'100001',uf_oab:'MG'}}],destinatarios:[{nome:'ANA MODELO',polo:'A'},{nome:'MADEIREIRA MODELO LTDA',polo:'P'}]});
-  return{numeros:{A,B,C,D},fichas:[ficha(9001,'Obrigação de Fazer',mascara(A)),ficha(9002,'Monitória + Execução',x(B)+' / '+x(C)),ficha(9003,'Recursos','AI '+mascara(D)+' / Ap 1.0000.25.000001-0/001'),ficha(9004,'Representação','Em apuração')],
-    rows:[linha(910001,A,9,'DESPACHO Manifestem-se as partes sobre o laudo, no prazo de 15 (quinze) dias.','PROCEDIMENTO COMUM CÍVEL'),linha(910002,B,25,'Recorrente(s) - ANA MODELO; Recorrido(a)(s) - MADEIREIRA MODELO LTDA; Remessa para ciência do despacho/decisão','RECURSO ESPECIAL')]};
+  const S=cnj(3000505,'2025','8130001'),sigilo={...linha(910003,S,6,'Processo sob sigilo, conforme legislação aplicável. Para mais informações, consulte os autos por meio do Sistema PJe.','PROCEDIMENTO COMUM CÍVEL'),destinatarios:[{nome:'B. M. D. S.',polo:'A'}]};
+  return{numeros:{A,B,C,D,S},fichas:[{id:9100,nome:'Segredo de justiça · nome a informar',cliente:null,segredo:true,nome_no_diario:'B. M. D. S.',origem_cadastro:'diario',numero:mascara(S),tribunal:'TJMG',vara:'2ª Vara Cível de Cidade Exemplo',status:'ATIVO',tipo:'judicial'},ficha(9001,'Obrigação de Fazer',mascara(A)),ficha(9002,'Monitória + Execução',x(B)+' / '+x(C)),ficha(9003,'Recursos','AI '+mascara(D)+' / Ap 1.0000.25.000001-0/001'),ficha(9004,'Representação','Em apuração')],
+    rows:[linha(910001,A,9,'DESPACHO Manifestem-se as partes sobre o laudo, no prazo de 15 (quinze) dias.','PROCEDIMENTO COMUM CÍVEL'),linha(910002,B,25,'Recorrente(s) - ANA MODELO; Recorrido(a)(s) - MADEIREIRA MODELO LTDA; Remessa para ciência do despacho/decisão','RECURSO ESPECIAL'),sigilo]};
 }
 const PREFIXOS=['/api/escritorio/providencias','/api/escritorio/carteira/diario'];
-function novoDiario({total=60,hoje,processos=[],leitura,caso=false}){
+function novoDiario({total=60,hoje,processos=[],leitura,caso=false,sigilo=false}){
   const rows=gerar(total,hoje),reg=new Map(),dono={ps:structuredClone(processos)},inventado=caso?casoInventado(hoje):null;
+  if(inventado&&!sigilo){inventado.fichas=inventado.fichas.filter(f=>!f.segredo);inventado.rows=inventado.rows.filter(r=>r.djen_id!=='910003')}
   if(inventado){rows.push(...inventado.rows);dono.ps.push(...inventado.fichas)}
   const filtra=q=>{let l=rows;for(const [k,v] of Object.entries(q||{})){const s=String(v);if(['select','or','order','limit','offset'].includes(k))continue;
     if(s.startsWith('gte.'))l=l.filter(r=>r[k]>=s.slice(4));else if(s.startsWith('lt.'))l=l.filter(r=>r[k]<s.slice(3));else if(s.startsWith('gt.'))l=l.filter(r=>r[k]>s.slice(3));else if(s.startsWith('eq.'))l=l.filter(r=>String(r[k])===s.slice(3));else if(s.startsWith('in.(')){const z=new Set(s.slice(4,-1).split(','));l=l.filter(r=>z.has(String(r[k])))}else if(s==='not.is.true')l=l.filter(r=>r[k]!==true)}
@@ -79,7 +81,7 @@ function novoDiario({total=60,hoje,processos=[],leitura,caso=false}){
       if(p.endsWith('/providencias/desfazer'))return[200,await Tratamento.reabrirLote(deps,{ids:b.ids,perfil,now})];
       if(p.endsWith('/providencias/dia'))return[200,await Tratamento.anotarDia(deps,{ids:b.ids,data:b.data,hora:b.hora,local:b.local,perfil,now})];
       if(p.endsWith('/providencias/avisado'))return[200,await Tratamento.marcarAvisado(deps,{ids:b.ids,desfazer:b.desfazer===true,perfil,now})];
-      if(p==='/api/escritorio/carteira/diario')return[200,b.acao==='desfazer'?await Carteira.desfazerFichas(deps,{perfil,now}):await Carteira.criarFichas(deps,{cnjs:b.cnjs||null,perfil,now})];
+      if(p==='/api/escritorio/carteira/diario')return[200,b.acao==='desfazer'?await Carteira.desfazerFichas(deps,{perfil,now}):b.acao==='nome'?await Carteira.informarNome(deps,{cnj:b.cnj,nome:b.nome,perfil,now}):await Carteira.criarFichas(deps,{cnjs:b.cnjs||null,perfil,now})];
       if(p==='/api/contatos'&&metodo==='POST')return[200,{ok:true,contatos:await Contatos.salvar(records,b,{por:perfil})}];
       if(p==='/api/escritorio/prazos/cunhar'){const r=rows.find(x=>x.djen_id===String(b.djen_id));if(r)r.prazo_cunhado=true,r.status='casada';return[200,{ok:true}]}
       return[404,{error:'Rota não encontrada'}];

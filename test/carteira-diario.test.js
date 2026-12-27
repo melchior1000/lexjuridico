@@ -51,6 +51,18 @@ test('cliente é a pessoa, nunca o órgão; caso do próprio advogado é separad
   assert.equal(C.clienteDe({...base,destinatarios:[{nome:'SIGILO',polo:'A'}]}).nome,null);
   assert.equal(C.clienteDe({...base,destinatarios:[{nome:'BETO MODELO',polo:'A'},{nome:'CARLA MODELO',polo:'P'}]}).conferir,true);
 });
+test('segredo de justiça: iniciais nunca são nome de cliente, e iniciais iguais não juntam processos',async()=>{
+  const base={numero_oab:'100001',advogados:[{advogado:{nome:'ANA MODELO DIAS',numero_oab:'100001',uf_oab:'MG'}}]};
+  const a=C.clienteDe({...base,cnj:'1',destinatarios:[{nome:'J. S. D. S.',polo:'A'},{nome:'CARLA MODELO',polo:'A'}]}),b=C.clienteDe({...base,cnj:'2',destinatarios:[{nome:'J. S. D. S.',polo:'A'}]}),e=C.clienteDe({...base,cnj:'3',destinatarios:[{nome:'E. S. D. J.',polo:'P'}]});
+  assert.deepEqual([a.nome,a.rotulo,a.no_diario],[null,'Segredo de justiça · Carla Modelo','J. S. D. S.']);assert.notEqual(a.chave,b.chave);assert.equal(b.rotulo,'Segredo de justiça · nome a informar');assert.equal(e.no_diario,null,'E. S. D. J. quer dizer em segredo de justiça');
+  assert.equal(C.clienteDe({...base,destinatarios:[{nome:'A.M.D.',polo:'A'}]}).proprio,true,'iniciais do próprio advogado: caso do escritório');
+  const d=novoDiario({total:4,hoje});for(const r of d.rows)if(r.payload?.destinatarios)r.payload.destinatarios=[{nome:'J. S. D. S.',polo:'A'}];else r.destinatarios=[{nome:'J. S. D. S.',polo:'A'}];
+  const p=await C.montarPainel(d.deps,{now});assert.equal(p.clientes.length,new Set(d.rows.map(r=>r.cnj)).size);assert.ok(p.clientes.every(c=>/^Segredo de justiça/.test(c.nome)&&c.falta.includes('nome do cliente')));
+  await C.criarFichas(d.deps,{perfil:'admin',now});const f=(await d.deps.processStore.read()).processes.filter(x=>x.segredo);assert.ok(f.length&&f.every(x=>x.cliente===null&&x.nome_no_diario==='J. S. D. S.'));
+  const cnj=String(f[0].numero).replace(/\D/g,'');await assert.rejects(C.informarNome(d.deps,{cnj,nome:'J. S. D.',perfil:'admin'}),/nome e o sobrenome/);await assert.rejects(C.informarNome(d.deps,{cnj,nome:'Dora Modelo',perfil:'secretaria'}),/advogado/);
+  await C.informarNome(d.deps,{cnj,nome:'Dora Modelo',perfil:'admin',now});const q=await C.montarPainel(d.deps,{now}),dora=q.clientes.find(c=>c.nome==='Dora Modelo');
+  assert.equal(dora.processos[0].cnj,cnj);assert.equal(q.clientes.length,p.clientes.length);assert.equal((await d.deps.processStore.read()).processes.find(x=>x.cliente==='Dora Modelo').nome_no_diario,'J. S. D. S.');
+});
 test('endereço do tribunal: só https do Judiciário',()=>{
   assert.ok(C.linkDoTribunal('https://eproc1g.trf6.jus.br/eproc/x?a=1'));
   for(const u of ['http://pje.tjmg.jus.br/x','https://jus.br.exemplo.com/x','https://exemplo.com/jus.br','javascript:alert(1)','https://a@trf6.jus.br/x',null])assert.equal(C.linkDoTribunal(u),null,String(u));
