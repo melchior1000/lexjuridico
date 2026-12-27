@@ -352,8 +352,8 @@ function diarioCard(i){
 }
 // Publicações: tudo o que saiu no Diário, por cliente, por advogado ou por OAB. A tela só diz "nada
 // novo" quando o servidor confirma que o Diário foi lido hoje.
-let pubVer='tratar',pubPor='cliente',pubQuery='',pubDados=null,pubEquipe=null;
-const PUB_POR=[['cliente','Por cliente'],['advogado','Por advogado'],['oab','Por OAB']];
+let pubVer='tratar',pubPor='fazer',pubQuery='',pubDados=null,pubEquipe=null;
+const PUB_POR=[['fazer','O que fazer'],['clientes','Clientes'],['advogado','Por advogado'],['oab','Por OAB']];
 function pubHora(iso){const d=new Date(iso);if(Number.isNaN(d.getTime()))return'';const f=o=>new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',...o}).format(d);return f({day:'2-digit',month:'2-digit'})+' às '+f({hour:'2-digit',minute:'2-digit'})}
 function pubEstado(l){
   const oabs=Array.isArray(l?.oabs)?l.oabs:[];
@@ -406,6 +406,17 @@ function pubDesenhar(){
 window.lexPublicacoes=async function(){
   navMark('publicacoes');pubLimite=PUB_PASSO;
   const abas='<div class="lex-abas" role="tablist">'+PUB_POR.map(([k,t])=>'<button type="button" role="tab" aria-selected="'+(pubPor===k)+'" class="'+(pubPor===k?'on':'')+'" onclick="lexPubPor(\''+k+'\')">'+t+'</button>').join('')+'</div>';
+  // O que fazer e Clientes (office-fazer-ui.js). Se a leitura falhar, a tela diz e aponta a lista de sempre.
+  const nova={fazer:['lexFazerHtml','lexFazerAbrir'],clientes:['lexClientesHtml','lexClientesAbrir']}[pubPor];
+  if(nova&&typeof window[nova[0]]==='function'){
+    shell('Publicações','<div class="lex-page-head"><div><h1>'+(pubPor==='fazer'?'O que fazer':'Clientes')+'</h1></div></div>'+abas+'<div id="lex-pub-estado" role="status"></div>'+window[nova[0]](),'publicacoes');
+    const onde=$('#lex-pub-estado');
+    try{
+      const d=await window[nova[1]]();if(!onde?.isConnected)return;
+      const e=pubEstado(d?.leitura);onde.innerHTML='<div class="lex-pub-estado'+(e.ok?'':' falta')+'"><span>'+esc(e.texto)+'</span>'+(e.botao?'<button type="button" class="lex-btn" onclick="lexOab()">'+e.botao+'</button>':'')+'</div>';
+      window.lexAtualizarContas?.();return;
+    }catch(err){if(!onde?.isConnected)return;onde.innerHTML='<div class="lex-pub-estado falta"><span>Não consegui montar esta lista: '+esc(err?.message||'falha no servidor')+'. Isso não quer dizer que não há nada a fazer. As publicações estão em Por OAB.</span><button type="button" class="lex-btn" onclick="lexPublicacoes()">Tentar de novo</button></div>';for(const x of ['#lex-fz-lista','#lex-cl-lista']){const l=$(x);if(l)l.innerHTML=''}return}
+  }
   shell('Publicações','<div class="lex-page-head"><div><h1>Publicações</h1></div></div>'+abas+'<div id="lex-pub-estado" role="status"><p class="lex-vazio">Lendo as publicações…</p></div>'+buscaHtml('lex-pub-q',pubQuery,'Cliente, processo ou texto','lexPubBuscar')
     +'<div class="lex-pub-ver"><button type="button" class="'+(pubVer==='tratar'?'on':'')+'" onclick="lexPubVer(\'tratar\')">Esperando você</button><button type="button" class="'+(pubVer==='prazo'?'on':'')+'" onclick="lexPubVer(\'prazo\')">Com prazo</button><button type="button" class="'+(pubVer==='recentes'?'on':'')+'" onclick="lexPubVer(\'recentes\')">Últimos 30 dias</button></div><div id="lex-pub-lista"></div>','publicacoes');
   const alvo=$('#lex-pub-estado');let r;
@@ -420,7 +431,7 @@ window.lexPublicacoes=async function(){
   alvo.innerHTML='<div class="lex-pub-estado'+(e.ok?'':' falta')+'"><span>'+esc(e.texto)+'</span>'+(e.botao?'<button type="button" class="lex-btn" onclick="lexOab()">'+e.botao+'</button>':'')+'</div>';
   pubDesenhar();window.lexAtualizarContas?.();
 };
-window.lexPubPor=k=>{pubPor=['cliente','advogado','oab'].includes(k)?k:'cliente';window.lexPublicacoes()};
+window.lexPubPor=k=>{pubPor=PUB_POR.some(x=>x[0]===k)?k:'fazer';window.lexPublicacoes()};
 window.lexPubVer=k=>{pubVer=['recentes','prazo'].includes(k)?k:'tratar';window.lexPublicacoes()};
 window.lexPubBuscar=q=>{pubQuery=String(q||'');pubLimite=PUB_PASSO;pubDesenhar()};
 window.lexPubMais=()=>{pubLimite+=PUB_PASSO;pubDesenhar()};
@@ -450,7 +461,7 @@ function diarioFolhaHtml(i,ato){
   return '<div class="lex-diario-folha"><section class="lex-diario-texto" aria-label="Texto da intimação"><b>'+esc(i.processo||i.cnj_formatado||'Processo não identificado')+'</b><small>'+esc([i.processo?i.cnj_formatado:null,i.tribunal,'intimação nº '+i.djen_id,'publicada '+diarioData(i.publicada_em)].filter(Boolean).join(' · '))+'</small><p>'+esc(i.texto||i.trecho||'O Diário não trouxe o texto. Abra no site do tribunal antes de decidir.')+'</p></section>'
     +'<section class="lex-diario-decisao">'+campo+'<p class="lex-sheet-msg" role="status" aria-live="polite"></p><button type="button" class="lex-sheet-main" data-diario-ok>'+a.botao+'</button></section></div>';
 }
-function diarioAbrirFolha(id,ato,gravar){
+function diarioAbrirFolha(id,ato,gravar,depois=()=>window.lexPublicacoes()){
   const i=diarioLista.find(x=>x.djen_id===id);if(!i||!DIARIO_ATOS[ato]||typeof window.lexSheet!=='function')return;
   const s=window.lexSheet(DIARIO_ATOS[ato].titulo);s.el.classList.add('larga');s.body.innerHTML=diarioFolhaHtml(i,ato);
   const q=x=>s.body.querySelector(x),msg=q('.lex-sheet-msg'),ok=q('[data-diario-ok]');
@@ -466,10 +477,12 @@ function diarioAbrirFolha(id,ato,gravar){
     if(ato==='confirmar'&&!/^\d{4}-\d{2}-\d{2}$/.test(valor)){msg.className='lex-sheet-msg lex-sheet-err';msg.textContent='Escolha a data do último dia do prazo.';return}
     if(ato==='confirmar'&&diarioNoRecesso(valor)&&avisada!==valor){avisada=valor;q('[data-diario-recesso]').hidden=false;ok.textContent='Confirmar mesmo assim';msg.className='lex-sheet-msg lex-sheet-err';msg.textContent='Nada foi gravado ainda. Se o prazo corre no recesso, toque de novo para confirmar.';return}
     ok.disabled=true;msg.textContent='Gravando…';
-    try{await gravar(i,valor);s.close();window.lexPublicacoes()}
+    try{await gravar(i,valor);s.close();depois()}
     catch(err){ok.disabled=false;msg.className='lex-sheet-msg lex-sheet-err';msg.textContent=(err?.message||'O servidor não confirmou')+'. Nada foi gravado.'}
   });
 }
+// O que fazer abre a mesma folha com a publicação que ele já leu.
+window.lexDiarioFolhaPrazo=(i,gravar)=>{diarioLista=[i,...diarioLista.filter(x=>x.djen_id!==i.djen_id)];diarioAbrirFolha(i.djen_id,'confirmar',gravar,()=>{})};
 window.lexDiarioConfirmar=async function(id){
   diarioAbrirFolha(id,'confirmar',async(i,iso)=>{await lexApi('/api/escritorio/prazos/cunhar',{method:'POST',body:JSON.stringify({djen_id:i.djen_id,due_at:iso,regime:i.regime||'manual',suggestion_source_hash:i.sugestao_hash||null,observacao:'Confirmado em Publicações'})});window.toast?.('Prazo confirmado: '+diarioData(iso)+'.','ok')});
 };

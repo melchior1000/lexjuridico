@@ -207,7 +207,7 @@ function ladoDaPublicacao(i){
  return i.prazo_proposto?'vence '+esc(diaMes(i.prazo_proposto)):'sem data';
 }
 function avisoDeAgora(pub){
- const n=list(pub?.pendentes).filter(i=>list(i?.alertas).some(a=>a==='prazo_em_horas'||a==='cumprir_ja')).length;
+ const n=Number.isFinite(pub?.agora)?pub.agora:list(pub?.pendentes).filter(i=>list(i?.alertas).some(a=>a==='prazo_em_horas'||a==='cumprir_ja')).length;
  return n?'<div class="lex-pub-estado falta"><span>'+(n===1?'Uma publicação tem':n+' publicações têm')+' prazo em horas ou ordem para cumprir já. Leia agora.</span><button type="button" class="lex-btn" onclick="lexPublicacoes()">Ler</button></div>':'';
 }
 // "0 publicações" só vale quando o Diário foi lido. Sem leitura, o Início diz que não foi lido.
@@ -230,6 +230,15 @@ function prazosDoInicio(trabalho){
  const html=linhas.slice(0,4).map(x=>{const p=procs().find(y=>String(y.id)===String(x.case_id));return'<button type="button" class="lex-pz" onclick="lexOpenProc(\''+esc(String(x.case_id))+'\')"><span class="dia">'+esc(diaMes(x.prazo))+'</span><span class="ato">'+esc(p?safeCaseLabel(p):x.nome||x.numero||'Processo')+'</span><span class="caso">'+esc([p?.numero||x.numero,p?.tribunal].filter(Boolean).join(' · '))+'</span>'+restaHtml(x.dias)+'</button>'}).join('');
  return{resumo,html:html||'<p class="lex-vazio">Nenhum prazo confirmado.</p>'};
 }
+// O que fazer, no Início: as próximas datas e quantos esperam em cada grupo. Tocar abre o grupo.
+function fazerDoInicio(pub){
+ if(!pub?.grupos)return'';
+ const t=pub.totais||{},c=pub.correr||{},prox=list(pub.grupos.tempo).filter(x=>x.data).slice(0,3);
+ const linha=x=>'<button type="button" class="lex-pz" onclick="lexIrFazer(\'tempo\')"><span class="dia">'+esc(diaMes(x.data))+'</span><span class="ato">'+esc(x.titulo)+'</span><span class="caso">'+esc([x.cliente,x.hora].filter(Boolean).join(' · '))+'</span>'+restaHtml(x.dias_ate)+'</button>';
+ const outros=[['abrir',(c.pericias||0)+(c.audiencias||0)?((c.pericias||0)+(c.audiencias||0))+' sem o dia marcado':'Ver no processo'],['conferir','Conferir se foi cumprido'],['dinheiro','Dinheiro a receber']].filter(([g])=>t[g]);
+ return prox.map(linha).join('')+(outros.length?'<div class="lex-inicio-grupos">'+outros.map(([g,n])=>'<button type="button" class="lex-btn" onclick="lexIrFazer(\''+g+'\')">'+esc(n)+' <b>'+t[g]+'</b></button>').join('')+'</div>':'');
+}
+window.lexIrFazer=g=>{window.lexFazerGrupo?.(g);window.lexPubPor?window.lexPubPor('fazer'):window.lexPublicacoes()};
 async function inicio(){
  const host=document.getElementById('content');if(!host)return;
  window.lexNavMarca?.('home');
@@ -242,18 +251,20 @@ async function inicio(){
   +'<div class="lex-trabalhos">'+TRABALHOS.map(([ic,t,d,a])=>'<button type="button" onclick="'+a+'">'+ico(ic,22)+'<span><b>'+t+'</b><small>'+d+'</small></span></button>').join('')+'</div>'
   +'<div class="lex-numeros"><button type="button" onclick="lexPublicacoes()"><b data-n="publicacoes">…</b><span data-r="publicacoes">publicações</span></button><button type="button" onclick="lexChannel(\'whatsapp\')"><b data-n="whatsapp">…</b><span>WhatsApp</span></button><button type="button" onclick="lexChannel(\'telegram\')"><b data-n="telegram">…</b><span>Telegram</span></button></div>'
   +'<div class="lex-inicio-falha" role="status"></div>'
-  +'<section class="lex-secao"><header><h2>Prazos</h2><button type="button" onclick="lexPrazos()"><span data-r="prazos">Ver todos</span></button></header><div data-l="prazos"><p class="lex-vazio">Lendo os prazos…</p></div></section>'
+  +'<section class="lex-secao" data-s="fazer" hidden><header><h2>O que fazer</h2><button type="button" onclick="lexIrFazer(\'tempo\')">Ver tudo</button></header><div data-l="fazer"></div></section>'
+  +'<section class="lex-secao"><header><h2>Prazos confirmados</h2><button type="button" onclick="lexPrazos()"><span data-r="prazos">Ver todos</span></button></header><div data-l="prazos"><p class="lex-vazio">Lendo os prazos…</p></div></section>'
   +'<div class="lex-duas"><section class="lex-secao lex-so-largo"><header><h2>Publicações</h2><button type="button" onclick="lexPublicacoes()">Ver todas</button></header><div data-l="publicacoes"><p class="lex-vazio">Lendo as publicações…</p></div></section>'
   +'<section class="lex-secao lex-so-largo"><header><h2>Conversas</h2><button type="button" onclick="lexChannel(\'all\')">Ver todas</button></header><div data-l="conversas"><p class="lex-vazio">Lendo as conversas…</p></div></section></div>'
   +'<section class="lex-secao" data-s="avisos" hidden><header><h2>Falta resolver</h2></header><div data-l="avisos"></div></section>'
   +dock()+'</main>';
  const tela=host.firstElementChild,q=x=>tela.querySelector(x),por=(x,h)=>{const e=q(x);if(e)e.innerHTML=h};
  const vaga='<p class="lex-vazio">Não consegui ler agora. Isso não quer dizer que não há nada.</p>';
- const [b,pub]=await Promise.all([briefing(),lexApi('/api/escritorio/intimacoes').catch(()=>null)]);
+ const [b,pub]=await Promise.all([briefing(),lexApi('/api/escritorio/providencias').then(d=>{if(!d?.grupos)throw new Error('sem painel');return{...d,total:d.publicacoes}}).catch(()=>lexApi('/api/escritorio/intimacoes').catch(()=>null))]);
  if(!tela.isConnected)return;
  if(b.failures.length)por('.lex-inicio-falha','<div class="lex-pub-estado falta"><span>Não consegui ler '+esc(b.failures.join(', '))+'. Falta de dado não quer dizer falta de pendência.</span><button type="button" class="lex-btn" onclick="lexHome()">Tentar de novo</button></div>');
  const pz=b.trabalho&&!b.trabalho.prazos?.erro?prazosDoInicio(b.trabalho):{resumo:'',html:vaga};
  por('[data-l="prazos"]',pz.html);if(pz.resumo)por('[data-r="prazos"]',esc(pz.resumo));
+ const fz=fazerDoInicio(pub);if(fz){q('[data-s="fazer"]').hidden=false;por('[data-l="fazer"]',fz);const s=q('[data-l="publicacoes"]')?.closest('section');if(s)s.hidden=true}
  // Publicações: a contagem só aparece quando o servidor respondeu.
  const pubs=publicacoesDoInicio(pub);
  por('[data-n="publicacoes"]',esc(pubs.numero));por('[data-r="publicacoes"]',esc(pubs.rotulo));

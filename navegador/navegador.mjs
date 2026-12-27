@@ -35,7 +35,7 @@ export async function novaPagina(chrome,{largura,altura,celular=false,servidor,e
         const cab=[['Access-Control-Allow-Origin','*'],['Access-Control-Allow-Headers','*'],['Access-Control-Allow-Methods','*']].map(([name,value])=>({name,value}));
         if(!q.url.startsWith('https://lex-juridico.onrender.com/'))return await c('Fetch.failRequest',{requestId,errorReason:'BlockedByClient'}); // nada sai do teste
         if(q.method==='OPTIONS')return await c('Fetch.fulfillRequest',{requestId,responseCode:204,responseHeaders:cab});
-        const [codigo,dado]=servidor.responder(q.method,q.url,q.postData);
+        const [codigo,dado]=await servidor.responder(q.method,q.url,q.postData);
         await espera(25);
         await c('Fetch.fulfillRequest',{requestId,responseCode:codigo,responseHeaders:[...cab,{name:'Content-Type',value:q.url.includes('/api/sse')?'text/event-stream':'application/json'}],body:Buffer.from(q.url.includes('/api/sse')?': teste\n\n':JSON.stringify(dado)).toString('base64')});
       }catch(e){if(!/Invalid InterceptionId|closed/i.test(e.message))erros.push('interceptação: '+e.message)}

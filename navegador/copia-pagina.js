@@ -44,7 +44,7 @@ let motor=null;
 function ligar(){
   if(motor)return motor;
   const D=modulo('navegador/dados.js'),Docs=modulo('lib/documentos-processo.js'),E=modulo('lib/process-intake.js'),T=modulo('lib/task-engine.js'),R=modulo('lib/channel-direct-reply.js');
-  const base=D.novoServidor(),reg=new Map(),jobs=new Map(),enviadas={};
+  const base=D.novoServidor({diario:428}),reg=new Map(),jobs=new Map(),enviadas={};
   const store={async change(k,f){const v=f(reg.get(k));if(v!==undefined)reg.set(k,v);return reg.get(k)},async read(k){return{value:reg.get(k)}},async list(p){return[...reg].filter(([k])=>k.startsWith(p)).map(([,v])=>v)}};
   const tarefas=new T.TaskEngine({store,processes:async()=>D.processos,available:()=>!!ia,office:()=>({nome:'Escritório Modelo'}),documentos:p=>Docs.listar(store,p.id),ai:(m,system)=>perguntarIa(system,m)});
   motor={D,Docs,E,R,base,store,jobs,enviadas,tarefas};return motor;
@@ -118,7 +118,10 @@ const PASSOS=[
  ['Anexar PDF escaneado ou foto','No mesmo +, escolha uma foto.','O LEX avisa que não leu o que está escrito. Não inventa.','real'],
  ['Pedir a auditoria','Toque em Auditar antes do protocolo.','Sai a conferência do número, campos vazios, citações e prazo. Sem IA, ele diz que a análise jurídica não foi feita.','real'],
  ['Calcular um prazo','No Início, toque em Calcular um prazo. Ponha 18/12/2026, 15 dias, CPC, TJMG.','Vence em 10/02/2027, com o passo a passo.','real'],
- ['Ver publicações','Toque em Publicações, na barra de baixo. Troque entre cliente, advogado e OAB.','Mostra 4 publicações. A que tem prazo em horas traz um aviso. O Diário não é lido nesta cópia.','dados'],
+ ['Ver o que fazer','Toque em Publicações, na barra de baixo. São 428 processos inventados, do tamanho da carteira de verdade.','A perícia mais próxima vem em cima, com o próximo passo e o aviso ao cliente em rascunho.','dados'],
+ ['Avisar o cliente','No cartão da perícia, toque em Avisar cliente.','Mostra a mensagem com dia, hora e local. Nada sai sozinho.','dados'],
+ ['Marcar vários','Toque em Conferir e depois em Marcar vários. Em Só aviso, um toque resolve todos.','Os marcados saem da lista. Dá para desfazer.','real'],
+ ['Clientes','Ainda em Publicações, toque em Clientes, no alto. Abra uma pessoa.','Junta os processos dela e mostra o que falta. O botão Criar as fichas funciona aqui, só na cópia.','dados'],
  ['Responder um cliente','Em Conversas, abra Cliente Modelo Um e escreva: responda exatamente: recebi os documentos.','Mostra a mensagem para você confirmar. Ninguém recebe.','dados'],
  ['Calcular uma dívida','No Início, toque em Calcular uma dívida. Ponha a data, o valor e toque em Calcular.','Sai a planilha com o memorial. O índice é inventado; a conta é a de verdade.','indice'],
  ['Trocar o modo','Toque no círculo ao lado da lupa.','Muda só a cor. Tudo fica no mesmo lugar.','real'],

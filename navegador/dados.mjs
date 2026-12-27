@@ -2,6 +2,7 @@
 import {createRequire} from 'node:module';
 const require=createRequire(import.meta.url);
 const {contaDePrazo}=require('../lib/conta-prazo.js');
+const {novoDiario}=require('./diario-inventado.js');
 const HOJE=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo'}).format(new Date());
 export const dia=n=>{const d=new Date(HOJE+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)};
 const br=d=>d.split('-').reverse().join('/');
@@ -29,17 +30,20 @@ export const publicacoes=[
 const contatos=[{origem:'whatsapp',id:'5500000000001',numero:'5500000000001',nome:'Cliente Modelo Um',ultima_mensagem:'Boa tarde. Saiu alguma decisão no meu processo?',status:'aguardando_advogado',atualizado_em:agora(12),contador:2},{origem:'telegram',id:'700001',nome:'Cliente Modelo Dois',ultima_mensagem:'Enviei o contrato em PDF.',status:'urgente',urgente:true,atualizado_em:agora(45),contador:1},{origem:'whatsapp',id:'5500000000002',numero:'5500000000002',nome:'Contato Modelo',ultima_mensagem:'Vocês atendem caso de banco?',status:'administrativo',atualizado_em:agora(180),contador:1}];
 export const TAREFA='a'.repeat(32);
 const conferencia={documento:{nome:'peticao-modelo.pdf'},itens:[{situacao:'ok',item:'Número do processo',detalhe:'confere com o cadastro.'},{situacao:'atencao',item:'Pedido sem fundamento',detalhe:'o pedido de tutela não aparece na fundamentação.'},{situacao:'atencao',item:'Citação sem fonte',detalhe:'há 1 decisão citada sem número do processo.'},{situacao:'nao_conferido',item:'Documentos da inicial',detalhe:'os anexos citados não foram enviados.'}]};
-export function novoServidor(){
+// diario: quantos processos o Diário inventado tem.
+export function novoServidor({diario=60}={}){
+  let livro=null;const oDiario=()=>livro||=novoDiario({total:diario,hoje:HOJE,processos,leitura:{oabs:[{oab:'100001/MG',ultima:agora(120),lida_hoje:true}]}});
   const s={ped:[],falhar:new Set(),consultas:0,tratadas:[],canais:{whatsapp:{conectado:true},telegram:{conectado:false}}};
   const tarefas=()=>[{id:'r'.repeat(32),tipo:'contestacao',agente:'LEX Redação',processo_nome:processos[1].nome,status:'aguardando_revisao',criada_em:agora(200),iniciada_em:agora(190),atualizada_em:agora(120),tentativas:1,tem_documento:true}];
   const pend=()=>publicacoes.filter(p=>!s.tratadas.includes(p.djen_id));
   s.responder=(metodo,url,corpo)=>{
     const u=new URL(url),p=u.pathname,b=corpo?JSON.parse(corpo):{};s.ped.push([metodo,p,b]);
     if([...s.falhar].some(x=>p.startsWith(x)))return[503,{error:'servidor em manutenção'}];
+    if(metodo!=='OPTIONS'&&(p.startsWith('/api/escritorio/providencias')||p==='/api/escritorio/carteira/diario'||p==='/api/contatos'&&b.nome||p==='/api/escritorio/prazos/cunhar')&&oDiario().meu(p,b))return oDiario().responder(metodo,url,b);
     if(p==='/api/login')return b.senha==='senha-inventada'?[200,{ok:true,token:'token-inventado',perfil:'admin',label:'Administrador',podeEditar:true,podeConfig:true,podeExcluir:true,podeRelatorio:true,podePeticao:true,podeDocumentos:true,conta:{nome:'Ana Modelo'}}]:[401,{error:'Senha incorreta.'}];
     if(p==='/api/sync-status')return[200,{precisa_baixar:Number(u.searchParams.get('clientVersao')||0)<5,versao:5}];
     if(p==='/api/processos')return[200,{processos,versao:5}];
-    if(p==='/api/trabalho')return[200,{ok:true,tarefas:tarefas(),contagens:{setores:{recepcao:3,cadastro:0,iniciais:0,processos:6,prazos:5,pecas:0,pericia:0,revisao:1,concluidos:0}},ia_configurada:true,ia_estado:'disponivel',prazos:{cunhar:[],correndo:prazos.filter(x=>x.days_to_due<=5),todos:prazos,intimacoes:{total:pend().length,orfas:pend().filter(x=>x.situacao==='processo_nao_cadastrado').length,urgentes:0}}}];
+    if(p==='/api/trabalho')return[200,{ok:true,tarefas:tarefas(),contagens:{setores:{recepcao:3,cadastro:0,iniciais:0,processos:6,prazos:5,pecas:0,pericia:0,revisao:1,concluidos:0}},ia_configurada:true,ia_estado:'disponivel',prazos:{cunhar:[],correndo:prazos.filter(x=>x.days_to_due<=5),todos:prazos,intimacoes:{total:oDiario().pendentes(),orfas:pend().filter(x=>x.situacao==='processo_nao_cadastrado').length,urgentes:0}}}];
     if(p==='/api/escritorio/oab')return[200,{ok:true,oabs:[{oab:'100001',uf:'MG'},{oab:'200002',uf:'DF'}],pje:{configurado:true,tribunais:['TJMG','TRT3']}}];
     if(p==='/api/escritorio/intimacoes'){const l={oabs:[{oab:'100001/MG',ultima:agora(120),lida_hoje:true},{oab:'200002/DF',ultima:agora(118),lida_hoje:true}]};return u.searchParams.get('ver')==='recentes'?[200,{ok:true,publicacoes,leitura:l}]:[200,{ok:true,total:pend().length,orfas:1,urgentes:pend().filter(p=>p.urgente).length,pendentes:pend(),tratadas_recentes:[],leitura:l}]}
     if(p==='/api/escritorio/intimacoes/tratar'){s.tratadas.push(b.djen_id);return[200,{ok:true}]}
