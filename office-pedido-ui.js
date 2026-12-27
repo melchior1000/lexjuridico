@@ -102,7 +102,7 @@ function pintarDocs(){
 // ---------- Novo pedido ----------
 window.lexPedido=function(tipo,o={}){
   window.lexNavMarca?.('pedido');aberto=null;
-  if(tipo||o.instrucao||o.arquivos||o.processo_id||!R||R.mandado){R=novo(tipo,{});F=[]}
+  if(tipo||o.instrucao||o.arquivos||o.processo_id||!R||R.mandado||!R.id&&!F.length&&!R.instrucao&&!R.cliente){R=novo(tipo,{});F=[]}
   if(o.instrucao)R.instrucao=o.instrucao;
   if(o.processo_id){const p=processos().find(x=>String(x.id)===String(o.processo_id));if(p){R.processo_id=String(p.id);R.processo_nome=nomeDe(p)}}
   pintarNovo();if(o.arquivos)receber(o.arquivos);return true;

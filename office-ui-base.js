@@ -180,14 +180,14 @@ async function lexRetryTask(id){try{await lexApi('/api/tarefas/retomar',{method:
 async function lexReviewTask(id){try{const d=await lexApi('/api/tarefas?id='+id);if(!confirm('Você conferiu esta versão da minuta? Essa confirmação não protocola o documento.'))return;await lexApi('/api/tarefas/revisar',{method:'POST',body:JSON.stringify({id,sha256:d.tarefa.sha256})});return lexAfterTaskAction(id);}catch(e){toast(e.message,'erro');}}
 function lexExportConflict(){const url=URL.createObjectURL(new Blob([localStorage.getItem('lex_sync_conflict')||'{}'],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='LEX_alteracoes_para_conferir.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);}
 async function renderEscritorio() {
-  const host=document.getElementById('content');
-  host.innerHTML='<div class="work-command" id="office-setup"><h1>Dados do escritório</h1><p>Lendo…</p></div>';
+  const host=document.getElementById('content');document.body.classList.add('lex-commercial');
+  host.innerHTML='<main class="lex-screen lex-pedido">'+(typeof lexTopo==='function'?lexTopo({voltar:'lexBack()'}):'')+'<div class="lex-page-head"><div><h1>Dados do escritório</h1><p>Saem no alto da capa dos laudos, na procuração, na declaração e nas minutas.</p></div></div><div id="office-setup"><p class="lex-vazio">Lendo…</p></div>'+(typeof lexDock==='function'?lexDock('mais'):'')+'</main>';
   const target=document.getElementById('office-setup');let office=getEscritorio(),notice='';
   try{const d=await lexApi('/api/escritorio');office=d.escritorio;if(d.configurado)setEscritorio(office);}catch(e){notice=e.message;}
   if(!target.isConnected)return;
-  target.innerHTML=`<h1>Dados do escritório</h1><p>Saem no alto da capa dos laudos, na procuração, na declaração e nas minutas.</p><form onsubmit="event.preventDefault();lexSaveOffice()">
-    ${[['nome','Nome do escritório'],['responsavel','Advogado responsável'],['registro','OAB / UF'],['endereco','Endereço profissional'],['telefone','Telefone'],['email','E-mail']].map(([id,label])=>`<label for="office-${id}">${label}</label><input id="office-${id}" value="${lexEscape(office[id]||'')}" ${['nome','responsavel','registro'].includes(id)?'required':''}>`).join('')}
-    <button class="btn-primary" type="submit">Salvar</button><p id="office-notice" role="status">${lexEscape(notice)}</p></form>`;
+  target.innerHTML=`<form class="lex-casa" onsubmit="event.preventDefault();lexSaveOffice()">
+    ${[['nome','Nome do escritório'],['responsavel','Advogado responsável'],['registro','OAB e estado'],['endereco','Endereço profissional'],['telefone','Telefone'],['email','E-mail']].map(([id,label])=>`<label for="office-${id}">${label}</label><input id="office-${id}" value="${lexEscape(office[id]||'')}" ${['nome','responsavel','registro'].includes(id)?'required':''}>`).join('')}
+    <button class="lex-btn principal lex-pd-mandar" type="submit">Salvar</button><p class="lex-sheet-msg" id="office-notice" role="status">${lexEscape(notice)}</p></form>`;
 }
 async function lexSaveOffice(){const data={};for(const id of ['nome','responsavel','registro','endereco','telefone','email'])data[id]=document.getElementById('office-'+id).value;try{const d=await lexApi('/api/escritorio',{method:'POST',body:JSON.stringify(data)});setEscritorio(d.escritorio);document.getElementById('office-notice').textContent='Salvo. Os próximos documentos já saem com estes dados.';}catch(e){document.getElementById('office-notice').textContent=e.message;}}
 async function lexSavePreparation(caso,documentos) {
