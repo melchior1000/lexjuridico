@@ -1780,7 +1780,7 @@ async function _iaAnthropic(messages, system, maxTok, modelo) {
       } catch(e) {
         creditGuard.registrarErro(e);
         const msg = String(e.message||'').toLowerCase();
-        if(tentativa || !(msg.includes('overloaded') || msg.includes('529'))) throw e;
+        if(tentativa || !(msg.includes('overloaded') || msg.includes('529'))) throw require('./lib/ai-credit').erroClaro(e);
         console.warn('[IA] Anthropic sobrecarregada, aguardando 8s...');
         await new Promise(r=>setTimeout(r,8000));
       }
