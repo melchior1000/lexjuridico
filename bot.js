@@ -9402,7 +9402,7 @@ async function _persistirProcessosCache() {
     let info={aplicadas:0,conflitos:0};
     const r=await processStore.mutate(ps=>{const m=require('./lib/process-merge').mesclarProcessos(base,nossos,ps);info=m;ps.splice(0,ps.length,...m.processos);},processosUltimoAparelho);
     processos.splice(0,processos.length,...r.processes);processosVersao=r.version;processosBaseJson=JSON.stringify(r.processes);
-    console.warn('[Lex] Banco tinha versão mais nova; mudanças juntadas: '+info.aplicadas+(info.conflitos?' (conflitos: '+info.conflitos+', ficou a mudança deste servidor)':'')+'.');
+    console.warn('[Lex] Banco tinha versão mais nova; mudanças juntadas: '+info.aplicadas+(info.conflitos?' (fichas mudadas nos dois lados: '+info.conflitos+', juntadas campo a campo)':'')+'.');
     return {ok:true,versao:r.version,mesclado:true};
   }
 }
@@ -11397,18 +11397,25 @@ const server = http.createServer(async (req, res) => {
       if(!proc && !b.fatos) { res.writeHead(400,corsHeaders(req)); res.end(JSON.stringify({error:'processo_id ou fatos obrigatorio'})); return; }
       const alvo = proc || { nome: b.nome||'Novo caso', id: Date.now(), partes: b.partes||'', area: b.area||'', descricao: b.fatos||'' };
       const rel = await _assistenteAtendimento(alvo, b.fatos || alvo.descricao, b.area, b.subtipo);
-      // Salvar no processo
+      // Gravar na ficha, pelo número dela. Antes a falha era engolida e a resposta dizia que deu certo.
+      let salvo = null;
       if(proc) {
-        proc.atendimento_relatorio = rel;
-        proc.atendimento_em = new Date().toISOString();
-        proc.atualizado_em = new Date().toISOString();
-        try { await _persistirProcessosCache(); } catch(_){}
+        const em = new Date().toISOString();
+        try {
+          await processStore.mutate(ps => {
+            const p = ps.find(x => String(x.id) === String(proc.id));
+            if(!p) throw new Error('a ficha não existe mais');
+            Object.assign(p, { atendimento_relatorio: rel, atendimento_em: em, atualizado_em: em });
+          }, 'relatorio-atendimento');
+          salvo = true;
+        } catch(e) { salvo = false; console.warn('[Atendimento] relatório gerado e não gravado na ficha:', e.message); }
       }
       // Gerar texto formatado para download
       const textoDownload = _formatarRelatorioAtendimento(rel, alvo);
       const nomeArq = 'Atendimento_' + (alvo.nome||'caso').replace(/[^a-zA-Z0-9]/g,'_').substring(0,30) + '_' + new Date().toISOString().substring(0,10) + '.txt';
       res.writeHead(200,corsHeaders(req));
-      res.end(JSON.stringify({ ok:true, relatorio: rel, texto_download: textoDownload, nome_arquivo: nomeArq }));
+      res.end(JSON.stringify({ ok:salvo!==false, salvo, relatorio: rel, texto_download: textoDownload, nome_arquivo: nomeArq,
+        ...(salvo===false?{error:'O relatório ficou pronto, mas não consegui gravar na ficha. Guarde este arquivo e tente de novo.'}:{}) }));
     } catch(e) { res.writeHead(_statusErroLex(e),corsHeaders(req)); res.end(JSON.stringify({error:e.message})); }
     return;
   }
