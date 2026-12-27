@@ -55,7 +55,7 @@ test('servidor: a varredura antiga usa a leitura nova do Datajud e o endereço c
 
 test('PJe ligado mas sem o tribunal do processo: lê pelo Datajud e diz por quê',async()=>{
   const db=store([{id:'p1',nome:'Maria x Banco',numero:cnj(2005),andamentos:[]}]);
-  const pje={config:{configurado:true,tribunais:[{sigla:'TJSP'}]},client:{tribunais:()=>['TJSP'],consultarProcesso:async()=>{throw new Error('não devia consultar')}}};
+  const pje={config:{configurado:true,lerProcesso:true,tribunais:[{sigla:'TJSP'}]},client:{tribunais:()=>['TJSP'],consultarProcesso:async()=>{throw new Error('não devia consultar')}}};
   const deps={processStore:db,pje,datajudApiKey:'k',integrityKey:KEY,fetchImpl:async()=>resposta([{_source:{movimentos:[{nome:'Conclusos para decisão',dataHora:'2026-10-11T10:00:00.000Z'}]}}])};
   const r=await LexTools.executar('atualizar_no_tribunal',{processo_id:'p1'},deps,{profile:'admin'});
   assert.equal(r.ok,true);assert.equal(r.fonte,'datajud');

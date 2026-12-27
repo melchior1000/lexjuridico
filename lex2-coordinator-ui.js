@@ -176,7 +176,7 @@ function maisHtml(){
   let admin=false;try{admin=typeof window.podeConfig==='function'?!!window.podeConfig():true}catch{admin=false}
   const vistas=new Set(MAIS_FORA);
   const linha=r=>{vistas.add(r.id);return maisLinha('ir(\''+esc(r.id)+'\')',r.id,r.titulo,MAIS_DICA[r.id]||'')};
-  const extras={Configurar:maisLinha('lexOab()','pje','Diário, PJe e eproc','OAB ligada e tribunais')+maisLinha('lexEquipe()','equipe','Equipe e acessos','Contas, senhas e desligamento')+(admin?maisLinha("abrirCentroDados()",'dados','Cópia de segurança','Baixar e recuperar os dados do escritório'):'')};
+  const extras={Configurar:maisLinha('lexOab()','pje','Diário e tribunais','OAB e acesso aos tribunais')+maisLinha('lexEquipe()','equipe','Equipe e acessos','Contas, senhas e desligamento')+(admin?maisLinha("abrirCentroDados()",'dados','Cópia de segurança','Baixar e recuperar os dados do escritório'):'')};
   const grupo=(titulo,itens,extra)=>itens||extra?'<h2 class="lex2-mais-titulo">'+esc(titulo)+'</h2><div class="lex-menu lex2-mais">'+itens+(extra||'')+'</div>':'';
   const partes=MAIS_GRUPOS.map(([titulo,ids])=>grupo(titulo,ids.map(id=>rotas.find(r=>r.id===id)).filter(r=>r&&(!r.admin||admin)).map(linha).join(''),extras[titulo]));
   const novas=rotas.filter(r=>!vistas.has(r.id)&&!MAIS_GRUPOS.some(g=>g[1].includes(r.id))&&(!r.admin||admin)).map(linha).join('');

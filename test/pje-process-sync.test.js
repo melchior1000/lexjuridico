@@ -46,7 +46,7 @@ test('atualiza andamentos e partes da carteira real, explicando o que não deu',
   const calls=[];
   const transport=async(endpoint,xml)=>{const n=(xml.match(/<tip:numeroProcesso>(\d+)</)||[])[1];calls.push(n);
     return{status:200,body:n==='60020605020254063818'?procXml(n,{movs:[['20260920101500','Juntada de impugnação'],['20260922090000','Conclusos para decisão']]}):procXml(n,{movs:[['20260921080000','Embargos recebidos']],polos:false})}};
-  const client=Mni.createMniClient(Mni.mniConfig({PJE_MNI_CPF:'12345678909',PJE_MNI_SENHA:'x',PJE_MNI_LEGADO:'TRF6',PJE_MNI_TRIBUNAIS:'TRF6=https://pje1g.trf6.jus.br/pje/intercomunicacao'}),{transport});
+  const client=Mni.createMniClient(Mni.mniConfig({PJE_MNI_LER_PROCESSO:'1',PJE_MNI_CPF:'12345678909',PJE_MNI_SENHA:'x',PJE_MNI_LEGADO:'TRF6',PJE_MNI_TRIBUNAIS:'TRF6=https://pje1g.trf6.jus.br/pje/intercomunicacao'}),{transport});
   const now=new Date('2026-09-24T13:00:00Z');
   const r=await Sync.syncProcessesFromPje({client,processStore:db,now});
   assert.deepEqual(calls,['60020605020254063818','60028469420254063818'],'consulta principal e embargos; não consulta processo encerrado nem o "vinculado a"');
@@ -72,7 +72,7 @@ test('dado legado conflitante perde prazo e urgência quando o tribunal traz as 
   const db=store([{id:'cef',nome:'CEF — Execução vs. Pessoa Errada',numero:'6002060-50.2025.4.06.3818',
     partes:'CEF vs. Pessoa Errada',prazo:'27/03/2026',status:'URGENTE',andamentos:[]}]);
   const transport=async()=>({status:200,body:procXml(numero,{movs:[['20260922090000','Conclusos para decisão']]})});
-  const client=Mni.createMniClient(Mni.mniConfig({PJE_MNI_CPF:'12345678909',PJE_MNI_SENHA:'x',PJE_MNI_LEGADO:'TRF6',PJE_MNI_TRIBUNAIS:'TRF6=https://pje1g.trf6.jus.br/pje/intercomunicacao'}),{transport});
+  const client=Mni.createMniClient(Mni.mniConfig({PJE_MNI_LER_PROCESSO:'1',PJE_MNI_CPF:'12345678909',PJE_MNI_SENHA:'x',PJE_MNI_LEGADO:'TRF6',PJE_MNI_TRIBUNAIS:'TRF6=https://pje1g.trf6.jus.br/pje/intercomunicacao'}),{transport});
   const now=new Date('2026-09-24T13:00:00Z');
   await Sync.syncProcessesFromPje({client,processStore:db,now});
   const p=db.snapshot()[0];
@@ -91,7 +91,7 @@ test('dado legado conflitante perde prazo e urgência quando o tribunal traz as 
 test('falha de um tribunal não para os outros e é relatada',async()=>{
   const db=store([{id:'a',nome:'A',numero:'5004158-61.2024.8.13.0704'},{id:'b',nome:'B',numero:'6002060-50.2025.4.06.3818'}]);
   const transport=async endpoint=>endpoint.includes('tjmg')?Promise.reject(new Mni.MniError('timeout','O tribunal não respondeu a tempo.')):{status:200,body:procXml('60020605020254063818')};
-  const client=Mni.createMniClient(Mni.mniConfig({PJE_MNI_CPF:'12345678909',PJE_MNI_SENHA:'x',PJE_MNI_LEGADO:'TRF6',PJE_MNI_TRIBUNAIS:'TJMG=https://pje.tjmg.jus.br/pje/intercomunicacao;TRF6=https://pje1g.trf6.jus.br/pje/intercomunicacao'}),{transport});
+  const client=Mni.createMniClient(Mni.mniConfig({PJE_MNI_LER_PROCESSO:'1',PJE_MNI_CPF:'12345678909',PJE_MNI_SENHA:'x',PJE_MNI_LEGADO:'TRF6',PJE_MNI_TRIBUNAIS:'TJMG=https://pje.tjmg.jus.br/pje/intercomunicacao;TRF6=https://pje1g.trf6.jus.br/pje/intercomunicacao'}),{transport});
   const r=await Sync.syncProcessesFromPje({client,processStore:db});
   assert.equal(r.atualizados.length,1);assert.equal(r.falhas[0].tribunal,'TJMG');assert.equal(r.ok,false);
 });
@@ -100,12 +100,19 @@ test('pelo WhatsApp: "atualize meus processos" e sem PJe conectado explica o que
   const db=store([{id:'b',nome:'B',numero:'6002060-50.2025.4.06.3818'}]);
   const records={rows:new Map(),async read(k){return this.rows.has(k)?{value:this.rows.get(k)}:null},async change(k,f){const v=f(this.rows.get(k));this.rows.set(k,v);return v}};
   const transport=async()=>({status:200,body:procXml('60020605020254063818',{movs:[['20260922090000','Conclusos']]})});
-  const pje=createPjeMonitor({records,processStore:db,env:{PJE_MNI_CPF:'12345678909',PJE_MNI_SENHA:'x',PJE_MNI_LEGADO:'TRF6',PJE_MNI_TRIBUNAIS:'TRF6=https://pje1g.trf6.jus.br/pje/intercomunicacao'},transport});
+  const pje=createPjeMonitor({records,processStore:db,env:{PJE_MNI_LER_PROCESSO:'1',PJE_MNI_CPF:'12345678909',PJE_MNI_SENHA:'x',PJE_MNI_LEGADO:'TRF6',PJE_MNI_TRIBUNAIS:'TRF6=https://pje1g.trf6.jus.br/pje/intercomunicacao'},transport});
   const out=await executeNaturalOfficeCommand({processStore:db,records,pje,engine:{async list(){return[]}},log:()=>{}},{text:'atualize meus processos',profile:'secretaria'});
   assert.match(out.message,/1 processo\(s\) atualizado\(s\) pelo PJe/);
   const off=createPjeMonitor({records,processStore:db,env:{}});
   const msg=await executeNaturalOfficeCommand({processStore:db,records,pje:off,engine:{async list(){return[]}},log:()=>{}},{text:'atualize meus processos',profile:'advogado'});
-  assert.match(msg.message,/ainda não está conectado[\s\S]*PJE_MNI_CPF/);
+  assert.match(msg.message,/ainda não está ligado ao PJe[\s\S]*Nada foi atualizado/);
+});
+
+test('de fábrica, o LEX não lê o processo por dentro do tribunal',async()=>{
+  const db=store([{id:'b',nome:'B',numero:'6002060-50.2025.4.06.3818'}]);let chamadas=0;
+  const pje=createPjeMonitor({records:{async read(){return null}},processStore:db,env:{PJE_MNI_CPF:'12345678909',PJE_MNI_SENHA:'x',PJE_MNI_LEGADO:'TRF6',PJE_MNI_TRIBUNAIS:'TRF6=https://pje1g.trf6.jus.br/pje/intercomunicacao'},transport:async()=>{chamadas++;return{status:200,body:''}}});
+  const out=await executeNaturalOfficeCommand({processStore:db,pje,datajudApiKey:'',engine:{async list(){return[]}},log:()=>{}},{text:'atualize meus processos',profile:'advogado'});
+  assert.equal(chamadas,0);assert.doesNotMatch(out.message,/PJE_MNI|atualizado\(s\) pelo PJe/);
 });
 
 test('botão "Atualizar do tribunal" usa o servidor do LEX com login (antes chamava o endereço errado)',()=>{
