@@ -1396,6 +1396,17 @@ function getMem(chatId, tId) {
   return MEMORIA[k];
 }
 
+// Resposta de /status: só o que foi conferido agora. Antes dizia "IA: OK" sempre, mesmo sem crédito.
+async function _situacaoDoLex() {
+  const quando = iso => { const d=new Date(iso||''); return Number.isNaN(d.getTime()) ? null : new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(d).replace(',',' às'); };
+  const ia = process.env.LEX_AI_NO_CREDIT==='1' ? (process.env.LEX_AI_SEM_IA_MOTIVO==='teto'?'parada, o gasto do mês chegou ao limite':'parada, sem crédito') : aiAvailable() ? 'ligada' : 'não configurada';
+  let diario = 'não consegui conferir', copia = 'não consegui conferir';
+  try { const l=await require('./lib/djen-tratamento').lerLeitura({records:recordStore,sbReq,oab:lexOab}); const o=(l.oabs||[]).slice().sort((x,y)=>String(x.ultima||'').localeCompare(String(y.ultima||'')))[0];
+    diario = l.erro ? 'não consegui conferir' : !o ? 'nenhuma OAB ligada' : !o.ultima ? 'ainda não lido' : 'última leitura em '+quando(o.ultima)+(o.parada||!o.lida_hoje?'. Atenção: a leitura está atrasada, confira no site do Diário':''); } catch(e) { /* fica "não consegui conferir" */ }
+  try { const c=(await copiaCarteira.listar())[0]; copia = c ? quando(c.criado_em)+', '+c.total+' processos' : 'nenhuma ainda'; } catch(e) { /* idem */ }
+  return ['LEX no ar.','IA: '+ia+'.','Diário: '+diario+'.','WhatsApp: '+(_estadoWhatsApp.conectado?'ligado':'desligado')+'.','Processos: '+processos.length+'.','Cópia de segurança: '+copia+'.'].join('\n');
+}
+
 async function salvarConversa(chatId, tId, mensagens, contexto) {
   try {
     await sbUpsert('conversas', {
@@ -1408,11 +1419,16 @@ async function salvarConversa(chatId, tId, mensagens, contexto) {
   } catch(e){ console.warn('[Lex][bot] Erro silenciado:', (e && e.message) ? e.message : e); }
 }
 
+// A tabela não tem "criado_em", que é a ordem padrão de sbGet: o banco recusava e a memória nunca voltava.
 async function carregarConversa(chatId, tId) {
   try {
-    const rows = await sbGet('conversas', { chat_id: String(chatId) });
-    return rows.find(r=>r.thread_id===_assuntoMem(chatId,tId)) || null;
-  } catch(e) { return null; }
+    const rows = await sbRows('conversas', { chat_id: 'eq.'+String(chatId), order: 'atualizado_em.desc', limit: '50' });
+    const row = rows.find(r=>r.thread_id===_assuntoMem(chatId,tId)) || null;
+    // Conversa de mais de sete dias não volta; pergunta aberta há mais de seis horas também não ("1" responderia à antiga).
+    const idade = row ? Date.now()-Date.parse(row.atualizado_em||'') : NaN;
+    if(!(idade < 7*86400000)) return null;
+    return idade < 6*3600000 ? row : {...row, contexto:{...(row.contexto||{}), aguardando:null}};
+  } catch(e) { console.warn('[Conversa] não li a memória: '+e.message); return null; }
 }
 
 function salvarMemoria(chatId, tId) {
@@ -6708,12 +6724,13 @@ async function processarMensagem(ctx, dados) {
 
   if(low==='/prazos') { await env(formatPrazos(getPrazos(15)), ctx); return; }
   if(low==='/status') {
-    await env('Lex Bot ativo\nIA: OK\nProcessos: '+processos.length+'\nMemória sessões: '+Object.keys(MEMORIA).length+'\n'+horaBrasilia().toLocaleString('pt-BR'), ctx);
+await env(await _situacaoDoLex(), ctx);
     return;
   }
   if(low==='/fila') { await mesaTelegram.mostrarFila({...ctx,perfil:operatorProfile}); return; }
   if(low==='/limpar'||low==='/reset') {
     mem.hist=[]; mem.casoAtual=null; mem.dadosColetados={}; mem.aguardando=null;
+    salvarMemoria(ctx.chatId, ctx.threadId);
     await env('Memória desta conversa limpa.', ctx);
     return;
   }
