@@ -191,25 +191,64 @@ function cnjOk(d){d=String(d||'').replace(/\D/g,'');if(d.length!==20||typeof Big
 function judicial(p){return !/administr|extrajud|consult/i.test(String(p?.tipo||'')+' '+String(p?.setor||''))}
 function cnjProblem(p){if(!active(p)||!judicial(p))return false;const n=procShortNum(p);return !n||!cnjOk(n)}
 window.lexAskLex=function(text){try{window.lexSelectChatProcess?.('')}catch{}if(typeof window.lexChat!=='function')return;window.lexChat('');setTimeout(()=>{const input=document.getElementById('lex-chat-input');if(!input)return;input.value=String(text||'');const form=input.closest('form');if(form&&typeof form.requestSubmit==='function')form.requestSubmit();else if(typeof window.lexSendChat==='function')window.lexSendChat({preventDefault(){}})},100)};
-// Ligar ao tribunal: o advogado digita a OAB e o LEX já busca o Diário (DJEN).
+// Diário e tribunais: a OAB liga o Diário; o acesso ao tribunal, quem liga é o próprio advogado.
+const ONDE_CNJ={406:'TRF6',401:'TRF1',813:'TJMG',807:'TJDFT',809:'TJGO',826:'TJSP'};
+function tribCartao(t,quantos){
+  const q=quantos[t.sigla]||0,ligado=t.situacao==='ligado',tem=ligado||t.situacao==='parado',b=(a,x,c='lex-oab-sec')=>'<button type="button" class="'+c+'" data-trib="'+a+'" data-sigla="'+esc(t.sigla)+'" aria-label="'+esc(x+' '+t.sigla)+'">'+x+'</button>';
+  const linha=ligado?(t.falha?'A última leitura falhou: '+t.falha:t.ultima_leitura?(t.esperando?t.esperando+(t.esperando===1?' intimação espera':' intimações esperam')+' por você no tribunal':'Nenhuma intimação esperando')+'. Lido em '+pubHora(t.ultima_leitura)+'.':'Ligado. Ainda não li a lista.'):t.situacao==='pode_ligar'?'Pronto para o advogado ligar.':t.motivo||'';
+  return'<li class="lex-trib"><div><b>'+esc(t.sigla)+'</b><span class="lex-conn '+(ligado?'on':'off')+'">'+(ligado?'Ligado':t.situacao==='parado'?'Parado':t.situacao==='pode_ligar'?'Pode ligar':'Ainda não dá')+'</span></div>'
+    +'<small>'+esc(t.nome)+' · '+esc(t.sistema)+(q?' · '+q.toLocaleString('pt-BR')+(q===1?' processo':' processos'):'')+'</small><p>'+esc(linha)+'</p>'
+    +(t.situacao==='pode_ligar'?b('ligar','Ligar','lex-oab-go'):tem?'<div class="lex-trib-acoes">'+(ligado?b('parar','Parar'):b('voltar','Voltar a ler'))+b('apagar','Apagar acesso')+'</div>':'')+'</li>';
+}
+function tribHtml(d,erro){
+  if(erro)return'<div class="lex-warning">Não consegui ver os tribunais agora: '+esc(erro)+'</div>';
+  const l=Array.isArray(d?.tribunais)?d.tribunais:[],on=l.filter(t=>t.situacao==='ligado'),quantos={};
+  for(const p of procs()){const s=ONDE_CNJ[procShortNum(p).replace(/\D/g,'').slice(13,16)];if(s)quantos[s]=(quantos[s]||0)+1}
+  return'<span class="lex-conn '+(on.length?'on':'off')+'">'+esc(on.length?'Ligado: '+on.map(t=>t.sigla).join(', '):'Nenhum tribunal ligado')+'</span>'
+    +'<p>Com o acesso do advogado, o LEX vê a lista de intimações que esperam por ele no tribunal. Lê só a lista e não abre o texto, porque abrir dá ciência. Sem isso, as publicações chegam pelo Diário.</p>'
+    +'<ul class="lex-tribs">'+l.map(t=>tribCartao(t,quantos)).join('')+'</ul><div class="lex-oab-out" id="lex-trib-out" role="status"></div>';
+}
+let tribDados=null;
+function tribPinta(d){tribDados=d;const el=document.getElementById('lex-tribunais');if(el)el.innerHTML=tribHtml(d)}
+function tribLigar(sigla){
+  const t=tribDados?.tribunais.find(x=>x.sigla===sigla);if(!t)return;const s=window.lexSheet('Ligar o '+sigla);
+  s.body.innerHTML='<div class="lex-oab"><p>Quem preenche é o próprio advogado, com o CPF e a senha que ele usa no '+esc(t.sistema)+' do '+esc(sigla)+'.</p>'
+    +'<label for="lex-trib-cpf">CPF do advogado</label><input id="lex-trib-cpf" inputmode="numeric" autocomplete="off" maxlength="14">'
+    +'<label for="lex-trib-senha">Senha do tribunal</label><input id="lex-trib-senha" type="password" autocomplete="new-password" maxlength="200">'
+    +'<label class="lex-trib-ok"><input type="checkbox" id="lex-trib-sim"><span>Este acesso é meu e autorizo o LEX a ler a lista das minhas intimações neste tribunal.</span></label>'
+    +'<p>A senha fica guardada cifrada e não aparece em nenhuma tela. Dá para parar ou apagar quando quiser.</p>'
+    +'<button type="button" class="lex-oab-go">Ligar o '+esc(sigla)+'</button><div class="lex-oab-out" role="status"></div></div>';
+  const q=x=>s.body.querySelector(x),bt=q('.lex-oab-go'),out=q('.lex-oab-out'),cpf=q('#lex-trib-cpf'),senha=q('#lex-trib-senha'),sim=q('#lex-trib-sim');
+  const dizer=(x,c='erro')=>{out.className='lex-oab-out '+c;out.textContent=x};
+  bt.addEventListener('click',async()=>{
+    if(cpf.value.replace(/\D/g,'').length!==11)return dizer('Escreva os 11 números do CPF.');if(!senha.value)return dizer('Escreva a senha.');if(!sim.checked)return dizer('Marque a autorização para ligar.');
+    bt.disabled=true;dizer('Conferindo com o tribunal…','');
+    try{const d=await lexApi('/api/escritorio/tribunais',{method:'POST',body:JSON.stringify({acao:'ligar',sigla,cpf:cpf.value,senha:senha.value,autorizo:true}),timeoutMs:90000});cpf.value='';senha.value='';s.close();tribPinta(d)}
+    catch(e){dizer(e?.message||'Não consegui ligar agora.')}finally{senha.value='';bt.disabled=false}
+  });
+}
+document.addEventListener('click',async e=>{
+  const b=e.target.closest?.('[data-trib]');if(!b)return;const {trib:acao,sigla}=b.dataset;if(acao==='ligar')return tribLigar(sigla);
+  if(acao==='apagar'&&b.dataset.certeza!=='1'){b.dataset.certeza='1';b.textContent='Toque de novo para apagar';return}
+  b.disabled=true;try{tribPinta(await lexApi('/api/escritorio/tribunais',{method:'POST',body:JSON.stringify({acao,sigla}),timeoutMs:90000}))}
+  catch(err){b.disabled=false;const o=document.getElementById('lex-trib-out');if(o){o.className='lex-oab-out erro';o.textContent=err?.message||'Não consegui agora.'}}
+});
 window.lexOab=async function(){
-  navMark('mais');let atuais=[],pje={configurado:false,tribunais:[],faltando:[]},erro='';
-  try{const d=await lexApi('/api/escritorio/oab');atuais=Array.isArray(d.oabs)?d.oabs:[];pje=d.pje||pje}catch(e){erro=e?.message||'servidor indisponível'}
-  const lista=atuais.map(o=>o.oab+'/'+o.uf).join(', ');
-  const st=(ok,t)=>'<span class="lex-conn '+(ok?'on':'off')+'">'+esc(t)+'</span>';
-  const body='<div class="lex-page-head"><div><small>Conexões</small><h1>Diário e PJe</h1></div></div>'
+  navMark('mais');let atuais=[],diario={},erro='',trib=null,erroTrib='';
+  await Promise.all([
+    lexApi('/api/escritorio/oab').then(d=>{atuais=Array.isArray(d.oabs)?d.oabs:[];diario=d.diario||{}},e=>{erro=e?.message||'servidor indisponível'}),
+    lexApi('/api/escritorio/tribunais').then(d=>{trib=d},e=>{erroTrib=e?.message||'servidor indisponível'})]);
+  const lista=atuais.map(o=>o.oab+'/'+o.uf).join(', ');tribDados=trib;
+  const vias=['pela OAB',diario.numero&&'pelo número de cada processo',diario.nome&&'pelo nome do advogado'].filter(Boolean),por=vias.length>1?vias.slice(0,-1).join(', ')+' e '+vias.at(-1):vias[0];
+  const body='<div class="lex-page-head"><div><small>Conexões</small><h1>Diário e tribunais</h1></div></div>'
     +(erro?'<div class="lex-warning">Não consegui ler as conexões: '+esc(erro)+'</div>':'')
-    +'<section class="lex-oab"><h2>Diário de Justiça</h2>'+st(!!lista,lista?'OAB ligada: '+lista:'Nenhuma OAB ligada')
-    +'<p>O LEX lê o Diário todos os dias pela OAB e liga cada publicação ao processo. Não dá acesso ao PJe.</p>'
+    +'<section class="lex-oab"><h2>Diário de Justiça</h2><span class="lex-conn '+(lista?'on':'off')+'">'+esc(lista?'OAB ligada: '+lista:'Nenhuma OAB ligada')+'</span>'
+    +'<p>'+(lista?'O LEX lê o Diário todos os dias '+por+'. Cada publicação vai para o processo dela.':'Ligue a OAB para o LEX ler o Diário todos os dias.')+'</p>'
     +'<label for="lex-oab-in">OAB (mais de uma, separe por vírgula)</label><input id="lex-oab-in" inputmode="text" autocomplete="off" placeholder="123456/MG, 65432/DF" value="'+esc(lista)+'">'
     +'<button class="lex-oab-go" onclick="lexOabSave()">'+(lista?'Atualizar OAB e buscar publicações':'Ligar OAB e buscar publicações')+'</button>'
     +'<div id="lex-oab-out" class="lex-oab-out" role="status"></div></section>'
-    +'<section class="lex-oab"><h2>PJe e eproc</h2>'+st(pje.configurado,pje.configurado?'Tribunais ligados: '+(pje.tribunais||[]).join(', '):'PJe e eproc não ligados')
-    +'<p>Traz expedientes, intimações, partes e andamentos direto do tribunal. Precisa do CPF e da senha ou do certificado do advogado no servidor. Consultar não dá ciência.</p>'
-    +(pje.configurado?'':'<p class="lex-conn-miss">Falta no servidor: '+esc((pje.faltando||[]).join(', '))+'</p>')
-    +((pje.eproc||[]).length?'<p class="lex-conn-miss">'+esc(pje.eproc.join(', '))+': usa o eproc, ainda não ligado (falta PJE_MNI_EPROC no servidor). As publicações chegam pelo Diário.</p>':'')
-    +'<button class="lex-oab-sec" onclick="lexAskLex(\'teste o PJe\')">Testar o PJe</button></section>';
-  shell('Diário e PJe',body,'mais');
+    +'<section class="lex-oab"><h2>Tribunais</h2><div id="lex-tribunais">'+tribHtml(trib,erroTrib)+'</div></section>';
+  shell('Diário e tribunais',body,'mais');
 };
 window.lexOabSave=async function(){
   const input=$('#lex-oab-in'),out=$('#lex-oab-out'),btn=$('.lex-oab-go');const v=String(input?.value||'').trim();
@@ -278,7 +317,7 @@ window.lexEquipeCriar=async function(){
 };
 window.lexEquipeDesativar=async function(id,nome){
   if(!window.confirm('Desativar a conta de '+nome+'? O acesso cai na hora.'))return;
-  try{await lexApi('/api/equipe/desativar',{method:'POST',body:JSON.stringify({id})});window.lexEquipe('Conta de '+nome+' desativada. Se a OAB dela estava ligada ao Diário, troque em Diário e PJe.')}
+  try{await lexApi('/api/equipe/desativar',{method:'POST',body:JSON.stringify({id})});window.lexEquipe('Conta de '+nome+' desativada. Se a OAB dela estava ligada ao Diário, troque em Diário e tribunais.')}
   catch(e){window.lexEquipe('Não desativei: '+(e?.message||'erro'))}
 };
 window.lexOpenProc=id=>openProc(id);

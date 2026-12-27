@@ -154,7 +154,7 @@ async function briefing(){
    pjeOk=pje.configurado===true;
    djenOk=oabs.length>0;
    if(pjeOk)say('PJe e eproc ligados: '+(Array.isArray(pje.tribunais)&&pje.tribunais.length?pje.tribunais.join(', '):'tribunal configurado')+'.','ok',[{label:'Atualizar no tribunal',onclick:"lexAskLex('atualize meus processos')"}],false,'conexao');
-   else say('O PJe e o eproc não estão ligados. Sem eles, o LEX não confere partes e andamentos no tribunal.','warn',[{label:'Ligar PJe e eproc',onclick:'lexOab()'}],true,'conexao');
+   else say('O LEX não está ligado aos tribunais. As publicações chegam pelo Diário.','warn',[{label:'Ver os tribunais',onclick:'lexOab()'}],true,'conexao');
    if(djenOk)say('Diário de Justiça ligado a '+n(oabs.length,'OAB','OABs')+'.','ok',[],false,'conexao');
    else say('Nenhuma OAB ligada. O LEX não está lendo o Diário de Justiça.','warn',[{label:'Ligar OAB',onclick:'lexOab()'}],true,'conexao');
  }else failures.push('as ligações com os tribunais');

@@ -40,10 +40,19 @@ function carteiraGrande(){
   }
   return l;
 }
+export const SENHA_CERTA='senha-de-mentira';
+function novoAcesso(){
+  const A=require('../lib/acesso-tribunal.js'),mapa=new Map([[A.LIBERADOS,{itens:{TJDFT:{endereco:'https://exemplo.jus.br/mni'}}}]]);
+  const records={async read(k){return mapa.has(k)?{value:structuredClone(mapa.get(k))}:null},async change(k,f){const v=await f(mapa.has(k)?structuredClone(mapa.get(k)):null);if(v!==undefined)mapa.set(k,structuredClone(v));return mapa.get(k)}};
+  const transport=async(_,xml)=>({status:200,body:'<Envelope><Body><consultarAvisosPendentesResposta>'+(xml.includes(SENHA_CERTA)?'<sucesso>true</sucesso><mensagem>ok</mensagem>'+[1,2].map(n=>'<aviso idAviso="'+n+'" tipoComunicacao="INT" dataDisponibilizacao="'+dia(-1).replace(/-/g,'')+'090000"><processo numero="'+N[1].replace(/\D/g,'')+'"/></aviso>').join(''):'<sucesso>false</sucesso><mensagem>senha inválida</mensagem>')+'</consultarAvisosPendentesResposta></Body></Envelope>'});
+  return A.createAcessoTribunal({records,processStore:{read:async()=>({processes:processos})},chave:Buffer.alloc(32,7),transport});
+}
 // diario: quantos processos o Diário inventado tem.
 export function novoServidor({diario=60}={}){
   let livro=null;const oDiario=()=>livro||=novoDiario({total:diario,hoje:HOJE,processos,caso:true,sigilo:true,peloNome:true,leitura:{oabs:[{oab:'100001/MG',ultima:agora(120),lida_hoje:true}]}});
   let grande=null;const aCarteira=()=>grande||=carteiraGrande();
+  // Ligação com os tribunais: o módulo de verdade, com um tribunal inventado do outro lado. Só o TJDFT vem liberado.
+  let acesso=null;const oAcesso=()=>acesso||=novoAcesso();
   const s={ia:'disponivel',ped:[],falhar:new Set(),consultas:0,tratadas:[],canais:{whatsapp:{conectado:true},telegram:{conectado:false}}};
   const tarefas=()=>[{id:'r'.repeat(32),tipo:'contestacao',agente:'LEX Redação',processo_nome:processos[1].nome,status:'aguardando_revisao',criada_em:agora(200),iniciada_em:agora(190),atualizada_em:agora(120),tentativas:1,tem_documento:true}];
   const pend=()=>publicacoes.filter(p=>!s.tratadas.includes(p.djen_id));
@@ -59,7 +68,8 @@ export function novoServidor({diario=60}={}){
     if(p==='/api/escritorio/cadastro/documento'){const D=require('../lib/documentos-cliente.js'),i=processos.findIndex(x=>x.id===b.processo_id),x={...processos[i],...b.dados},d=D.montar(b.tipo,x,{escritorio:{nome:'Escritório Modelo',responsavel:'Ana Modelo',registro:'OAB/MG 100.001'}});return d.ok?[200,{ok:true,arquivo:d.arquivo,base64:D.docx(d).toString('base64'),faltam:d.faltam,falta_escritorio:d.falta_escritorio,avisos:d.avisos,processo:x}]:[422,{error:d.motivo}]}
     if(p==='/api/escritorio/setores'){const T=require('../lib/setores-tela.js'),g=k=>u.searchParams.get(k)||'';return g('setor')?[200,T.listar(aCarteira(),{setor:g('setor'),q:g('q'),filtro:g('filtro'),pagina:g('pagina')})]:[200,T.visao(aCarteira(),{tarefas:tarefas(),conversas:2,ia:s.ia})]}
     if(p==='/api/escritorio/mover'){const P=require('../lib/office-pipeline.js'),l=aCarteira(),i=l.findIndex(x=>x.id===b.processo_id);try{l[i]=P.handoff(l[i],b.destino,{reason:b.motivo,allowReopen:b.reabrir===true});return[200,{ok:true,setor:P.stageOf(l[i])}]}catch(e){return[422,{error:e.message}]}}
-    if(p==='/api/escritorio/oab')return[200,{ok:true,oabs:[{oab:'100001',uf:'MG'},{oab:'200002',uf:'DF'}],pje:{configurado:true,tribunais:['TJMG','TRT3']}}];
+    if(p==='/api/escritorio/tribunais'){const A=oAcesso(),f={ligar:A.ligar,parar:A.parar,voltar:A.voltar,apagar:A.apagar}[b.acao];return(f?f({...b,perfil:'admin'}):A.status()).then(r=>[200,r],e=>[e.status||500,{error:e.message}])}
+    if(p==='/api/escritorio/oab')return[200,{ok:true,diario:{numero:true,nome:true},oabs:[{oab:'100001',uf:'MG'},{oab:'200002',uf:'DF'}],pje:{configurado:true,tribunais:['TJMG','TRT3']}}];
     if(p==='/api/escritorio/intimacoes'){const l={oabs:[{oab:'100001/MG',ultima:agora(120),lida_hoje:true},{oab:'200002/DF',ultima:agora(118),lida_hoje:true}]};return u.searchParams.get('ver')==='recentes'?[200,{ok:true,publicacoes,leitura:l}]:[200,{ok:true,total:pend().length,orfas:1,urgentes:pend().filter(p=>p.urgente).length,pendentes:pend(),tratadas_recentes:[],leitura:l}]}
     if(p==='/api/escritorio/intimacoes/tratar'){s.tratadas.push(b.djen_id);return[200,{ok:true}]}
     if(p==='/api/escritorio/prazos/cunhar'){s.tratadas.push(b.djen_id);return[200,{ok:true,processo:processos[0]}]}

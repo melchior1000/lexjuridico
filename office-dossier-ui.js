@@ -59,7 +59,7 @@ window.lexDossierDatajud=async function(id){
   try{const d=await lexApi('/api/escritorio/pje/processos',{method:'POST',body:JSON.stringify({processo_id:String(id)}),timeoutMs:90000});msg=d.mensagem||'Processo atualizado pelo PJe.'}
   catch(e){
    // Sem PJe não há atualização: Datajud tem atraso e não reflete o Diário.
-   if(/não configurado/i.test(String(e.message)))throw new Error('o PJe ainda não está ligado ao LEX. Configure o acesso e diga "teste o PJe".');
+   if(/não configurado/i.test(String(e.message)))throw new Error('o PJe ainda não está ligado ao LEX. As publicações chegam pelo Diário; o que falta em cada tribunal está em Diário e tribunais.');
    throw e;
   }
   if(typeof verificarESincronizar==='function')await verificarESincronizar();

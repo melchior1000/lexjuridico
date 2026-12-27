@@ -109,7 +109,7 @@ test('corrigir o número já traz as publicações órfãs do Diário e diz que 
 test('corrigir o número consulta o tribunal quando ele está ligado',async()=>{
   const s=store([{id:'w',nome:'CEF — Execução vs. Wanderson',numero:'',status:'ATIVO',andamentos:[]}]);
   const consultas=[];
-  const pje={config:{configurado:true},client:{tribunais:()=>['TRF6'],consultarProcesso:async(sigla,cnj)=>{consultas.push([sigla,cnj]);return{classe:'Execução',polos:[{polo:'AT',partes:['CAIXA ECONOMICA FEDERAL']},{polo:'PA',partes:['WANDERSON PEREIRA LIMA']}],movimentos:[{data:'2026-09-20',descricao:'Juntada de petição'}]}}}};
+  const pje={config:{configurado:true,lerProcesso:true},client:{tribunais:()=>['TRF6'],consultarProcesso:async(sigla,cnj)=>{consultas.push([sigla,cnj]);return{classe:'Execução',polos:[{polo:'AT',partes:['CAIXA ECONOMICA FEDERAL']},{polo:'PA',partes:['WANDERSON PEREIRA LIMA']}],movimentos:[{data:'2026-09-20',descricao:'Juntada de petição'}]}}}};
   const out=await A.correctAndRefresh({processStore:s,processId:'w',numero:WANDERSON,now:NOW,dbReq:async()=>({ok:true,body:[]}),pje});
   assert.deepEqual(consultas,[['TRF6',WANDERSON.replace(/\D/g,'')]]);
   assert.equal(out.tribunal,'atualizado');

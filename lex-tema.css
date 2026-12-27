@@ -373,3 +373,13 @@ body.lex-commercial #content .lex-st-caso .mais{display:grid;place-items:center;
 .lex-st-check{display:grid;gap:10px}.lex-st-check label{display:grid;gap:4px;font-size:13.5px;font-weight:600}.lex-sheet :is(.lex-st-check select,.lex-st-check input,input[data-m]){width:100%;min-height:46px;padding:0 12px;border:1px solid var(--line);border-radius:6px;background:var(--card2);color:var(--text);font-size:16px}
 .lex-st-pedir{display:grid;gap:8px}.lex-st-pedir .lex-btn{padding:10px 14px;text-align:left;line-height:1.4}
 @media(min-width:900px){.lex-st-grade{grid-template-columns:repeat(9,minmax(0,1fr))}.lex-st-lista{display:grid;grid-template-columns:1fr 1fr}body.lex-commercial #content .lex-st-lista button:nth-child(2){border-top:0}body.lex-commercial #content .lex-st-lista button:nth-child(even){border-left:1px solid var(--line)}}
+/* Diário e tribunais: um cartão por tribunal, com o que falta dito em palavras. */
+body.lex-commercial #lex-tribunais{display:grid;gap:10px}
+body.lex-commercial .lex-tribs{list-style:none;margin:0;padding:0;display:grid}
+body.lex-commercial .lex-trib{display:grid;gap:4px;padding:12px 0;border-top:1px solid var(--line)}
+body.lex-commercial .lex-trib>div:first-child{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+body.lex-commercial .lex-trib b{font-size:15px}body.lex-commercial .lex-trib small{font-size:13px;color:var(--muted)}
+body.lex-commercial .lex-trib .lex-oab-go{margin-top:6px}
+body.lex-commercial .lex-trib-acoes{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}
+body.lex-commercial .lex-trib-ok{display:flex;gap:10px;align-items:flex-start;font-weight:500!important;line-height:1.4}
+body.lex-commercial .lex-oab .lex-trib-ok input{min-height:0;width:22px;height:22px;flex:none;margin:0;padding:0}

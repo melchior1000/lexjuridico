@@ -84,7 +84,7 @@ test('Início: os três trabalhos do LEX na frente, sem Doutor fixo e sem parede
   assert.equal(h.nodes['[data-n="publicacoes"]'].innerHTML,'1');
   const falta=h.nodes['[data-l="avisos"]'].innerHTML;
   assert.match(falta,/1 processo ainda não foi conferido no tribunal/);
-  assert.match(falta,/O PJe e o eproc não estão ligados/);assert.match(falta,/Nenhuma OAB ligada/);
+  assert.match(falta,/O LEX não está ligado aos tribunais\. As publicações chegam pelo Diário/);assert.match(falta,/Nenhuma OAB ligada/);
 });
 
 test('Início: sem leitura do Diário não aparece "0 publicações"; diz que não foi lido',async()=>{

@@ -46,5 +46,5 @@ test('mensagem deixa claro que a OAB liga só o Diário, não o PJe',async()=>{
   const {oabMessage}=require('../lib/office-queries');
   const msg=oabMessage({oabs:[{oab:'1',uf:'MG'}],djen:{ok:true,consultadas:0}});
   assert.match(msg,/Isto liga só o Diário/);
-  assert.match(msg,/teste o PJe/);
+  assert.match(msg,/Isto liga só o Diário[\s\S]*Diário e tribunais/);
 });

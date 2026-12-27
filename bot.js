@@ -13806,6 +13806,9 @@ const painelSemanal=createMorningBrief({
   log:msg=>console.warn(msg)
 });
 if(_titularTemCanal() && process.env.LEX_PAINEL_SEMANAL!=='0') painelSemanal.start();
+// Acesso ao tribunal ligado pelo próprio advogado na tela: só lê a lista de intimações, de 2 em 2 horas.
+const acessoTribunal=require('./lib/acesso-tribunal').configurar({records:recordStore,processStore,notify:avisarTitular,log:m=>console.warn(m)});
+if(!LEX_ENSAIO)acessoTribunal.start();
 if(pjeMonitor.config.configurado){pjeMonitor.start();console.log('[LEX] Vigia do PJe (MNI) ativa: '+pjeMonitor.config.tribunais.map(t=>t.sigla).join(', '));}
 else console.log('[LEX] Vigia do PJe (MNI) desligada: '+(pjeMonitor.config.erro||'faltam '+pjeMonitor.config.faltando.join(', ')));
 console.log('[LEX] Vigia de prazos agendada — DJEN diário + alertas persistentes');
@@ -13909,7 +13912,7 @@ class AgentePJe extends AgenteBase {
   constructor() {
     super({
       nome: 'PJe',
-      descricao: 'Vigia os expedientes pendentes no PJe (MNI), calcula a ciência tácita e só abre teor com autorização do advogado. Importa andamentos pelo CNJ exato.',
+      descricao: 'Lista os expedientes pendentes no PJe (MNI) e calcula a ciência tácita. Não abre o texto da intimação. Importa andamentos pelo CNJ exato.',
       status: pjeMonitor.config.configurado ? 'pronto' : 'pendente',
       ferramentas: ['receberAndamento','sincronizarExpedientes','listarExpedientes']
     });
