@@ -1191,6 +1191,9 @@ require('./lib/integration-status').setOperatorOutboundHook((texto)=>{_naConvers
 const conversaTitular=require('./lib/conversa-titular').criarConversa({records:recordStore,log:m=>console.warn(m),
   antigas:async canal=>canal==='telegram'&&/^\d+$/.test(String(CHAT_ID||''))?require('./lib/conversa-titular').daRecepcao((await recordStore.read('lex_recepcao_telegram_'+CHAT_ID))?.value):[]});
 function _naConversa(m){try{return conversaTitular.registrar(m)}catch(_){return false}}
+function _titularDisse(canal,dado){const C=require('./lib/conversa-titular');try{return _naConversa(canal==='whatsapp'?C.doWhatsapp(dado):C.doTelegram(dado))}catch(_){return false}}
+// "Oi, está aí?" tem resposta pronta, sem IA e sem falar de crédito (lib/cumprimento.js).
+function _cumprimento(texto,nome){const C=require('./lib/cumprimento'),t=C.tipoDeCumprimento(texto);return t?C.resposta(t,{nome:nome||_titularSaudacao(),assistente:_idLex().assistente}):null}
 // Planilha da carteira (Excel/CSV) mandada pelo titular: o LEX lê, confere os números e
 // conversa antes de gravar (lib/carteira-import.js).
 const carteiraImport=require('./lib/carteira-import').configureCarteiraImport({records:recordStore,processStore,log:msg=>console.warn(msg),
@@ -1700,7 +1703,7 @@ async function envWhatsApp(texto, numero, {podeEnviar} = {}) {
     });
     const ok = !!(r?.key?.id && !r.error);
     if(!ok) { _motivoWhatsApp('sem_confirmacao_do_provedor', r?.error || r?.message || 'resposta sem identificador da mensagem'); return false; }
-    if(isOperatorDestination(numero,process.env.LEX_OPERATOR_WHATSAPP) && typeof _naConversa==='function') _naConversa({canal:'whatsapp',de:'lex',id:'wa:'+r.key.id,texto:String(texto).substring(0,4000)});
+    if(typeof _naConversa==='function' && isOperatorDestination(numero,process.env.LEX_OPERATOR_WHATSAPP)) _naConversa({canal:'whatsapp',de:'lex',id:'wa:'+r.key.id,texto:String(texto).substring(0,4000)});
     if(typeof mesaTelegram!=='undefined'&&isOperatorDestination(numero,process.env.LEX_OPERATOR_WHATSAPP)) mesaTelegram.outroAssuntoNoCanal('whatsapp');
     // Falha ao fechar a prévia nunca muda o resultado do envio (que já aconteceu).
     try { if(isOperatorDestination(numero,process.env.LEX_OPERATOR_WHATSAPP)) await _encerrarPreviasPorOutroAssunto(texto,'whatsapp'); } catch(_) { /* envio confirmado */ }
@@ -1722,7 +1725,7 @@ async function envWhatsAppArq(buf, nome, numero, mimetype) {
       }, headers:{apikey:EVO_KEY}
     });
     const foi=!!(result?.key?.id && !result.error);
-    if(foi && isOperatorDestination(numero,process.env.LEX_OPERATOR_WHATSAPP) && typeof _naConversa==='function') _naConversa({canal:'whatsapp',de:'lex',id:'wa:'+result.key.id,arquivo:{nome,tipo:'documento'}});
+    if(foi && typeof _naConversa==='function' && isOperatorDestination(numero,process.env.LEX_OPERATOR_WHATSAPP)) _naConversa({canal:'whatsapp',de:'lex',id:'wa:'+result.key.id,arquivo:{nome,tipo:'documento'}});
     return foi;
   } catch(e) { console.warn('[WhatsApp] envio do arquivo nao confirmado'); return false; }
 }
@@ -9400,15 +9403,15 @@ async function adapterTelegram(msg) {
 
   if(!isTelegramOwner(msg,CHAT_ID)) return telegramReception.receive(msg);
   // Primeiro guarda o que ele mandou: a tela Conversas mostra a mensagem mesmo que a resposta demore ou falhe.
-  if(typeof _naConversa==='function') _naConversa(require('./lib/conversa-titular').doTelegram(msg));
+  if(typeof _titularDisse==='function') _titularDisse('telegram',msg);
   // Mensagem encaminhada é fala de outra pessoa: entra como conteúdo, nunca como ordem do titular.
   const encaminhada=!!(msg.forward_origin||msg.forward_from||msg.forward_from_chat||msg.forward_sender_name||msg.forward_date);
   if(!encaminhada && await telegramReception.ownerCommand(msg)) return;
   const ownerText=String(msg.text||'').trim();
   if(!encaminhada && /^\/?(ajuda|help|menu|comandos|o que (voc[êe]|vc) (faz|sabe fazer))[!?. ]*$/i.test(ownerText)) return env(ajudaCompleta(),ctx);
   // Cumprimento, teste e o botão Iniciar são respondidos aqui, sem IA: é a prova de que o LEX está ouvindo.
-  const cumprimento=encaminhada?null:require('./lib/cumprimento').tipoDeCumprimento(ownerText);
-  if(cumprimento) return env(require('./lib/cumprimento').resposta(cumprimento,{nome:msg.from?.first_name||_titularSaudacao(),assistente:_idLex().assistente}),ctx);
+  const cumprimento=!encaminhada&&typeof _cumprimento==='function'?_cumprimento(ownerText,msg.from?.first_name):null;
+  if(cumprimento) return env(cumprimento,ctx);
   if(!encaminhada && /^\/(resp|autorizo|pode|manda)(?:\s|$)/i.test(ownerText)) return env('Informe o destinatário e o texto exato. Telegram: /respondertg ID TEXTO. WhatsApp: /responder NUMERO TEXTO no seu WhatsApp privado.',ctx);
 
   // Arquivo, foto e áudio: a mesa registra antes de baixar, então reiniciar o servidor não perde nada.
@@ -9492,11 +9495,11 @@ async function adapterEvolution(body) {
 
   // O titular em LID é reconhecido pelo telefone alternativo (antes caía na fila de clientes).
   if(!isWhatsappOperator(chatIdWpp,process.env.LEX_OPERATOR_WHATSAPP,data.key?.remoteJidAlt)) return publicWhatsappReception(body,EVO_INST);
-  _naConversa(require('./lib/conversa-titular').doWhatsapp(data));
+  if(typeof _titularDisse==='function') _titularDisse('whatsapp',data);
   if(await handleWhatsappOperatorCommand(body,EVO_INST)) return;
   const ownerText=String(msgData.conversation||msgData.extendedTextMessage?.text||'').trim();
-  const cumprimento=require('./lib/cumprimento').tipoDeCumprimento(ownerText);
-  if(cumprimento) return envWhatsApp(require('./lib/cumprimento').resposta(cumprimento,{nome:data.pushName||_titularSaudacao(),assistente:_idLex().assistente}),chatIdWpp);
+  const cumprimento=typeof _cumprimento==='function'?_cumprimento(ownerText,data.pushName):null;
+  if(cumprimento) return envWhatsApp(cumprimento,chatIdWpp);
   // "pode/sim" solto: se o LEX acabou de mostrar mensagem ao cliente, é o OK do titular; se a IA
   // está disponível, ela entende pela conversa o que foi perguntado. Sem nenhum dos dois, nada é autorizado.
   if(/^(sim|ok|autorizo|pode|manda|envia)[!. ]*$/i.test(ownerText) && !_lexConversaAtiva() && !(await _okDoTitularAberto('whatsapp:'+chatIdWpp))) return envWhatsApp('Para enviar uma resposta ao cliente, preciso do destinatário e do texto exato: /responder NUMERO TEXTO. Nenhuma mensagem foi autorizada por este comando genérico.',chatIdWpp);
@@ -10842,7 +10845,7 @@ const server = http.createServer(async (req, res) => {
   if(url.startsWith('/api/escritorio')||url.startsWith('/api/tarefas')||url==='/api/trabalho'||url==='/api/entrada-processual') {
     await officeRoutes(req,res,{headers:CORS,authenticate:r=>validarToken(getToken(r)),records:recordStore,pje:typeof pjeMonitor==='undefined'?null:pjeMonitor,oab:typeof lexOab==='undefined'?null:lexOab,
       escritorio:()=>escritorioParaDocumentos(),exigencias:new Proxy({},{get:(_,area)=>EXIGENCIAS_POR_CASO[area]}),engine:taskEngine,processStore,body:lerBody,docx:_gerarDocxBufferPeca,carteiraImport:typeof carteiraImport==='undefined'?null:carteiraImport,aiAvailable,channelOutbox:typeof channelOutbox==='undefined'?null:channelOutbox,onTaskResult:(n,t)=>_entregarTarefa(n,t),
-      conversa:conversaTitular,titularTelegram:()=>CHAT_ID,
+      conversa:typeof conversaTitular==='undefined'?null:conversaTitular,titularTelegram:()=>typeof CHAT_ID==='undefined'?'':CHAT_ID,
       conta:r=>{const id=contaDoToken(getToken(r));return id?{id,nome:equipeLex.nome(id)||id}:null},
       setOffice:o=>{officeProfile=o;ESCRITORIO={...ESCRITORIO,...o};officeIdentity.setOfficeProfile(ESCRITORIO);},log:msg=>console.warn('[Tarefa]',msg)});
     return;

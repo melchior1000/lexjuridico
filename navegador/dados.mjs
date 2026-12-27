@@ -64,8 +64,19 @@ export function novoServidor({diario=60}={}){
   let grande=null;const aCarteira=()=>grande||=carteiraGrande();
   // Ligação com os tribunais: o módulo de verdade, com um tribunal inventado do outro lado. Só o TJDFT vem liberado.
   let acesso=null;const oAcesso=()=>acesso||=novoAcesso();
+  // A conversa do titular com o LEX: o módulo de verdade, com um banco de brinquedo.
+  let conversa=null;const aConversa=()=>{
+    if(conversa)return conversa;
+    const m=new Map(),C=require('../lib/conversa-titular.js');
+    conversa=C.criarConversa({esperaMs:5,records:{read:async k=>m.has(k)?{value:structuredClone(m.get(k))}:null,change:async(k,f)=>{const v=f(m.has(k)?structuredClone(m.get(k)):null);m.set(k,v);return v}},
+      antigas:async c=>c==='telegram'?C.daRecepcao({history:[{direcao:'entrada',texto:'Oi',criado_em:agora(140000)},{direcao:'saida_lex',texto:'Olá! Em que posso ajudar?',criado_em:agora(139999)}]}):[]});
+    const diz=(de,texto,min,arquivo)=>conversa.registrar({canal:'telegram',de,texto,arquivo,em:agora(min)});
+    diz('titular','Vou mandar os contratos para a perícia',1500);diz('lex','Pode mandar. Quando acabar, escreva "terminei de enviar".',1499);diz('titular','',1497,{nome:'contrato-modelo-assinado.pdf',tipo:'documento'});diz('titular','Terminei de enviar',1496);
+    diz('lex','Recebi 1 documento para a perícia bancária.\n\nFalta a planilha do banco com as parcelas pagas.',1495);diz('titular','Oi está aí',6);diz('lex',require('../lib/cumprimento.js').resposta('oi',{nome:'Ana'}),6);
+    return conversa;
+  };
   let pedidos=null;const osPedidos=()=>pedidos||=novosPedidos(s);
-  const s={recuperar:()=>osPedidos().recuperar(),ia:'disponivel',ped:[],falhar:new Set(),consultas:0,words:[],tratadas:[],canais:{whatsapp:{conectado:true},telegram:{conectado:false}}};
+  const s={dizer:m=>aConversa().registrar({canal:'telegram',...m}),recuperar:()=>osPedidos().recuperar(),ia:'disponivel',ped:[],falhar:new Set(),consultas:0,words:[],tratadas:[],canais:{whatsapp:{conectado:true},telegram:{conectado:false}}};
   const tarefas=()=>[{id:'r'.repeat(32),tipo:'contestacao',agente:'LEX Redação',processo_nome:processos[1].nome,status:'aguardando_revisao',criada_em:agora(200),iniciada_em:agora(190),atualizada_em:agora(120),tentativas:1,tem_documento:true}];
   const pend=()=>publicacoes.filter(p=>!s.tratadas.includes(p.djen_id));
   s.responder=(metodo,url,corpo)=>{
@@ -83,6 +94,7 @@ export function novoServidor({diario=60}={}){
     if(p==='/api/trabalho')return[200,{ok:true,tarefas:tarefas(),contagens:{setores:{recepcao:3,cadastro:0,iniciais:0,processos:6,prazos:5,pecas:0,pericia:0,revisao:1,concluidos:0}},ia_configurada:true,ia_estado:'disponivel',prazos:{cunhar:[],correndo:prazos.filter(x=>x.days_to_due<=5),todos:prazos,intimacoes:{total:oDiario().pendentes(),orfas:pend().filter(x=>x.situacao==='processo_nao_cadastrado').length,urgentes:0}}}];
  // Documento de verdade: o modelo é o do servidor.
     if(p==='/api/escritorio/cadastro/documento'){const D=require('../lib/documentos-cliente.js'),i=processos.findIndex(x=>x.id===b.processo_id),x={...processos[i],...b.dados},d=D.montar(b.tipo,x,{escritorio:{nome:'Escritório Modelo',responsavel:'Ana Modelo',registro:'OAB/MG 100.001'}});return d.ok?[200,{ok:true,arquivo:d.arquivo,base64:D.docx(d).toString('base64'),faltam:d.faltam,falta_escritorio:d.falta_escritorio,avisos:d.avisos,processo:x}]:[422,{error:d.motivo}]}
+    if(p==='/api/escritorio/conversa'){const g=k=>u.searchParams.get(k)||undefined;return(g('canal')?aConversa().ler({canal:g('canal'),pagina:g('pagina'),versao:g('versao')}):aConversa().resumo()).then(r=>[200,r],e=>[e.status||500,{error:e.message}])}
     if(p==='/api/escritorio/setores'){const T=require('../lib/setores-tela.js'),g=k=>u.searchParams.get(k)||'';return g('setor')?[200,T.listar(aCarteira(),{setor:g('setor'),q:g('q'),filtro:g('filtro'),pagina:g('pagina')})]:[200,T.visao(aCarteira(),{tarefas:tarefas(),conversas:2,ia:s.ia})]}
     if(p==='/api/escritorio/mover'){const P=require('../lib/office-pipeline.js'),l=aCarteira(),i=l.findIndex(x=>x.id===b.processo_id);try{l[i]=P.handoff(l[i],b.destino,{reason:b.motivo,allowReopen:b.reabrir===true});return[200,{ok:true,setor:P.stageOf(l[i])}]}catch(e){return[422,{error:e.message}]}}
     if(p==='/api/escritorio/tribunais'){const A=oAcesso(),f={ligar:A.ligar,parar:A.parar,voltar:A.voltar,apagar:A.apagar}[b.acao];return(f?f({...b,perfil:'admin'}):A.status()).then(r=>[200,r],e=>[e.status||500,{error:e.message}])}
