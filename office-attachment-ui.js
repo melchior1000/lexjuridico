@@ -4,7 +4,7 @@
 // Documento: o servidor lê o texto (PDF com texto, Word, .txt) e guarda no processo.
 // Sem processo escolhido: o LEX procura o número dentro do documento e pergunta de qual é.
 // Planilha: mostra o resumo do que leu e só importa no botão.
-const MAX_BYTES=25*1024*1024,MAX_PLANILHA=8*1024*1024;
+const MAX_BYTES=18*1024*1024,MAX_PLANILHA=8*1024*1024;
 const AUDITAR='Audite esta peça antes do protocolo';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function selectedProcess(){return String(document.getElementById('lex-chat-process')?.value||'').trim()}
@@ -37,7 +37,7 @@ async function sendFile(file){
   if(!file)return;
   if(file.size<=0){append('O arquivo está vazio.',processo_id);return}
   if(ehPlanilha(file))return enviarPlanilha(file,processo_id);
-  if(file.size>MAX_BYTES){append('Arquivo acima de 25 MB. Envie uma versão menor.',processo_id);return}
+  if(file.size>MAX_BYTES){append('Arquivo acima de 18 MB. Envie uma versão menor.',processo_id);return}
   const button=document.getElementById('lex-attach-button');if(button)button.disabled=true;
   const espera=append('Lendo '+file.name+'…',processo_id,null,{historico:false});
   try{
@@ -51,6 +51,7 @@ async function sendFile(file){
 function escolherProcesso(file,result){
   const lista=(result.candidatos||[]).map(c=>({texto:'É do '+(c.nome||'processo')+(c.numero?' · '+c.numero:''),principal:true,acao:()=>enviarPara(file,c.id)}));
   lista.push({texto:lista.length?'É de outro processo':'Escolher o processo',acao:()=>{pendente=file;window.lexToggleProcessPicker?.(true)}});
+  if(typeof window.lexPedido==='function')lista.push({texto:'Ainda não tem processo',acao:()=>window.lexPedido('outro',{arquivos:[file]})});
   append(lista.length>1?'Li '+file.name+'. O número que está nele é de um processo seu. Confirma?':'De qual processo é '+file.name+'? Não achei nele o número de nenhum processo seu.','',lista,{historico:false});
 }
 // O arquivo fica na mão enquanto a pessoa escolhe o processo; escolhido, segue sozinho.
@@ -133,7 +134,7 @@ function composerFor(input){return input?.closest('form')||input?.parentElement|
 function install(){
   const input=document.getElementById('lex-chat-input'),composer=composerFor(input);
   if(!input||!composer||document.getElementById('lex-attach-button'))return false;
-  const file=document.createElement('input');file.type='file';file.id='lex-chat-file';file.hidden=true;file.accept='.pdf,.doc,.docx,.png,.jpg,.jpeg,.webp,.txt,.xlsx,.csv';file.addEventListener('change',async()=>{const picked=file.files?.[0];file.value='';await sendFile(picked)});
+  const file=document.createElement('input');file.type='file';file.id='lex-chat-file';file.hidden=true;file.multiple=true;file.accept='.pdf,.doc,.docx,.png,.jpg,.jpeg,.webp,.txt,.xlsx,.csv';file.addEventListener('change',async()=>{const todos=[...file.files||[]];file.value='';if(todos.length>1&&typeof window.lexPedido==='function'){auditarAoAnexar='';return window.lexPedido('outro',{arquivos:todos,processo_id:selectedProcess()||null,instrucao:document.getElementById('lex-chat-input')?.value||''})}await sendFile(todos[0])});
   // Fechou a escolha sem arquivo: o próximo anexo não é auditado sem pedido.
   file.addEventListener('cancel',()=>{auditarAoAnexar=''});
   const btn=composer.querySelector('[data-lex-attachment]')||document.createElement('button');btn.type='button';btn.id='lex-attach-button';btn.classList.add('lex-attach-button');btn.setAttribute('aria-label','Anexar documento ou planilha');btn.title='Anexar documento ou planilha';btn.innerHTML=typeof lexIcone==='function'?lexIcone('anexar',20):'+';btn.addEventListener('click',()=>file.click());

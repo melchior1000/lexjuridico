@@ -27,6 +27,7 @@
     {id: 'conversas',       titulo: 'Conversas',              grupo: 'dia', tela: () => call('lexChannel', 'all')},
     {id: 'prazos',          titulo: 'Prazos',                 grupo: 'dia', tela: () => call('lexPrazos') || call('renderPrazos')},
     {id: 'processos',       titulo: 'Processos',              grupo: 'dia', tela: () => call('lexProcessos') || call('renderProcessos')},
+    {id: 'pedidos',         titulo: 'Pedidos',                grupo: 'dia', tela: () => call('lexPedidos')},
     {id: 'setores',         titulo: 'Setores',                grupo: 'dia', tela: () => call('lexSetores')},
     {id: 'agentes',         titulo: 'Agentes',                grupo: 'dia', tela: () => call('lexAgentes')},
     // Fora do Início, sem perder nada: seguem em "Todas as telas" e no menu lateral.
@@ -35,7 +36,7 @@
     {id: 'recepcao',        titulo: 'Recepção',               grupo: 'mais', tela: () => call('renderRecepcaoLex')},
     // Produção jurídica
     {id: 'peticao',         titulo: 'Peças',                  grupo: 'producao', tela: () => call('openCommercialProduction', 'peticao') || call('renderPeticao')},
-    {id: 'pericia',         titulo: 'Perícia',                grupo: 'producao', tela: () => call('openCommercialProduction', 'pericia') || call('renderPericia')},
+    {id: 'pericia',         titulo: 'Perícia',                grupo: 'producao', tela: () => call('lexPedido', 'pericia_bancaria') || call('openCommercialProduction', 'pericia') || call('renderPericia')},
     {id: 'juris',           titulo: 'Jurisprudência',         grupo: 'producao', tela: () => call('renderJuris')},
     {id: 'juizes',          titulo: 'Perfil do julgador',      grupo: 'producao', tela: () => call('renderJuizes')},
     // Mais telas (recolhidas por padrão)
@@ -53,7 +54,7 @@
     {id: 'senhas',          titulo: 'Senhas e acessos',       grupo: 'config', admin: true, tela: () => call('renderGestaoSenhas')}
   ];
   // Nomes antigos que continuam funcionando (links internos e favoritos).
-  const APELIDOS = {chat: 'lex', conversa: 'lex', diario: 'publicacoes', escritorio: 'setores', inicio: 'painel', hoje: 'painel', home: 'painel', tarefas: 'trabalho', feito: 'recibos'};
+  const APELIDOS = {chat: 'lex', conversa: 'lex', diario: 'publicacoes', escritorio: 'setores', inicio: 'painel', hoje: 'painel', home: 'painel', tarefas: 'trabalho', feito: 'recibos', pedido: 'pedidos'};
   const PORID = Object.fromEntries(ROTAS.map(r => [r.id, r]));
 
   let atual = null;

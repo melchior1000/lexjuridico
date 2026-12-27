@@ -1008,7 +1008,10 @@ const taskEngine=new TaskEngine({store:recordStore,processes:async()=>(await pro
   ai:(messages,system,tokens)=>runWithAiPonto(currentAiPonto()||'tarefa',()=>ia(messages,system,tokens,MODELO_TOP)),available:aiAvailable,office:()=>officeProfile,
   models:tipo=>require('./lib/office-models').current()?.paraTarefa(tipo)??null,
   documentos:p=>require('./lib/documentos-processo').listar(recordStore,p.id),
+  pedidos:(id,o)=>pedidosLex.paraTarefa(id,o),
   conferirFonte:conferirCitacoesNoTribunal});
+// Pedido com vários documentos e a instrução, com ou sem processo (lib/pedidos.js).
+const pedidosLex=require('./lib/pedidos').configurar({records:recordStore,processos:async()=>(await processStore.read()).processes,engine:()=>taskEngine,iaLigada:()=>_iaLigada(),transcrever:x=>_transcreverDocumento(x),lerPlanilha:(b,n)=>require('./lib/carteira-import').lerPlanilha(b,n),log:m=>console.warn(m)});
 // Quem assina a procuração: o que o escritório salvou; sem isso, a OAB ligada e o nome que o Diário oficial traz ao lado dela.
 let _nomeDaOab=null;
 async function escritorioParaDocumentos(){
@@ -13955,6 +13958,11 @@ class AgenteRevisao extends AgenteBase {
   registrarRevisao(id,hash,ator){return taskEngine.review(id,hash,ator);}
   analisar(input,ator){return taskEngine.submit({...input,tipo:'revisao'},ator);}
 }
+class AgenteTributario extends AgenteBase {
+  constructor(){super({nome:'Tributário',descricao:'Analisa parcelamento, dívida ativa e auto de infração com os documentos juntados no pedido.',ferramentas:['analisar','levantar']});}
+  analisar(input,ator){return taskEngine.submit({...input,tipo:'tributaria'},ator);}
+  levantar(docs){return require('./lib/levantamento').montar({tipo:'tributaria',docs});}
+}
 class AgenteControladoria extends AgenteBase {
   constructor(){super({nome:'Controladoria',descricao:'Confere contagens e prazos sem criar prazo processual por inferência.',ferramentas:['contagens','prazos']});}
   contagens(){return Workflow.summary(processos);}
@@ -13980,6 +13988,7 @@ Lex.registrar(new AgenteJudicial());
 Lex.registrar(new AgenteAdministrativo());
 Lex.registrar(new AgentePesquisaDecisoria());
 Lex.registrar(new AgentePericial());
+Lex.registrar(new AgenteTributario());
 Lex.registrar(new AgentePJe());
 Lex.registrar(new AgenteCoordenador());
 Lex.registrar(new AgenteRedacao());

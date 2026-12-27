@@ -2,6 +2,8 @@
 'use strict';
 
 function openCommercialProduction(kind){
+  // Perícia começa pelos documentos: junta, diz o que quer e manda, com ou sem processo.
+  if(kind==='pericia'&&typeof window.lexPedido==='function')return window.lexPedido('pericia_bancaria');
   if(typeof window.lexChat!=='function')return false;
   window.lexChat();
   const prompt=kind==='pericia'?'Prepare uma perícia para o processo selecionado.':'Prepare uma minuta de petição para o processo selecionado.';
