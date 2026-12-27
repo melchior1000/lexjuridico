@@ -254,7 +254,8 @@ window.lexClientesHtml=()=>'<div id="lex-cl-topo"></div><div class="lex-search l
 window.lexClientesAbrir=async()=>{clLimite=PASSO;await ler(true);clDesenhar();return D};
 // A busca olha tudo o que está à vista: nome do cliente e do caso, partes, nome da ficha, tribunal, vara e
 // número, com ou sem pontuação e acento. O número da nossa OAB traz a carteira inteira.
-const so09=v=>String(v||'').replace(/\D/g,''),letras=v=>simples(v).replace(/[^a-z0-9]+/g,' ').trim();
+const so09=v=>String(v||'').replace(/\D/g,''),letras=v=>simples(v).replace(/z/g,'s').replace(/y/g,'i').replace(/ph/g,'f').replace(/([a-z])\1+/g,'$1').replace(/[^a-z0-9]+/g,' ').trim(); // Neuzani e Neusani, Sousa e Souza, Matheus e Mateus: o ouvido não distingue
+
 const palheiro=c=>c._t||(Object.defineProperty(c,'_t',{value:' '+letras([c.nome,c.busca,...c.processos.flatMap(p=>[p.nome,p.papel,p.tribunal,p.vara,p.classe])].join(' '))}),Object.defineProperty(c,'_n',{value:c.processos.map(p=>so09(p.cnj||p.numero))}),c._t);
 const buscaOab=()=>{const d=so09(clBusca);return d.length>=4&&/^\s*(oab)?[\s/:nº.]*([a-z]{2})?[\s/]*[\d.]+[\s/-]*([a-z]{2})?\s*$/i.test(clBusca)?(D?.leitura?.oabs||[]).find(o=>Number(so09(o.oab))===Number(d))||null:null};
 const clAchados=()=>{
@@ -289,12 +290,13 @@ function clDesenhar(){
 function fichaCliente(c){
   const s=window.lexSheet(c.nome);
   s.body.innerHTML=(c.homonimo?'<p class="lex-diario-alerta">O mesmo nome aparece em mais de um tribunal. O Diário não traz CPF: confira se é a mesma pessoa.</p>':'')
-    +(c.proprio?'':'<label class="lex-diario-campo">WhatsApp<input type="tel" inputmode="tel" data-fc="fone" value="'+esc(foneBonito(c.telefone))+'" placeholder="(38) 90000-0000"></label><div class="lex-diario-acoes"><button type="button" class="ghost" data-fc="salvar">Guardar telefone</button></div>')
+    +(c.segredo?'<p class="lex-diario-alerta">Processo em segredo de justiça: o Diário não mostra o nome do cliente. Diga de quem é, e o LEX passa a achar pelo nome.</p><label class="lex-diario-campo">Nome do cliente<input type="text" autocomplete="off" data-fc="nome" placeholder="Nome e sobrenome"></label><div class="lex-diario-acoes"><button type="button" data-fc="nomear">Guardar o nome</button></div>':c.proprio?'':'<label class="lex-diario-campo">WhatsApp<input type="tel" inputmode="tel" data-fc="fone" value="'+esc(foneBonito(c.telefone))+'" placeholder="(38) 90000-0000"></label><div class="lex-diario-acoes"><button type="button" class="ghost" data-fc="salvar">Guardar telefone</button></div>')
     +(c.falta.length?'<p class="lex-sheet-lead">Falta na ficha: '+esc(c.falta.join(', '))+'.</p>':'')
     +c.processos.map(linhaProc).join('')+'<p class="lex-sheet-msg" role="status"></p>';
   s.body.addEventListener('click',async e=>{
     const b=e.target.closest('[data-fc]');if(!b||b.tagName!=='BUTTON')return;const p=c.processos[Number(b.dataset.i)],msg=s.body.querySelector('.lex-sheet-msg');
     if(b.dataset.fc==='ir'||b.dataset.fc==='ficha'){s.close();return abrirProc(c,p,b.dataset.fc)}
+    if(b.dataset.fc==='nomear'){b.disabled=true;msg.textContent='Guardando.';try{const r=await lexApi('/api/escritorio/carteira/diario',{method:'POST',body:JSON.stringify({acao:'nome',cnj:c.processos[0].cnj,nome:s.body.querySelector('[data-fc="nome"]').value})});s.close();await window.lexClientesAbrir();avisar('Nome guardado: '+r.cliente+'.')}catch(err){b.disabled=false;msg.textContent=(err?.message||'Não consegui guardar')+'.'}return}
     if(b.dataset.fc==='salvar'){const d=s.body.querySelector('[data-fc="fone"]').value.replace(/\D/g,'').replace(/^55(?=\d{10,11}$)/,'');if(!/^\d{10,11}$/.test(d)){msg.textContent='Digite com o DDD.';return}
       try{await api('/api/contatos',{nome:c.nome,telefone:d});c.telefone=d;c.falta=c.falta.filter(f=>f!=='telefone');for(const y of Object.values(D.grupos).flat())if(y.cliente_chave===c.chave)y.telefone=d;msg.textContent='Guardado.';clDesenhar()}catch(err){msg.textContent=(err?.message||'Não consegui guardar')+'.'}}
   });
@@ -307,10 +309,12 @@ function folhaCriar(){
 }
 // Meses anteriores do Diário: enquanto lê, diz até onde chegou.
 function antigoHtml(){
-  const a=D?.antigo;if(!a)return'';
+  const a=D?.antigo;
+  // A carteira nunca pode parecer completa sem ser: diz desde quando o Diário foi lido.
+  if(!a)return D?.desde?'<p class="lex-fz-dica">Processos achados no Diário desde '+esc(brAno(D.desde))+'. O que não saiu de lá para cá, ou corre em sigilo, só aparece se for cadastrado.</p>':'';
   if(['pedido','em_andamento','lido'].includes(a.status))return'<div class="lex-pub-estado"><span>Lendo os meses anteriores do Diário pela OAB'+(a.lido_desde?': já chegou a '+esc(brAno(a.lido_desde)):'')+'. Os processos entram aqui quando terminar.</span></div>';
   if(a.status!=='feito')return'';
-  return'<div class="lex-pub-estado'+(a.nao_lidas?' falta':'')+'"><span>O Diário foi lido desde '+esc(brAno(a.lido_desde))+(a.nao_lidas?', menos '+n(a.nao_lidas,'semana que ele não entregou','semanas que ele não entregou'):'')+'. Processo sem publicação nesse período só entra cadastrado.</span></div>';
+  return'<div class="lex-pub-estado'+(a.nao_lidas?' falta':'')+'"><span>O Diário foi lido desde '+esc(brAno(a.lido_desde))+(a.nao_lidas?', menos '+n(a.nao_lidas,'semana que ele não entregou','semanas que ele não entregou'):'')+'. Processo sem publicação nesse período, ou em sigilo, só aparece se for cadastrado.</span></div>';
 }
 const brAno=d=>String(d||'').slice(8,10)+'/'+String(d||'').slice(5,7)+'/'+String(d||'').slice(0,4);
 document.addEventListener('click',async e=>{
