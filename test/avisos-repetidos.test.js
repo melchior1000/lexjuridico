@@ -10,6 +10,6 @@ test('aviso igual ao que já saiu não volta quando o servidor reinicia; o novo 
   assert.match(saiu[1],/Publicação nova/);assert.doesNotMatch(saiu[1],/parado há 9/);assert.equal(b.m.get('lex_notifications').events.length,0);
 });
 test('aviso que não foi confirmado continua na fila e pode ser pedido de novo',async()=>{
-  const b=banco(),d=new NotificationDigest(b,async()=>false);await d.enqueue('Prazo hoje','7171');await d.flush('7171',[]);await d.enqueue('Prazo hoje','7171');
+  const b=banco(),d=new NotificationDigest(b,async()=>false);await d.enqueue('Prazo hoje','7171');await d.flush('7171',[],{now:new Date('2026-12-26T14:00:00Z')});await d.enqueue('Prazo hoje','7171');
   assert.equal(b.m.get('lex_notifications').events.length,1);
 });
