@@ -15,15 +15,21 @@ let procTab='ativos',procQuery='',procSort='recentes',procPage=1,procView='clien
 const PROC_PAGE_SIZE=40,DEADLINE_PAGE_SIZE=40;
 const PROC_GROUP_PAGE=25,PROC_GROUP_ROWS=30;
 let navCurrent=null,navTrail=[],navRestoring=false;
+// Quem rola muda com a tela e o aparelho (a caixa da tela, a página): vale para todas. Sem isto, a tela nova abria no meio da anterior.
+const roladores=()=>{const l=new Set();for(let e=document.getElementById?.('content');e;e=e.parentElement)l.add(e);if(document.scrollingElement)l.add(document.scrollingElement);return[...l]};
+window.lexRolagem=function(v){const l=roladores();if(v===undefined)return Math.max(0,...l.map(e=>e.scrollTop||0));for(const e of l)if((e.scrollTop||0)!==v)e.scrollTop=v};
+// Aviso da tela anterior não fica por cima da nova; o que ainda oferece Desfazer continua até o fim do tempo dele.
+const aoTopo=()=>{window.lexRolagem(0);const b=document.querySelector?.('body>.lex-fz-barra');if(b&&!b.querySelector('[data-desfazer]'))b.remove()};
 function navMark(view){
-  if(navRestoring){navCurrent=view;navRestoring=false;return}
+  if(navRestoring){navCurrent=view;navRestoring=false;aoTopo();return}
   if(navCurrent===view)return;
+  aoTopo();
   if(navCurrent)navTrail.push(navCurrent);
   if(navTrail.length>20)navTrail=navTrail.slice(-20);
   navCurrent=view;
 }
 function navGo(view){
-  const map={home:()=>window.lexHome(),processos:()=>window.lexProcessos(),publicacoes:()=>window.lexPublicacoes(),conversas:()=>window.lexChannel('all'),recibos:()=>window.lexRecibos(),prazos:()=>window.lexPrazos(),lex:()=>window.lexChat(),mais:()=>window.lexMais(),tarefas:()=>window.lexTarefas(),escritorio:()=>window.lexEscritorio()};
+  const map={home:()=>window.lexHome(),processos:()=>window.lexProcessos(),publicacoes:()=>window.lexPublicacoes(),conversas:()=>window.lexChannel('all'),recibos:()=>window.lexRecibos(),prazos:()=>window.lexPrazos(),lex:()=>window.lexChat(),mais:()=>window.lexMais(),tarefas:()=>window.lexTarefas(),setores:()=>window.lexSetores(),setor:()=>window.lexSetor(),agentes:()=>window.lexAgentes(),ficha:()=>window.lexDossierOpen()};
   (map[view]||map.home)();
 }
 window.lexNavMarca=navMark;
@@ -277,19 +283,6 @@ window.lexEquipeDesativar=async function(id,nome){
 };
 window.lexOpenProc=id=>openProc(id);
 
-function officeCounts(data){return data?.contagens?.setores||null}
-function officeGrid(tasks,p,counts){
-  const busy=rx=>tasks.some(t=>!['concluida','falhou'].includes(t.status)&&rx.test(String(t.agente||t.tipo||t.instrucao||'')));
-  const local={recepcao:0,cadastro:prep().length,iniciais:p.filter(x=>/inicial/i.test(String(x.setor||''))).length,processos:p.filter(active).length,prazos:deadlineBuckets().dias7.length,pecas:tasks.filter(x=>/petic|recurso|contest/i.test(String(x.tipo||x.instrucao||''))).length,pericia:tasks.filter(x=>/peric|quesit/i.test(String(x.tipo||x.instrucao||''))).length,revisao:tasks.filter(x=>x.status==='aguardando_revisao').length,concluidos:p.filter(x=>!active(x)).length};
-  const count=k=>counts?Number(counts[k]||0):Number(local[k]||0);
-  const rows=[['Recepção','LEX Recepção',count('recepcao'),'cyan',/atend|recep/i],['Cadastro','LEX Cadastro',count('cadastro'),'purple',/cadast|secret/i],['Iniciais','LEX Peticionamento',count('iniciais'),'violet',/inicial|redac/i],['Processos','LEX Jurídico',count('processos'),'green',/jurid|anal/i],['Prazos','LEX Controladoria',count('prazos'),'amber',/prazo|control/i],['Peças / Perícia','LEX Produção',count('pecas')+count('pericia'),'rose',/peric|redac|pesq/i],['Revisão','LEX Revisão',count('revisao'),'blue',/revis/i],['Concluídos','LEX Arquivo',count('concluidos'),'slate',/final|entreg/i]];
-  return '<div class="lex-office-grid">'+rows.map(r=>'<button class="tone-'+r[3]+'" onclick="lexEscritorio()"><span><strong>'+r[0]+'</strong><b>'+r[2]+'</b></span><small>'+r[1]+' <i class="'+(busy(r[4])?'busy':'')+'"></i></small></button>').join('')+'</div>';
-}
-function officeBoardHtml(counts){
-  if(!counts)return '';
-  const items=[['Cadastro',counts.cadastro],['Iniciais',counts.iniciais],['Peças',counts.pecas],['Perícia',counts.pericia],['Revisão',counts.revisao],['Processos',counts.processos],['Prazos',counts.prazos],['Concluídos',counts.concluidos]];
-  return '<div class="lex-panel lex-office-board"><h2>Quadro do escritório</h2><div class="lex-office-board-grid">'+items.map(x=>'<span><strong>'+esc(x[0])+'</strong><b>'+Number(x[1]||0)+'</b></span>').join('')+'</div></div>';
-}
 window.lexProcessos=function(){
   navMark('processos');
   const all=procs(),filtered=filteredProcesses(),urgentTab=['vencidos','hoje','semana','semcnj'].includes(procTab);
@@ -574,21 +567,10 @@ window.lexRecibos=async function(){navMark('recibos');
     box.innerHTML=counters+fail+(rows.length?rows.map(receiptHtml).join(''):'<div class="lex-empty">Nenhum registro hoje.'+(fail||!d.mensagem?'':' '+esc(String(d.mensagem)))+'</div>');
   }catch(err){if(box.isConnected)box.innerHTML='<div class="lex-warning">Não consegui ler os recibos: '+esc(err.message||'falha no servidor')+'</div>'}
 };
-window.lexEscritorio=async function(){navMark('escritorio');
-  let tasks=[],quadro=null;
-  try{const d=await lexApi('/api/trabalho');tasks=Array.isArray(d.tarefas)?d.tarefas:[];quadro=officeCounts(d)}catch{}
-  const atividade=tasks.slice(0,12).map(t=>'<div class="lex-agent-row"><i class="'+(['na_fila','executando'].includes(t.status)?'busy':'')+'"></i><span><strong>'+esc(t.agente||'LEX')+'</strong><small>'+esc(t.processo_nome||t.instrucao||t.tipo||'Tarefa')+'</small></span><em>'+esc(t.status||'')+'</em></div>').join('')||'<div class="lex-empty">Nenhuma tarefa em andamento.</div>';
-  const body='<div class="lex-page-head"><div><h1>Escritório</h1></div></div>'
-    +'<div class="lex-coord">'+bot('sm')+'<div><strong>LEX</strong><small>Recebe o pedido, distribui aos setores e devolve para a sua revisão.</small></div></div>'
-    +officeGrid(tasks,procs(),quadro)
-    +officeBoardHtml(quadro)
-    +'<div class="lex-panel"><h2>Últimas tarefas</h2>'+atividade+'</div>';
-  shell('Escritório',body,'mais');
-};
 window.lexSelectChatProcess=function(id){try{sessionStorage.setItem('lex_chat_process_id',String(id||''))}catch{}};
 window.lexSwitchChatProcess=function(id){window.lexSelectChatProcess(id);window.lexChat(id)};
 window.lexStartVoice=function(){const SR=window.SpeechRecognition||window.webkitSpeechRecognition;const input=$('#lex-chat-input');if(!input)return;if(!SR){input.placeholder='Ditado por voz não disponível neste navegador.';input.focus();return}const rec=new SR();rec.lang='pt-BR';rec.interimResults=false;rec.maxAlternatives=1;const btn=$('#lex-mic-btn');if(btn)btn.classList.add('listening');rec.onresult=e=>{const txt=e.results?.[0]?.[0]?.transcript||'';input.value=(input.value?input.value+' ':'')+txt;input.focus()};rec.onerror=()=>{input.placeholder='Não consegui ouvir. Digite sua mensagem.'};rec.onend=()=>btn?.classList.remove('listening');rec.start()};
-window.lexChat=function(selectedId){navMark('lex');const items=procs();let saved='';try{saved=String(selectedId||sessionStorage.getItem('lex_chat_process_id')||'')}catch{saved=String(selectedId||'')}if(saved&&!items.some(p=>String(p.id)===saved))saved='';window.lexSelectChatProcess(saved);const history=chatHistoryHtml(saved);const body='<div class="lex-chat-head">'+bot()+'<div><h1>Olá, '+esc(first())+'!</h1><p>Como posso ajudar hoje?</p></div></div><div class="lex-search lex-chat-context"><span>⚖</span><select id="lex-chat-process" onchange="lexSwitchChatProcess(this.value)" style="width:100%;min-height:44px;background:transparent;border:0;color:inherit;outline:0"><option value="">Conversa geral, sem processo</option>'+items.slice(0,150).map(p=>'<option value="'+esc(String(p.id))+'" '+(String(p.id)===saved?'selected':'')+'>'+esc((p.numero||'sem número')+' · '+(p.nome||p.partes||'Processo'))+'</option>').join('')+'</select></div><div class="lex-chat-shortcuts"><button onclick="lexPrefill(\'Analise o processo selecionado e a última decisão.\')">Analisar processo</button><button onclick="lexPrefill(\'Prepare uma minuta de peça para minha revisão.\')">Minuta de peça</button><button onclick="lexPrazos()">Ver prazos</button><button onclick="lexPrefill(\'Analise os riscos e próximos passos deste caso.\')">Analisar risco</button><button onclick="lexPrefill(\'Pesquise jurisprudência atual e relevante para este caso.\')">Jurisprudência</button><button onclick="lexEscritorio()">Setores</button></div><div class="lex-conversation" id="lex-conversation"><div class="lex-msg bot">Peça uma análise, uma peça ou um prazo. O que eu preparar passa pela sua revisão.</div>'+history+'</div><form class="lex-chatbar" onsubmit="lexSendChat(event)"><textarea id="lex-chat-input" rows="1" placeholder="Peça ao LEX"></textarea><button id="lex-mic-btn" type="button" title="Falar" onclick="lexStartVoice()">Falar</button><button type="submit">Enviar</button></form><div class="lex-suggestion"><b>Sugestão do LEX</b><span>Começar pelos casos com prazo mais próximo?</span><button onclick="lexPrazos()">Ver prazos</button></div>';shell('LEX',body,'lex');setTimeout(()=>{const c=$('#lex-conversation');if(c)c.scrollTop=c.scrollHeight;$('#lex-chat-input')?.focus()},60)};
+window.lexChat=function(selectedId){navMark('lex');const items=procs();let saved='';try{saved=String(selectedId||sessionStorage.getItem('lex_chat_process_id')||'')}catch{saved=String(selectedId||'')}if(saved&&!items.some(p=>String(p.id)===saved))saved='';window.lexSelectChatProcess(saved);const history=chatHistoryHtml(saved);const body='<div class="lex-chat-head">'+bot()+'<div><h1>Olá, '+esc(first())+'!</h1><p>Como posso ajudar hoje?</p></div></div><div class="lex-search lex-chat-context"><span>⚖</span><select id="lex-chat-process" onchange="lexSwitchChatProcess(this.value)" style="width:100%;min-height:44px;background:transparent;border:0;color:inherit;outline:0"><option value="">Conversa geral, sem processo</option>'+items.slice(0,150).map(p=>'<option value="'+esc(String(p.id))+'" '+(String(p.id)===saved?'selected':'')+'>'+esc((p.numero||'sem número')+' · '+(p.nome||p.partes||'Processo'))+'</option>').join('')+'</select></div><div class="lex-chat-shortcuts"><button onclick="lexPrefill(\'Analise o processo selecionado e a última decisão.\')">Analisar processo</button><button onclick="lexPrefill(\'Prepare uma minuta de peça para minha revisão.\')">Minuta de peça</button><button onclick="lexPrazos()">Ver prazos</button><button onclick="lexPrefill(\'Analise os riscos e próximos passos deste caso.\')">Analisar risco</button><button onclick="lexPrefill(\'Pesquise jurisprudência atual e relevante para este caso.\')">Jurisprudência</button><button onclick="lexSetores()">Setores</button></div><div class="lex-conversation" id="lex-conversation"><div class="lex-msg bot">Peça uma análise, uma peça ou um prazo. O que eu preparar passa pela sua revisão.</div>'+history+'</div><form class="lex-chatbar" onsubmit="lexSendChat(event)"><textarea id="lex-chat-input" rows="1" placeholder="Peça ao LEX"></textarea><button id="lex-mic-btn" type="button" title="Falar" onclick="lexStartVoice()">Falar</button><button type="submit">Enviar</button></form><div class="lex-suggestion"><b>Sugestão do LEX</b><span>Começar pelos casos com prazo mais próximo?</span><button onclick="lexPrazos()">Ver prazos</button></div>';shell('LEX',body,'lex');setTimeout(()=>{const c=$('#lex-conversation');if(c)c.scrollTop=c.scrollHeight;$('#lex-chat-input')?.focus()},60)};
 window.lexPrefill=t=>{const i=$('#lex-chat-input');if(i){i.value=t;i.focus()}};
 // Mudança no processo preparada pelo LEX: mostra o antes → depois e grava só no Confirmar.
 const lexPropostas=new Map();

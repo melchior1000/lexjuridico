@@ -12,7 +12,7 @@ test('interface comercial possui voz, tarefas, rotas seguras e tema sincronizado
   assert.match(js,/\/api\/trabalho/);
   // Clientes, casos novos, estatísticas e escritório: na lista "Todas as telas", que sai do roteador.
   const mais=fs.readFileSync(path.join(__dirname,'../lex2-coordinator-ui.js'),'utf8');
-  for(const id of ['agenda','autuacao','estatisticas','escritorio'])assert.ok(mais.includes("'"+id+"'"),id);
+  for(const id of ['agenda','autuacao','estatisticas','agentes'])assert.ok(mais.includes("'"+id+"'"),id);
   assert.match(js,/lex_commercial_theme/);
   assert.match(js,/lex_tema/);
   assert.match(js,/window\.varreduraInicial/);

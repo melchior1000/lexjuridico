@@ -253,11 +253,13 @@ async function inicio(){
   +'<div class="lex-inicio-falha" role="status"></div>'
   +'<section class="lex-secao" data-s="fazer" hidden><header><h2>O que fazer</h2><button type="button" onclick="lexIrFazer(\'tempo\')">Ver tudo</button></header><div data-l="fazer"></div></section>'
   +'<section class="lex-secao"><header><h2>Prazos confirmados</h2><button type="button" onclick="lexPrazos()"><span data-r="prazos">Ver todos</span></button></header><div data-l="prazos"><p class="lex-vazio">Lendo os prazos…</p></div></section>'
+  +'<section class="lex-secao"><header><h2>Setores</h2><button type="button" onclick="lexAgentes()">Ver os agentes</button></header><div data-setores-grade></div></section>'
   +'<div class="lex-duas"><section class="lex-secao lex-so-largo"><header><h2>Publicações</h2><button type="button" onclick="lexPublicacoes()">Ver todas</button></header><div data-l="publicacoes"><p class="lex-vazio">Lendo as publicações…</p></div></section>'
   +'<section class="lex-secao lex-so-largo"><header><h2>Conversas</h2><button type="button" onclick="lexChannel(\'all\')">Ver todas</button></header><div data-l="conversas"><p class="lex-vazio">Lendo as conversas…</p></div></section></div>'
   +'<section class="lex-secao" data-s="avisos" hidden><header><h2>Falta resolver</h2></header><div data-l="avisos"></div></section>'
   +dock()+'</main>';
  const tela=host.firstElementChild,q=x=>tela.querySelector(x),por=(x,h)=>{const e=q(x);if(e)e.innerHTML=h};
+ window.lexSetoresGrade?.(q('[data-setores-grade]'));
  const vaga='<p class="lex-vazio">Não consegui ler agora. Isso não quer dizer que não há nada.</p>';
  // Cada parte entra na tela quando fica pronta: uma leitura demorada não segura as outras no "…".
  const bP=briefing(),pubP=lexApi('/api/escritorio/providencias').then(d=>{if(!d?.grupos)throw new Error('sem painel');return{...d,total:d.publicacoes}}).catch(()=>lexApi('/api/escritorio/intimacoes').catch(()=>null));

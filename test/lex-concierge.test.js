@@ -25,10 +25,11 @@ function engine(){
 
 test('concierge preserva banco processual, 9 setores e especialistas essenciais',()=>{
   const src=fs.readFileSync('lex2-coordinator-ui.js','utf8');
-  assert.match(src,/Partes, andamentos, prazos, documentos e histórico de cada caso/);
-  for(const setor of ['Recepção','Cadastro','Iniciais','Processos','Prazos','Peças','Perícia','Revisão','Concluídos'])assert.match(src,new RegExp(setor));
-  for(const agente of ['Roteador','Cadastrador / Autuação','Cobrador','Assessor','Jurídico judicial','Jurídico administrativo','Pesquisa decisória','Pericial','PJe','Coordenador','Redação','Revisão','Controladoria','Documental'])assert.ok(src.includes(agente),agente+' está ausente');
-  assert.match(src,/Os 14 especialistas do LEX/);
+  const T=require('../lib/setores-tela');
+  assert.deepEqual(T.SETORES.map(x=>x.nome),['Recepção','Cadastro','Iniciais','Processos','Prazos','Peças','Perícia','Revisão','Concluídos']);
+  // Os agentes da tela são os registrados no servidor, nem mais nem menos.
+  const bot=fs.readFileSync('bot.js','utf8'),nomes=[...bot.matchAll(/nome:\s*'([^']+)',\s*(?:\n\s*)?descricao:/g)].map(m=>m[1]).concat([...bot.matchAll(/super\(\); this\.nome='([^']+)'/g)].map(m=>m[1])).map(n=>n==='Cadastrador/Autuação'?'Cadastro':n);
+  assert.deepEqual(T.AGENTES.map(a=>a.nome).sort(),[...new Set(nomes)].sort());
   assert.match(src,/Análise do processo/);
   assert.match(src,/Perfil do julgador/);
   assert.match(src,/window\.lexChat=render/,'a conversa abre o LEX');

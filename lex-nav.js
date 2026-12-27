@@ -27,6 +27,8 @@
     {id: 'conversas',       titulo: 'Conversas',              grupo: 'dia', tela: () => call('lexChannel', 'all')},
     {id: 'prazos',          titulo: 'Prazos',                 grupo: 'dia', tela: () => call('lexPrazos') || call('renderPrazos')},
     {id: 'processos',       titulo: 'Processos',              grupo: 'dia', tela: () => call('lexProcessos') || call('renderProcessos')},
+    {id: 'setores',         titulo: 'Setores',                grupo: 'dia', tela: () => call('lexSetores')},
+    {id: 'agentes',         titulo: 'Agentes',                grupo: 'dia', tela: () => call('lexAgentes')},
     // Fora do Início, sem perder nada: seguem em "Todas as telas" e no menu lateral.
     {id: 'recibos',         titulo: 'O que o LEX fez hoje',   grupo: 'mais', tela: () => call('lexRecibos')},
     {id: 'trabalho',        titulo: 'Tarefas',                grupo: 'mais', tela: () => call('lexTarefas') || call('renderTrabalho')},
@@ -45,14 +47,13 @@
     {id: 'mensagens',       titulo: 'Histórico de mensagens', grupo: 'mais', tela: () => call('renderCentralMensagens')},
     {id: 'estatisticas',    titulo: 'Estatísticas',           grupo: 'mais', tela: () => call('renderEstatisticas')},
     // Configuração (somente administrador)
-    {id: 'escritorio',      titulo: 'Escritório',             grupo: 'config', admin: true, tela: () => call('lexEscritorio') || call('renderEscritorio')},
     {id: 'whatsapp',        titulo: 'Ajustes do WhatsApp',             grupo: 'config', admin: true, tela: () => call('renderWhatsappCanal')},
     {id: 'telegram',        titulo: 'Ajustes do Telegram',             grupo: 'config', admin: true, tela: () => call('renderTelegram')},
     {id: 'pje',             titulo: 'PJe e tribunais',         grupo: 'config', admin: true, tela: () => call('renderFontesProcessos')},
     {id: 'senhas',          titulo: 'Senhas e acessos',       grupo: 'config', admin: true, tela: () => call('renderGestaoSenhas')}
   ];
   // Nomes antigos que continuam funcionando (links internos e favoritos).
-  const APELIDOS = {chat: 'lex', conversa: 'lex', diario: 'publicacoes', agentes: 'escritorio', inicio: 'painel', hoje: 'painel', home: 'painel', tarefas: 'trabalho', feito: 'recibos'};
+  const APELIDOS = {chat: 'lex', conversa: 'lex', diario: 'publicacoes', escritorio: 'setores', inicio: 'painel', hoje: 'painel', home: 'painel', tarefas: 'trabalho', feito: 'recibos'};
   const PORID = Object.fromEntries(ROTAS.map(r => [r.id, r]));
 
   let atual = null;
