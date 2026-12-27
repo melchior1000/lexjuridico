@@ -33,16 +33,18 @@ function row(x){const detail=x.detail&&x.detail!==x.source?'<p>'+esc(x.detail)+'
 function shell(p){const id=esc(String(p.id)),numero=esc(p.numero||p.case_number||''),nome=esc(p.nome||p.cliente||p.partes||p.title||'Processo'),caseType=esc(p.case_type||p.tipo_processo||'judicial'),next=esc(p.next_action||p.proxima_acao||'nenhuma registrada'),due=esc(brDate(p.next_action_due_at||p.prazo||''));const items=timeline(p);
  const partes=partesOf(p);
  const dockNav=typeof lexDock==='function'?lexDock(''):'';
- const body='<main class="lex-screen lex-dossier-screen">'+(typeof lexTopo==='function'?lexTopo({voltar:'lexProcessos()'}):'')
+ const body='<main class="lex-screen lex-dossier-screen">'+(typeof lexTopo==='function'?lexTopo({voltar:typeof window.lexBack==='function'?'lexBack()':'lexProcessos()'}):'')
   +'<section class="lex-dossier-head"><div><small>'+caseType+(numero?' · '+numero:', sem número')+'</small><h1>'+nome+'</h1>'
   +(partes?'<p class="lex-dossier-partes">'+partes+'</p>':'')
   +'<p>Próxima ação: '+next+(due?' · <b>'+due+'</b>':'')+'</p></div></section>'
-  +'<section class="lex-dossier-primary"><button class="lex-dossier-main" onclick="lexDossierTalk(\''+id+'\')">Falar com o LEX</button><button onclick="lexDossierAttach(\''+id+'\')">Anexar documento</button>'+(numero.replace(/\D/g,'').length===20?'<button onclick="lexResumoProcesso(\''+numero+'\',{daFicha:true})">Resumo do processo</button>':'')+'<button onclick="lexDossierDatajud(\''+id+'\')">Atualizar no tribunal</button><button onclick="lexDossierTask(\''+id+'\')">Pedir uma peça</button></section>'
+  +'<section class="lex-dossier-primary"><button class="lex-dossier-main" onclick="lexDossierTalk(\''+id+'\')">Falar com o LEX</button><button onclick="lexDossierAttach(\''+id+'\')">Anexar documento</button>'+(numero.replace(/\D/g,'').length===20?'<button onclick="lexResumoProcesso(\''+numero+'\',{daFicha:true})">Resumo do processo</button>':'')+'<button onclick="lexDossierDatajud(\''+id+'\')">Atualizar no tribunal</button><button onclick="lexDossierTask(\''+id+'\')">Pedir uma peça</button><button onclick="lexDossierPapeis(\''+id+'\')">Procuração e declaração</button></section>'
   +'<nav class="lex-dossier-filters" aria-label="Filtrar"><button class="active" onclick="lexDossierFilter(this,\'tudo\')">Tudo</button><button onclick="lexDossierFilter(this,\'documentos\')">Documentos</button><button onclick="lexDossierFilter(this,\'andamentos\')">Andamentos</button><button onclick="lexDossierFilter(this,\'prazos\')">Prazos</button><button onclick="lexDossierFilter(this,\'pecas\')">Peças</button></nav>'
   +'<section class="lex-panel lex-dossier-timeline">'+(items.length?items.map(row).join(''):'<div class="lex-empty">Nada registrado neste processo. Toque em Atualizar no tribunal para buscar os andamentos.</div>')+'</section>'
   +'<section class="lex-dossier-ask"><button onclick="lexDossierTalk(\''+id+'\')">Perguntar ao LEX sobre este processo</button></section></main>'+dockNav;const host=document.getElementById('content');if(host){document.body.classList.add('lex-commercial');host.innerHTML=body}}
 window.lexDossierTimeline=timeline;window.lexDossierBrDate=brDate;
-window.lexDossierOpen=id=>{const p=byId(id);if(!p){window.lexProcessos?.();return}shell(p)};
+let aberta=null;
+// Voltar leva de onde a pessoa veio (setor, publicações, prazos ou processos), não sempre a Processos.
+window.lexDossierOpen=id=>{const p=byId(id??aberta);if(!p){window.lexProcessos?.();return}aberta=p.id;window.lexNavMarca?.('ficha');shell(p)};
 window.lexDossierFilter=function(btn,kind){document.querySelectorAll('.lex-dossier-filters button').forEach(x=>x.classList.remove('active'));btn?.classList.add('active');document.querySelectorAll('.lex-timeline-item').forEach(x=>{x.hidden=kind!=='tudo'&&x.dataset.kind!==kind})};
 window.lexDossierTalk=function(id){window.__lexDossierContext={case_id:String(id)};window.lexChat?.();setTimeout(()=>{const s=document.getElementById('lex-chat-process');if(s)s.value=String(id);const i=document.getElementById('lex-chat-input')||document.querySelector('.lex-chat-input textarea,.lex-chat-input input');if(i)i.placeholder='Pergunte sobre este processo'},80)};
 window.lexDossierAttach=function(id){const p=byId(id);if(typeof window.lexAttachProcess==='function')return window.lexAttachProcess(id);window.__lexDossierContext={case_id:String(id)};window.lexChat?.();setTimeout(()=>document.querySelector('[data-lex-attach],#lex-attach')?.click(),80);return p};
@@ -57,7 +59,7 @@ window.lexDossierDatajud=async function(id){
   try{const d=await lexApi('/api/escritorio/pje/processos',{method:'POST',body:JSON.stringify({processo_id:String(id)}),timeoutMs:90000});msg=d.mensagem||'Processo atualizado pelo PJe.'}
   catch(e){
    // Sem PJe não há atualização: Datajud tem atraso e não reflete o Diário.
-   if(/não configurado/i.test(String(e.message)))throw new Error('o PJe ainda não está ligado ao LEX. Configure o acesso e diga "teste o PJe".');
+   if(/não configurado/i.test(String(e.message)))throw new Error('o PJe ainda não está ligado ao LEX. As publicações chegam pelo Diário; o que falta em cada tribunal está em Diário e tribunais.');
    throw e;
   }
   if(typeof verificarESincronizar==='function')await verificarESincronizar();
@@ -67,6 +69,32 @@ window.lexDossierDatajud=async function(id){
  finally{if(btn&&document.body.contains(btn)){btn.disabled=false;btn.textContent=btn.dataset.label||'Atualizar no tribunal'}}
 };
 // Botões do dossiê pela mesma porta autenticada do resto do app (lexApi: endereço do servidor e login).
+// Procuração e declaração de hipossuficiência prontas para imprimir e assinar, com os dados da ficha. Sem IA.
+const CAMPOS_PAPEL=[['nome_completo','Nome completo'],['nacionalidade','Nacionalidade'],['estado_civil','Estado civil'],['profissao','Profissão'],['rg','RG'],['orgao_emissor','Órgão do RG (ex.: SSP/MG)'],['cpf','CPF'],['endereco','Endereço com cidade'],['cep','CEP']];
+window.lexDossierPapeis=function(id){
+ const p=byId(id);if(!p||typeof window.lexSheet!=='function')return;
+ const pj=p.tipo_pessoa==='PJ'||(p.cnpj&&!p.cpf),campos=pj?[['representante','Quem representa a empresa'],['endereco','Endereço da sede']]:CAMPOS_PAPEL,valor=k=>k==='nome_completo'?(p.nome_completo||p.cliente||''):(p[k]||'');
+ const s=window.lexSheet('Procuração e declaração');
+ s.body.innerHTML='<form class="lex-papeis"><p class="lex-sheet-lead">Confira os dados do cliente. O que ficar vazio sai em branco, para preencher à mão.</p>'
+  +campos.map(([k,r])=>'<label>'+esc(r)+'<input name="'+k+'" value="'+esc(valor(k))+'" autocomplete="off"></label>').join('')
+  +'<button type="submit" class="lex-sheet-main" data-tipo="procuracao">Baixar a procuração</button>'+(pj?'':'<button type="submit" data-tipo="hipossuficiencia">Baixar a declaração de hipossuficiência</button>')
+  +'<p class="lex-sheet-msg" role="status"></p></form>';
+ const form=s.body.querySelector('form'),msg=s.body.querySelector('.lex-sheet-msg');
+ form.addEventListener('submit',async ev=>{
+  ev.preventDefault();const b=ev.submitter||form.querySelector('button'),tipo=b.dataset.tipo,dados={};
+  for(const [k] of campos){const v=form.elements[k].value.trim();if(v&&v!==String(valor(k)))dados[k]=v}
+  b.disabled=true;msg.className='lex-sheet-msg';msg.textContent='Preparando…';
+  try{
+   const d=await lexApi('/api/escritorio/cadastro/documento',{method:'POST',body:JSON.stringify({processo_id:String(id),tipo,dados})});
+   Object.assign(p,d.processo||{});
+   const bytes=Uint8Array.from(atob(d.base64),c=>c.charCodeAt(0)),u=URL.createObjectURL(new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'})),a=document.createElement('a');
+   a.href=u;a.download=d.arquivo;a.click();setTimeout(()=>URL.revokeObjectURL(u),30000);
+   const branco=[...(d.faltam||[]),...(d.falta_escritorio||[])];
+   msg.textContent='Pronta: '+d.arquivo+'.'+(branco.length?' Em branco: '+branco.join(', ')+'.':'')+(d.avisos?.length?' '+d.avisos.join(' '):'');
+  }catch(e){msg.className='lex-sheet-msg lex-sheet-err';msg.textContent=e?.message||'Não consegui preparar agora.'}
+  finally{b.disabled=false}
+ });
+};
 window.lexDossierTask=async function(id){
  const say=(msg,kind)=>{if(typeof toast==='function')toast(msg,kind||'ok');else alert(msg)};
  if(typeof lexApi!=='function'){say('O servidor do LEX não respondeu.','alert');return null}

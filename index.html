@@ -3,7 +3,7 @@
 <head>
 <script src="lex-servidor.js?v=20261226a"></script>
 <script src="lib/workflow.js"></script>
-<script src="office-ui.js?v=20261227f"></script>
+<script src="office-ui.js?v=20261227l"></script>
 <link rel="stylesheet" href="office-ui.css">
   <!-- LEX v2 - Build 2026-04-22 21:20 -->
 <meta charset="UTF-8">
@@ -696,7 +696,7 @@ table{max-width:100%;}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-<script src="lib/calculo-divida.js?v=20261227f"></script>
+<script src="lib/calculo-divida.js?v=20261227l"></script>
 <script>
 // Configura worker do pdf.js apos CDN carregar
 (function(){
@@ -767,6 +767,9 @@ table{max-width:100%;}
     <button class="nav-btn" data-route="conversas" onclick="ir('conversas',this)"><span class="nav-icon" data-ic="conversas"></span> Conversas <span class="nav-conta" data-conta="conversas"></span></button>
     <button class="nav-btn" data-route="prazos" onclick="ir('prazos',this)"><span class="nav-icon" data-ic="prazos"></span> Prazos <span class="nav-conta" data-conta="prazos"></span></button>
     <button class="nav-btn" data-route="processos" onclick="ir('processos',this)"><span class="nav-icon" data-ic="processos"></span> Processos</button>
+    <button class="nav-btn" data-route="pedidos" onclick="ir('pedidos',this)"><span class="nav-icon" data-ic="anexar"></span> Pedidos</button>
+    <button class="nav-btn" data-route="setores" onclick="ir('setores',this)"><span class="nav-icon" data-ic="setores"></span> Setores</button>
+    <button class="nav-btn" data-route="agentes" onclick="ir('agentes',this)"><span class="nav-icon" data-ic="agentes"></span> Agentes</button>
     <div class="nav-section">Produção</div>
     <button class="nav-btn" data-route="peticao" onclick="ir('peticao',this)"><span class="nav-icon" data-ic="peticao"></span> Peças</button>
     <button class="nav-btn" data-route="pericia" onclick="ir('pericia',this)"><span class="nav-icon" data-ic="pericia"></span> Perícia</button>
@@ -787,7 +790,6 @@ table{max-width:100%;}
     </details>
     <details class="lex-nav-mais" data-admin="1">
       <summary class="nav-section" style="cursor:pointer;list-style:none">Configuração</summary>
-      <button class="nav-btn" data-route="escritorio" data-admin="1" onclick="ir('escritorio',this)"><span class="nav-icon" data-ic="escritorio"></span> Escritório</button>
       <button class="nav-btn" data-route="whatsapp" data-admin="1" id="lex-nav-whatsapp" onclick="ir('whatsapp',this)"><span class="nav-icon" data-ic="whatsapp"></span> Ajustes do WhatsApp</button>
       <button class="nav-btn" data-route="telegram" data-admin="1" onclick="ir('telegram',this)"><span class="nav-icon" data-ic="telegram"></span> Ajustes do Telegram</button>
       <button class="nav-btn" data-route="pje" data-admin="1" id="btn-pje" onclick="ir('pje',this)"><span class="nav-icon" data-ic="pje"></span> PJe e tribunais <span id="_pjeDot" class="nav-conta"></span></button>

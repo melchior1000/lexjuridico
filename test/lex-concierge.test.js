@@ -25,29 +25,31 @@ function engine(){
 
 test('concierge preserva banco processual, 9 setores e especialistas essenciais',()=>{
   const src=fs.readFileSync('lex2-coordinator-ui.js','utf8');
-  assert.match(src,/Partes, andamentos, prazos, documentos e histórico de cada caso/);
-  for(const setor of ['Recepção','Cadastro','Iniciais','Processos','Prazos','Peças','Perícia','Revisão','Concluídos'])assert.match(src,new RegExp(setor));
-  for(const agente of ['Roteador','Cadastrador / Autuação','Cobrador','Assessor','Jurídico judicial','Jurídico administrativo','Pesquisa decisória','Pericial','PJe','Coordenador','Redação','Revisão','Controladoria','Documental'])assert.ok(src.includes(agente),agente+' está ausente');
-  assert.match(src,/Os 14 especialistas do LEX/);
+  const T=require('../lib/setores-tela');
+  assert.deepEqual(T.SETORES.map(x=>x.nome),['Recepção','Cadastro','Iniciais','Processos','Prazos','Peças','Perícia','Revisão','Concluídos']);
+  // Os agentes da tela são os registrados no servidor, nem mais nem menos.
+  const bot=fs.readFileSync('bot.js','utf8'),nomes=[...bot.matchAll(/nome:\s*'([^']+)',\s*(?:\n\s*)?descricao:/g)].map(m=>m[1]).concat([...bot.matchAll(/super\(\); this\.nome='([^']+)'/g)].map(m=>m[1])).map(n=>n==='Cadastrador/Autuação'?'Cadastro':n);
+  assert.deepEqual(T.AGENTES.map(a=>a.nome).sort(),[...new Set(nomes)].sort());
   assert.match(src,/Análise do processo/);
   assert.match(src,/Perfil do julgador/);
   assert.match(src,/window\.lexChat=render/,'a conversa abre o LEX');
   assert.match(src,/window\.lexMais=settings/,'Mais vira infraestrutura, não carteira antiga');
 });
 
-test('sem crédito, tarefa de IA não é criada nem altera o processo',async()=>{
+test('sem crédito, a ordem fica guardada na fila e o processo não muda',async()=>{
   const old=process.env.LEX_AI_NO_CREDIT;process.env.LEX_AI_NO_CREDIT='1';
   try{
-    const db=store([{id:'p1',nome:'Caso',numero:'5001234-56.2026.8.13.0704',office_stage:'processos',status:'ATIVO'}]),eng=engine();
+    const db=store([{id:'p1',nome:'Caso',numero:'5001234-56.2026.8.13.0704',office_stage:'processos',status:'ATIVO'}]),{TaskEngine}=require('../lib/task-engine'),{memoria}=require('./apoio-memoria');
+    const eng=new TaskEngine({store:memoria(),processes:async()=>(await db.read()).processes,ai:async()=>{throw new Error('não pode chamar a IA')}});
     const out=await executeNaturalOfficeCommand({processStore:db,engine:eng},{
       text:'Faça a contestação do processo 5001234-56.2026.8.13.0704',profile:'admin'
     });
     assert.equal(out.handled,true);
-    assert.equal(out.result.status,'pausado_sem_credito');
-    assert.equal(eng.submitted.length,0);
+    assert.equal(out.result.status,'aguardando_ia');
+    assert.equal((await eng.list()).length,1);
     assert.equal(db.snapshot()[0].office_stage,'processos');
     assert.match(out.message,/sem crédito/i);
-    assert.match(out.message,/nada mudou no processo/i);
+    assert.match(out.message,/Guardei o pedido/);assert.match(out.message,/começa sozinho quando ela voltar/);
   }finally{if(old===undefined)delete process.env.LEX_AI_NO_CREDIT;else process.env.LEX_AI_NO_CREDIT=old}
 });
 
@@ -84,12 +86,12 @@ test('perfil do magistrado e jurisprudência explicam pausa por crédito sem err
   }finally{if(old===undefined)delete process.env.LEX_AI_NO_CREDIT;else process.env.LEX_AI_NO_CREDIT=old}
 });
 
-test('backend registra exatamente os 14 agentes exibidos pelo concierge',()=>{
+test('backend registra exatamente os 15 agentes exibidos pelo concierge',()=>{
   const bot=fs.readFileSync('bot.js','utf8');
   const regs=[...bot.matchAll(/Lex\.registrar\(new\s+(Agente\w+)\(\)\)/g)].map(m=>m[1]);
   assert.deepEqual(regs,[
     'AgenteRoteador','AgenteCadastrador','AgenteCobrador','AgenteAssessor','AgenteJudicial','AgenteAdministrativo',
-    'AgentePesquisaDecisoria','AgentePericial','AgentePJe','AgenteCoordenador','AgenteRedacao','AgenteRevisao',
+    'AgentePesquisaDecisoria','AgentePericial','AgenteTributario','AgentePJe','AgenteCoordenador','AgenteRedacao','AgenteRevisao',
     'AgenteControladoria','AgenteDocumental'
   ]);
 });

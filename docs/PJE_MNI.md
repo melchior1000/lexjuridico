@@ -1,32 +1,65 @@
-# PJe no LEX — integração oficial pelo MNI
+# Ligação com os tribunais (PJe e eproc)
 
-## O que faz
+## O que o LEX pede ao tribunal
 
-| Ação | Operação MNI | Dá ciência? | Quem dispara |
+| Ação | Operação MNI | Dá ciência? | De fábrica |
 |---|---|---|---|
-| Vigiar expedientes (intimação, citação, notificação, vista) | `consultarAvisosPendentes` | **Não** | Automático, a cada 2 h (6h–22h) |
-| Ver cabeçalho e movimentos de um processo | `consultarProcesso` com `incluirDocumentos=false` | **Não** | Sob demanda |
-| Abrir o teor de um expediente | `consultarTeorComunicacao` | **Sim — o prazo começa** | Só o advogado, com `CONFIRMO CIENCIA SIGLA ID` |
+| Ver a lista de intimações pendentes | `consultarAvisosPendentes` | Traz só a lista, sem o texto. O MNI trata o teor em outra operação | Única usada |
+| Ler cabeçalho e movimentos | `consultarProcesso` com `incluirDocumentos=false` | Nenhuma fonte oficial conferida garante que não. O acesso à íntegra vale como vista pessoal (Lei 11.419/2006, art. 9º, §1º) | **Desligada** (`PJE_MNI_LER_PROCESSO=1` liga) |
+| Abrir o texto da intimação | `consultarTeorComunicacao` | **Sim** (Lei 11.419/2006, art. 5º, §1º) | **Desligada** (`PJE_MNI_ABRIR_TEOR=1` liga; mesmo ligada, só o advogado, com a frase exata) |
 
-Para cada expediente, o LEX guarda tribunal, número do aviso, tipo, data de envio, processo (casado pelo CNJ exato) e a **data da ciência tácita**. Se ninguém abrir o expediente em 10 dias corridos do envio, o sistema do tribunal registra a ciência sozinho às 23:59:59 do 10º dia (Lei 11.419/2006, art. 5º, §3º). O prazo tem como marco o dia útil seguinte à consulta ou ao fim desses 10 dias (CPC, art. 231, V).
+As duas desligadas só voltam com decisão expressa do advogado e, para a leitura do processo, com resposta escrita do tribunal. A tela não promete que "consultar não dá ciência".
 
-Expediente novo gera aviso no Telegram e no WhatsApp do titular. Expediente que sai da lista sem ter sido aberto pelo LEX vira `nao_listado`: ele pode ter sido aberto em outro lugar ou ter tido ciência tácita, e **nunca é tratado como resolvido**.
+O prazo do advogado conta da publicação no DJEN (Res. CNJ 455/2022, art. 11, §3º, redação da Res. 569/2024). A lista do tribunal é complemento.
+
+## O advogado liga na tela
+
+Mais, **Diário e tribunais**. Cada tribunal aparece como *Falta o tribunal*, *Pronto para ligar*, *Ligado* ou *Parado*. O botão Ligar só existe em tribunal liberado (abaixo). Quem preenche CPF e senha é o próprio advogado.
+
+- **Teste antes de guardar:** o LEX pede a lista ao tribunal. Se for recusado, nada é guardado. Duas recusas em uma hora travam novas tentativas, para não bloquear o acesso dele.
+- **Cofre:** CPF e senha vão ao banco cifrados (AES-256-GCM, registro `lex_acesso_tribunal`). A chave é derivada de `LEX_COFRE_KEY` ou, na falta, de `SUPABASE_KEY`, que só existem no servidor. Trocar essa chave invalida o acesso guardado: o LEX para e pede para apagar e ligar de novo.
+- **Nunca voltam:** CPF e senha não aparecem em tela, resposta, registro nem mensagem de erro.
+- **Parar e apagar:** parar suspende a leitura; apagar tira o CPF e a senha do banco.
+- **Senha recusada depois:** o LEX para na hora e avisa.
+
+## Liberar um tribunal
+
+Nenhum vem liberado. Antes, ter a resposta **escrita** do tribunal de que aceita a consulta de escritório de advocacia com a credencial do advogado, e o endereço oficial. Então gravar em `configuracoes`, chave `lex_tribunais_liberados`:
+
+```json
+{"itens":{"SIGLA":{"endereco":"https://endereco-oficial.jus.br/...","prova":"documento e data","em":"AAAA-MM-DD"}}}
+```
+
+Só vale endereço HTTPS em `.jus.br`. Tirar a sigla do registro para a leitura.
+
+### O que cada tribunal diz (conferido em 27/12/2026)
+
+| Tribunal | Situação |
+|---|---|
+| TRF6 | Portal do MNI 2.2.3: pedido por ofício do órgão, com IP, e senha própria de integração. O termo de uso, que alcança o eproc, veda robô sem autorização e diz que a credencial é pessoal e intransferível. **A senha do advogado não serve.** |
+| TRF1 | A página oficial não abriu para leitura. Guia técnico de terceiro diz que a liberação é por IP e não atende pessoa física. **Falta confirmar.** |
+| TJMG | A página do MNI cita escritórios de advocacia, com certificado ICP-Brasil. No eproc (Portaria Conjunta 1720/2025) só órgão público pede integração. O PJe está sendo trocado pelo eproc até 23/04/2027. |
+| TJDFT | As perguntas frequentes falam de sistemas de outros órgãos. Nada sobre escritório particular. **Falta confirmar.** |
+| TJGO | O endereço do MNI é público no Projudi, sem condições escritas. **Falta confirmar.** |
+| TJSP | Só fonte de terceiro. **Falta confirmar.** |
 
 ## Pelo WhatsApp/Telegram
 
 - "intimações do PJe" / "tem expediente pendente?" — lista com a data da ciência tácita.
 - "tem intimação nova?" — DJEN e PJe juntos.
-- "abrir intimação TJMG #123" — o LEX avisa que abrir dá ciência e pede a frase exata.
-- "CONFIRMO CIENCIA TJMG 123" — abre o teor, grava o texto, registra o andamento no processo e informa que o prazo começou. Só perfil advogado/admin. A autorização vale 10 minutos e só para aquele aviso.
+- Só com `PJE_MNI_ABRIR_TEOR=1`: "abrir intimação TJMG #123" — o LEX avisa que abrir dá ciência e pede a frase exata.
+- "CONFIRMO CIENCIA TJMG 123" — abre o teor, grava o texto, registra o andamento no processo e informa que o prazo do advogado conta do DJEN. Só perfil advogado/admin. A autorização vale 10 minutos e só para aquele aviso.
 - O bom dia inclui o total de expedientes e a próxima ciência tácita.
 
-## Configuração (por escritório)
+## Configuração antiga, pelo servidor
+
+Continua valendo para credencial institucional. Para a senha do próprio advogado, usar a tela.
 
 Ver `config/lex.env.example`: `PJE_MNI_TRIBUNAIS`, `PJE_MNI_CPF`, `PJE_MNI_SENHA` e, se o tribunal exigir TLS mútuo, `PJE_MNI_PFX_BASE64`/`PJE_MNI_PFX_SENHA`.
 
 - O endereço tem que ser HTTPS em domínio `.jus.br`, para a senha não ser enviada a outro servidor.
 - Senha e certificado nunca aparecem em log, erro ou resposta.
-- `npm run status:integracoes -- --live` testa o acesso em cada tribunal com `consultarAvisosPendentes`, que só lista e não dá ciência.
+- `npm run status:integracoes -- --live` testa o acesso em cada tribunal com `consultarAvisosPendentes`, que traz só a lista.
 - `GET /api/escritorio/pje/avisos` lista os expedientes para a interface. `POST /api/escritorio/pje/sincronizar` força uma leitura (advogado/admin).
 
 ### TRF6 / eproc: credencial MNI não é login pessoal
@@ -48,7 +81,7 @@ Fonte oficial: portal do TRF6, “Modelo Nacional de Interoperabilidade - Integr
 2. **Namespaces e endereço** seguem a versão 2.2.2 publicada pelo CNJ. Se o WSDL do tribunal divergir, ajustar `PJE_MNI_NS_SERVICO`/`PJE_MNI_NS_TIPOS`. O parser não depende de prefixo.
 3. O ambiente de desenvolvimento não alcança `*.jus.br`. Os testes usam respostas no formato do MNI 2.2.2, e a primeira leitura real precisa ser feita com o advogado, conferindo a lista no painel do PJe.
 4. **Protocolo/peticionamento** (`entregarManifestacaoProcessual`) não foi implementado de propósito: exige assinatura com certificado e revisão humana.
-5. Credenciais hoje são por implantação (variáveis de ambiente). No SaaS com vários escritórios, mover para cofre de segredos por escritório.
+5. O cofre da tela é por instalação. Com vários escritórios na mesma instalação, separar por escritório.
 
 ## Fontes
 
@@ -58,9 +91,11 @@ Fonte oficial: portal do TRF6, “Modelo Nacional de Interoperabilidade - Integr
 
 ## Atualizar a carteira (andamentos e partes)
 
+Só com `PJE_MNI_LER_PROCESSO=1`. Desligado, o LEX explica o motivo e segue pelo Diário.
+
 - Pelo WhatsApp/Telegram/web: "atualize meus processos" (toda a carteira) ou "atualize o processo da Maria" / CNJ.
 - Botão "Atualizar do tribunal" na tela do processo (usa PJe; sem PJe conectado, Datajud, que não traz partes).
 - Automático: uma vez por dia, na primeira ronda da vigia a partir das 6h; andamentos novos geram aviso.
-- Usa `consultarProcesso` com `incluirDocumentos=false` (não dá ciência). Tribunal deduzido do CNJ (J.TR): 8.13=TJMG, 8.26=TJSP, 4.06=TRF6 etc.
+- Usa `consultarProcesso` com `incluirDocumentos=false`. Tribunal deduzido do CNJ (J.TR): 8.13=TJMG, 8.26=TJSP, 4.06=TRF6 etc.
 - Campo número com vários autos ("6002060-50... / Embargos 6002846-94...") atualiza todos; campo que começa com texto ("A confirmar — vinculado a...") não atualiza, porque o número citado é de outro processo.
 - O relatório diz o que não foi atualizado e por quê: sem CNJ, tribunal não conectado, falha do tribunal.

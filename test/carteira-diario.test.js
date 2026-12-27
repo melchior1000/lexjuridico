@@ -103,3 +103,15 @@ test('resumo da manhã: curto, com o que vence antes, o que está sem o dia e o 
   const p=await C.montarPainel(novoDiario({total:428,hoje}).deps,{now}),t=C.resumoDaManha(p);
   assert.ok(t.length<900,t.length);assert.match(t,/Perícia marcada/);assert.match(t,/Sem o dia no Diário: \d+ perícias/);assert.match(t,/leitura automática/);assert.doesNotMatch(t,/[\u{1F000}-\u{1FAFF}]/u);
 });
+
+test('cliente é quem o advogado representa, não o banco que comprou o crédito nem o instituto do outro lado',()=>{
+  const base={numero_oab:'100001',uf_oab:'MG',advogados:[{advogado:{nome:'ANA MODELO DIAS',numero_oab:'100001',uf_oab:'MG'}}]};
+  const c=(destinatarios,texto)=>C.clienteDe({...base,destinatarios,texto});
+  assert.equal(c([{nome:'1. INSTITUTO DE GESTAO PREVIDENCIARIA DO ESTADO EXEMPLO (AGRAVANTE)',polo:'A'},{nome:'2. BETO MODELO (AGRAVADO)',polo:'P'}],'AGRAVANTE : INSTITUTO DE GESTAO PREVIDENCIARIA DO ESTADO EXEMPLO ADVOGADO : CARLOS EXEMPLO AGRAVADO : BETO MODELO ADVOGADO : ANA MODELO DIAS').nome,'Beto Modelo');
+  assert.equal(c([{nome:'BANCO EXEMPLO DE INVESTIMENTOS SA',polo:'A'}],'POLO ATIVO: BETO MODELO REPRESENTANTES POLO ATIVO: ANA MODELO DIAS - MG100001 POLO PASSIVO: INSS').nome,'Beto Modelo');
+  assert.equal(c([{nome:'CREDITO II FUNDO DE INVESTIMENTO EM DIREITOS CREDITORIOS',polo:'A'}],'AUTOR: CREDITO II').nome,null);
+  assert.equal(c([{nome:'CARLA HERDEIRA MODELO',polo:'A'}],'POLO ATIVO: BETO MODELO REPRESENTANTES POLO ATIVO: ANA MODELO DIAS').nome,'Carla Herdeira Modelo','herdeiro habilitado segue sendo o destinatário');
+  assert.equal(c([{nome:'BETO MODELO',polo:'A'},{nome:'CARLA MODELO',polo:'P'}],'AUTOR : BETO MODELO ADVOGADO(A) : DIOGO EXEMPLO (OAB MG1) RÉU : CARLA MODELO ADVOGADO(A) : ANA MODELO DIAS (OAB MG100001)').nome,'Carla Modelo');
+  assert.equal(C.nomeBonito('BETO MODELO REGISTRADO(A) CIVILMENTE COMO BETO MODELO'),'Beto Modelo');
+  assert.equal(c([{nome:'R',polo:'A'}],'PROCESSO EM SEGREDO DE JUSTIÇA').segredo,true);
+});

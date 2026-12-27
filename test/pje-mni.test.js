@@ -45,6 +45,8 @@ function processStore(rows){
   let data=structuredClone(rows);
   return{async read(){return{processes:structuredClone(data)}},async mutate(fn,actor){const draft=structuredClone(data);const value=fn(draft);data=draft;return{value}},snapshot:()=>data};
 }
+// Abrir o teor e ler o processo vêm desligados de fábrica; estes testes ligam as duas de propósito.
+const LIGADAS={...ENV,PJE_MNI_ABRIR_TEOR:'1',PJE_MNI_LER_PROCESSO:'1'};
 
 test('configuração exige HTTPS .jus.br e não aceita tribunal repetido',()=>{
   assert.deepEqual(Mni.parseTribunais(ENV.PJE_MNI_TRIBUNAIS).map(t=>t.sigla),['TJMG','TRF1']);
@@ -62,7 +64,9 @@ test('envelope escapa a senha e consulta de processo nunca pede documentos',asyn
   assert.match(xml,/<tip:senhaConsultante>s&amp;nh&lt;a&gt;&quot;x<\/tip:senhaConsultante>/);
   assert.match(xml,/xmlns:ser="http:\/\/www\.cnj\.jus\.br\/servico-intercomunicacao-2\.2\.2\/"/);
   const send=fakeTransport({consultarProcesso:'<Envelope><Body><consultarProcessoResposta><sucesso>true</sucesso><processo><dadosBasicos numero="'+CNJ_D+'"/><movimento dataHora="20260920101500" identificadorMovimento="1"><movimentoLocal descricao="Juntada de petição"/></movimento></processo></consultarProcessoResposta></Body></Envelope>'});
-  const client=Mni.createMniClient(Mni.mniConfig(ENV),{transport:send});
+  await assert.rejects(Mni.createMniClient(Mni.mniConfig(ENV),{transport:send}).consultarProcesso('TJMG',CNJ),e=>e.code==='processo_fora');
+  assert.equal(send.calls.length,0,'desligada, nem chama o tribunal');
+  const client=Mni.createMniClient(Mni.mniConfig(LIGADAS),{transport:send});
   const out=await client.consultarProcesso('TJMG',CNJ);
   assert.match(send.calls[0].xml,/<tip:incluirDocumentos>false<\/tip:incluirDocumentos>/);
   assert.equal(out.movimentos[0].descricao,'Juntada de petição');
@@ -91,8 +95,9 @@ test('falhas do tribunal falham fechado e não vazam a senha',async()=>{
 
 test('abrir teor (dá ciência) exige autorização do advogado para aquele aviso',async()=>{
   const send=fakeTransport({consultarTeorComunicacao:teorXml('Intime-se.')});
-  const client=Mni.createMniClient(Mni.mniConfig(ENV),{transport:send});
   const now=new Date().toISOString();
+  await assert.rejects(Mni.createMniClient(Mni.mniConfig(ENV),{transport:send}).consultarTeorComunicacao('TJMG',{cnj:CNJ,idAviso:'1'},{confirmado:true,sigla:'TJMG',id_aviso:'1',perfil:'advogado',em:now}),e=>e.code==='teor_fora');
+  const client=Mni.createMniClient(Mni.mniConfig(LIGADAS),{transport:send});
   await assert.rejects(client.consultarTeorComunicacao('TJMG',{cnj:CNJ,idAviso:'1'}),e=>e.code==='sem_autorizacao');
   await assert.rejects(client.consultarTeorComunicacao('TJMG',{cnj:CNJ,idAviso:'1'},{confirmado:true,sigla:'TJMG',id_aviso:'2',perfil:'advogado',em:now}),e=>e.code==='sem_autorizacao');
   await assert.rejects(client.consultarTeorComunicacao('TJMG',{cnj:CNJ,idAviso:'1'},{confirmado:true,sigla:'TJMG',id_aviso:'1',perfil:'secretaria',em:now}),e=>e.code==='sem_autorizacao');
@@ -138,8 +143,8 @@ test('vigia grava, casa CNJ, marca órfão e NUNCA abre teor',async()=>{
   assert.ok(send.calls.every(c=>c.op==='consultarAvisosPendentes'));
 });
 
-function pjeDeps(records,store,send,{configured=true}={}){
-  const monitor=Monitor.createPjeMonitor({records,processStore:store,env:configured?ENV:{},transport:send,now:()=>new Date('2026-09-24T13:00:00Z')});
+function pjeDeps(records,store,send,{configured=true,env=ENV}={}){
+  const monitor=Monitor.createPjeMonitor({records,processStore:store,env:configured?env:{},transport:send,now:()=>new Date('2026-09-24T13:00:00Z')});
   return{processStore:store,records,engine:{async list(){return[]},async submit(){throw new Error('não')}},receptionStore:{async list(){return[]}},pje:monitor,log:()=>{}};
 }
 const say=(deps,text,profile='advogado')=>executeNaturalOfficeCommand(deps,{text,profile,now:new Date('2026-09-24T13:00:00Z')});
@@ -150,8 +155,12 @@ test('pelo WhatsApp: listar, pedir abertura (confirmação) e confirmar ciência
   fakeTransport(()=>null);
   const responses={consultarAvisosPendentes:avisosXml([{id:'1',data:'20260920101500',cnj:CNJ_D}]),consultarTeorComunicacao:teorXml('Fica a parte intimada para contestar.')};
   const transport=fakeTransport(responses);
-  const deps=pjeDeps(records,store,transport);
+  const deps=pjeDeps(records,store,transport,{env:LIGADAS});
   await Monitor.syncPjeAvisos({client:deps.pje.client,records,processStore:store,now:new Date('2026-09-24T13:00:00Z')});
+  const fabrica=pjeDeps(records,store,transport);
+  for(const t of ['abrir intimação TJMG #1','CONFIRMO CIENCIA TJMG 1'])assert.match((await say(fabrica,t)).message,/não abre o texto da intimação no tribunal, porque isso dá ciência/);
+  assert.doesNotMatch((await say(fabrica,'intimações do PJe')).message,/abrir intimação TRIBUNAL/);
+  assert.ok(!transport.calls.some(c=>c.op==='consultarTeorComunicacao'),'de fábrica, nada abre');
 
   const list=await say(deps,'intimações do PJe');
   assert.match(list.message,/2 expediente\(s\) pendente\(s\) no PJe/,'mesmo número de aviso em dois tribunais');
@@ -193,7 +202,7 @@ test('"tem intimação nova?" junta DJEN e PJe; sem configuração, avisa com cl
   assert.match(out.message,/processo não cadastrado no LEX/);
   const off=pjeDeps(memoryRecords(),store,transport,{configured:false});
   const msg=await say(off,'intimações do PJe');
-  assert.match(msg.message,/ainda não está conectado/);
+  assert.match(msg.message,/ainda não está ligado ao PJe nem ao eproc/);
 });
 
 test('vigia avisa expedientes novos uma vez e respeita o horário',async()=>{
@@ -211,7 +220,8 @@ test('vigia avisa expedientes novos uma vez e respeita o horário',async()=>{
 test('teste do PJe explica em português por que não conectou',async()=>{
   const M=require('../lib/pje-mni');
   const off=await M.diagnoseMni(null,{configurado:false,faltando:['PJE_MNI_SENHA']});
-  assert.match(M.diagnoseMessage(off),/integração judicial ainda não está completa: faltam PJE_MNI_SENHA/);
+  assert.match(M.diagnoseMessage(off),/ainda não está ligado ao PJe nem ao eproc/);
+  assert.doesNotMatch(M.diagnoseMessage(off),/PJE_MNI/,'nome de variável não aparece para quem usa');
   const client={tribunais:()=>['TJMG','TRF6'],async consultarAvisosPendentes(s){if(s==='TJMG')return{avisos:[{},{}]};throw new M.MniError('autenticacao','Tribunal recusou a consulta: usuário inválido')}};
   const d=await M.diagnoseMni(client,{configurado:true});
   assert.equal(d.ok,false);
@@ -278,7 +288,7 @@ test('PJe: mensagens dizem que o prazo do advogado conta do DJEN, não da abertu
   const records=memoryRecords();
   const store=processStore([{id:'p1',nome:'Maria Silva x Banco',numero:CNJ,andamentos:[]}]);
   const transport=fakeTransport({consultarAvisosPendentes:avisosXml([{id:'1',data:'20260920101500',cnj:CNJ_D}]),consultarTeorComunicacao:teorXml('Fica a parte intimada.')});
-  const deps=pjeDeps(records,store,transport);
+  const deps=pjeDeps(records,store,transport,{env:LIGADAS});
   await Monitor.syncPjeAvisos({client:deps.pje.client,records,processStore:store,now:new Date('2026-09-24T13:00:00Z')});
   const list=await say(deps,'intimações do PJe');
   const ask=await say(deps,'abrir intimação TJMG #1');

@@ -69,7 +69,7 @@ function desenhar(){
   const chips=Object.keys(NOMES).map(g=>'<button type="button" role="tab" aria-selected="'+(g===grupo&&!busca)+'" class="'+(g===grupo&&!busca?'on':'')+'" data-grupo="'+g+'">'+NOMES[g]+' <b>'+(D.grupos[g]?.length||0)+'</b></button>').join('');
   $('#lex-fz-grupos').innerHTML=chips;
   const c=D.correr||{},sem=(c.pericias||0)+(c.audiencias||0);
-  $('#lex-fz-topo').innerHTML=sem&&grupo!=='abrir'&&!busca?'<div class="lex-pub-estado falta"><span>'+[c.pericias?n(c.pericias,'perícia','perícias'):'',c.audiencias?n(c.audiencias,'audiência','audiências'):''].filter(Boolean).join(' e ')+'. Falta ver o dia no processo: o Diário não trouxe. Quem falta à perícia pode perder o processo.</span><button type="button" class="lex-btn" data-grupo="abrir">Ver</button></div>':'';
+  $('#lex-fz-topo').innerHTML=(busca?'':nomeAviso())+(sem&&grupo!=='abrir'&&!busca?'<div class="lex-pub-estado falta"><span>'+[c.pericias?n(c.pericias,'perícia','perícias'):'',c.audiencias?n(c.audiencias,'audiência','audiências'):''].filter(Boolean).join(' e ')+'. Falta ver o dia no processo: o Diário não trouxe. Quem falta à perícia pode perder o processo.</span><button type="button" class="lex-btn" data-grupo="abrir">Ver</button></div>':'');
   const l=lista(),podeLote=grupo==='ciencia'||grupo==='conferir'||grupo==='tribunal';
   $('#lex-fz-dica').innerHTML=busca?'':'<p>'+DICAS[grupo]+'</p>'+(grupo==='ciencia'&&l.length?'<button type="button" class="lex-btn" data-lote="todas">Marcar '+n(l.length,'aviso como lido','avisos como lidos')+'</button>':podeLote&&l.length>1?'<button type="button" class="lex-btn" data-lote="escolher">'+(escolhendo?'Parar de escolher':'Marcar vários')+'</button>':'');
   box.innerHTML=listaHtml();barra();vigiar();
@@ -87,9 +87,10 @@ function vigiar(){
 }
 const achar=k=>Object.values(D?.grupos||{}).flat().find(x=>x.k===k);
 function tirar(ks){for(const g of Object.keys(D.grupos))D.grupos[g]=D.grupos[g].filter(x=>!ks.has(x.k))}
-function avisar(texto,desfazer){
+// Com uma folha aberta, o aviso entra na folha: atrás dela o "Desfazer" não dava para tocar.
+function avisar(texto,desfazer,folha){
   $('.lex-fz-barra')?.remove();const b=document.createElement('div');b.className='lex-fz-barra';b.setAttribute('role','status');b.dataset.desfazer='1';
-  b.innerHTML='<span>'+esc(texto)+'</span>'+(desfazer?'<button type="button" class="lex-btn" data-desfazer>Desfazer</button>':'');document.body.appendChild(b);
+  b.innerHTML='<span>'+esc(texto)+'</span>'+(desfazer?'<button type="button" class="lex-btn" data-desfazer>Desfazer</button>':'');(folha?.isConnected?folha:document.body).appendChild(b);
   b.querySelector('[data-desfazer]')?.addEventListener('click',async e=>{e.target.disabled=true;try{await desfazer();b.remove()}catch(err){b.querySelector('span').textContent=err?.message||'Não consegui desfazer.';e.target.disabled=false}});
   clearTimeout(ultima);ultima=setTimeout(()=>{if(b.dataset.desfazer)b.remove()},12000);
 }
@@ -278,7 +279,7 @@ function abrirProc(c,p,acao){
 }
 function clDesenhar(){
   const box=$('#lex-cl-lista');if(!box||!D)return;const t=D.totais,l=clAchados();
-  $('#lex-cl-topo').innerHTML='<p class="lex-fz-conta"><b>'+n(t.clientes,'cliente','clientes')+'</b>'+(t.casos?' e '+n(t.casos,'caso do escritório','casos do escritório'):'')+', '+n(t.processos,'processo','processos')+'.'+(clBusca&&buscaOab()?' Todos os do Diário vêm da OAB '+esc(buscaOab().oab)+'.':'')+'</p>'+antigoHtml()
+  $('#lex-cl-topo').innerHTML=(clBusca?'':nomeAviso())+'<p class="lex-fz-conta"><b>'+n(t.clientes,'cliente','clientes')+'</b>'+(t.casos?' e '+n(t.casos,'caso do escritório','casos do escritório'):'')+', '+n(t.processos,'processo','processos')+'.'+(clBusca&&buscaOab()?' Todos os do Diário vêm da OAB '+esc(buscaOab().oab)+'.':'')+'</p>'+antigoHtml()
     +(t.sem_ficha?'<div class="lex-pub-estado falta"><span>'+n(t.sem_ficha,'processo do Diário ainda não tem ficha','processos do Diário ainda não têm ficha')+'. Com a ficha, prazo, documento e conversa ficam guardados no processo.</span><button type="button" class="lex-btn principal" data-cl="criar">Criar as fichas</button></div>'
      :D.criacao?'<div class="lex-pub-estado"><span>'+n(D.criacao.total,'ficha criada','fichas criadas')+' a partir do Diário em '+esc(br(String(D.criacao.em).slice(0,10)))+'.</span><button type="button" class="lex-btn" data-cl="desfazer">Desfazer</button></div>':'');
   const aberto=letras(clBusca)&&l.length<=3; // achou o caso: mostra os processos dele ali mesmo
@@ -301,6 +302,43 @@ function fichaCliente(c){
       try{await api('/api/contatos',{nome:c.nome,telefone:d});c.telefone=d;c.falta=c.falta.filter(f=>f!=='telefone');for(const y of Object.values(D.grupos).flat())if(y.cliente_chave===c.chave)y.telefone=d;msg.textContent='Guardado.';clDesenhar()}catch(err){msg.textContent=(err?.message||'Não consegui guardar')+'.'}}
   });
 }
+// ---- Achados pelo nome do advogado: o LEX não sabe se é ele ou alguém com o mesmo nome. A pessoa diz. ----
+function nomeAviso(){
+  const c=D?.confirmar;if(!c)return'';if(c.erro)return'<div class="lex-pub-estado falta"><span>'+esc(c.erro)+'</span></div>';
+  return c.total?'<div class="lex-pub-estado falta"><span>'+n(c.total,'processo saiu','processos saíram')+' com o nome do advogado e o LEX não conhece. '+(c.total===1?'É nosso?':'São nossos?')+'</span><button type="button" class="lex-btn" data-nomes="abrir">Conferir</button></div>':'';
+}
+function folhaNomes(){
+  const s=window.lexSheet('São nossos?');s.el.classList.add('larga');let limite=PASSO;
+  const mostrar=()=>{
+    const l=D?.confirmar?.itens||[];if(!l.length){s.body.innerHTML='<p class="lex-vazio">Tudo conferido.</p>';return}
+    // Junta pela inscrição que o Diário mostrou: confirmada uma, dá para confirmar as outras dela de uma vez.
+    const por=new Map();for(const x of l){const k=[x.advogado||'Sem nome',x.inscricao?'OAB '+x.inscricao:'sem OAB'].join(', '),v=por.get(k)||[];v.push(x);por.set(k,v)}
+    let q=0,html='<p class="lex-sheet-lead">O Diário mostrou o nome do advogado nestes processos. Pode ser outra inscrição dele ou alguém com o mesmo nome. O que for nosso ganha ficha.</p>';
+    for(const [k,v] of por){
+      if(q>=limite)break;
+      html+='<h2 class="lex-fz-dia">'+esc(k)+'<em>'+v.length+'</em></h2>'+(v.length>1?'<div class="lex-diario-acoes"><button type="button" class="ghost" data-nm="nosso" data-c="'+esc(v.map(x=>x.cnj).join(','))+'">Os '+v.length+' são nossos</button><button type="button" class="ghost" data-nm="nao" data-c="'+esc(v.map(x=>x.cnj).join(','))+'">Nenhum é nosso</button></div>':'');
+      for(const x of v){if(q++>=limite)break;
+        html+='<div class="lex-linha lex-cl-proc"><div class="cima"><b>'+esc(x.partes||'Partes não informadas')+'</b><span class="lado">'+(x.data?esc(br(x.data)):'saiu '+esc(br(x.ultima)))+'</span></div><span class="lex-cl-num">'+esc(x.numero)+'</span><small>'+esc([x.data?x.titulo:null,x.tribunal,x.vara,x.classe].filter(Boolean).join(' · '))+'</small>'
+          +'<div class="lex-diario-acoes"><button type="button" data-nm="nosso" data-c="'+esc(x.cnj)+'">É nosso</button><button type="button" class="ghost" data-nm="nao" data-c="'+esc(x.cnj)+'">Não é nosso</button><button type="button" class="ghost" data-nm="ler" data-id="'+esc(x.id)+'">Ler a publicação</button></div></div>'}
+    }
+    s.body.innerHTML=html+(l.length>limite?'<div class="lex-mais-lista"><button type="button" data-nm="mais">Mostrar mais</button><span>'+limite+' de '+l.length+'</span></div>':'')+'<p class="lex-sheet-msg" role="status" aria-live="polite"></p>';
+  };
+  mostrar();
+  s.body.addEventListener('click',async e=>{
+    const b=e.target.closest('[data-nm]');if(!b)return;const a=b.dataset.nm,msg=s.body.querySelector('.lex-sheet-msg');
+    if(a==='mais'){limite+=PASSO;return mostrar()}
+    if(a==='ler'){s.close();return folhaLer({ids:[b.dataset.id],soLer:true})}
+    const cnjs=b.dataset.c.split(','),enviar=(l,decisao)=>api('/api/escritorio/carteira/diario',{acao:'confirmar_nome',cnjs:l,decisao});
+    s.body.querySelectorAll('button').forEach(x=>x.disabled=true);msg.textContent=a==='nosso'?'Criando '+n(cnjs.length,'ficha','fichas')+'.':'Guardando.';
+    try{
+      let criados=0;for(let i=0;i<cnjs.length;i+=200)criados+=Number((await enviar(cnjs.slice(i,i+200),a)).criados||0);
+      await ler(true);if($('#lex-fz-lista'))desenhar();if($('#lex-cl-lista'))clDesenhar();mostrar();
+      avisar(a==='nosso'?n(criados,'ficha criada','fichas criadas')+'.':n(cnjs.length,'processo saiu da lista','processos saíram da lista')+'.',a==='nao'?async()=>{for(let i=0;i<cnjs.length;i+=200)await enviar(cnjs.slice(i,i+200),'voltar');await ler(true);if($('#lex-fz-lista'))desenhar();if($('#lex-cl-lista'))clDesenhar();mostrar()}:null,s.el);
+      if(a==='nosso'&&typeof verificarESincronizar==='function')Promise.resolve(verificarESincronizar()).catch(()=>{});
+    }catch(err){mostrar();const m=s.body.querySelector('.lex-sheet-msg');if(m){m.className='lex-sheet-msg lex-sheet-err';m.textContent=(err?.message||'O servidor não confirmou')+'. Nada mudou.'}}
+  });
+}
+document.addEventListener('click',e=>{if(e.target.closest?.('[data-nomes="abrir"]')&&D)folhaNomes()});
 function folhaCriar(){
   const t=D.totais,s=window.lexSheet('Criar as fichas');
   s.body.innerHTML='<p class="lex-sheet-lead">O LEX cria '+n(t.sem_ficha,'ficha','fichas')+' com número, cliente, vara e publicações do Diário. '+(t.cadastrados?n(t.cadastrados,'processo já cadastrado fica como está','processos já cadastrados ficam como estão')+' e nenhum é repetido. ':'')+'Telefone e CPF ficam marcados como faltando.</p><p class="lex-sheet-lead">Dá para desfazer: sai só a ficha em que ninguém mexeu.</p><p class="lex-sheet-msg" role="status"></p><button type="button" class="lex-sheet-main">Criar '+n(t.sem_ficha,'ficha','fichas')+'</button>';
@@ -311,8 +349,8 @@ function folhaCriar(){
 function antigoHtml(){
   const a=D?.antigo;
   // A carteira nunca pode parecer completa sem ser: diz desde quando o Diário foi lido.
-  if(!a)return D?.desde?'<p class="lex-fz-dica">Processos achados no Diário desde '+esc(brAno(D.desde))+'. O que não saiu de lá para cá, ou corre em sigilo, só aparece se for cadastrado.</p>':'';
-  if(['pedido','em_andamento','lido'].includes(a.status))return'<div class="lex-pub-estado"><span>Lendo os meses anteriores do Diário pela OAB'+(a.lido_desde?': já chegou a '+esc(brAno(a.lido_desde)):'')+'. Os processos entram aqui quando terminar.</span></div>';
+  if(!a)return D?.desde?'<p class="lex-fz-conta">Processos achados no Diário desde '+esc(brAno(D.desde))+'. O que não saiu de lá para cá, ou corre em sigilo, só aparece se for cadastrado.</p>':'';
+  if(['pedido','em_andamento','lido'].includes(a.status))return'<div class="lex-pub-estado"><span>Lendo os meses anteriores do Diário'+(a.lido_desde?': já chegou a '+esc(brAno(a.lido_desde)):'')+'. Os processos entram aqui quando terminar.</span></div>';
   if(a.status!=='feito')return'';
   return'<div class="lex-pub-estado'+(a.nao_lidas?' falta':'')+'"><span>O Diário foi lido desde '+esc(brAno(a.lido_desde))+(a.nao_lidas?', menos '+n(a.nao_lidas,'semana que ele não entregou','semanas que ele não entregou'):'')+'. Processo sem publicação nesse período, ou em sigilo, só aparece se for cadastrado.</span></div>';
 }

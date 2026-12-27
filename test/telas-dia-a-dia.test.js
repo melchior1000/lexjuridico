@@ -54,8 +54,8 @@ test('Mais: todas as telas do roteador, sem repetição; as de administrador só
     assert.ok(rotas.length>=15,'leu a tabela de rotas');await b.flush();b.ctx.lexNav={rotas};b.ctx.lexMais();return{h:b.host.innerHTML,rotas};
   };
   const a=await rodar(true);
-  for(const r of a.rotas){const n=a.h.split("ir('"+r.id+"')").length-1;assert.equal(n,['painel','lex','publicacoes','conversas','prazos'].includes(r.id)?0:1,r.id)}
-  assert.match(a.h,/Setores e especialistas/);assert.match(a.h,/abrirCentroDados\(\)/);
+  for(const r of a.rotas){const n=a.h.split("ir('"+r.id+"')").length-1;assert.equal(n,['painel','lex','publicacoes','conversas','prazos','setores'].includes(r.id)?0:1,r.id)}
+  assert.ok(a.h.indexOf('data-setores-grade')>0&&a.h.indexOf('data-setores-grade')<a.h.indexOf('Acompanhar'),'os setores vêm primeiro');assert.match(a.h,/abrirCentroDados\(\)/);
   const s=await rodar(false);
   for(const r of s.rotas.filter(x=>x.admin))assert.ok(!s.h.includes("ir('"+r.id+"')"),r.id+' não aparece para quem não é administrador');
 });

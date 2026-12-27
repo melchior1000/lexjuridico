@@ -8,60 +8,6 @@ function lexChatTecla(e){
 'use strict';
 const esc=v=>(globalThis.lexFixText||String)(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const procs=()=>{try{return typeof getProcs==='function'?(getProcs()||[]):[]}catch{return[]}};
-const LEX_SPECIALISTS=[
-  ['Roteador','Lê o pedido, acha o processo e encaminha.',false],
-  ['Cadastrador / Autuação','Organiza cliente, processo, documentos e dados faltantes.',false],
-  ['Cobrador','Acompanha tarefas e pendências até o fim.',false],
-  ['Assessor','Analisa o processo: situação, riscos, pontos fortes e fracos e próximos passos.',true],
-  ['Jurídico judicial','Processos judiciais, peças e providências.',true],
-  ['Jurídico administrativo','Processos em órgãos administrativos.',true],
-  ['Pesquisa decisória','Como o julgador decide, com as decisões lidas e os limites da amostra.',true],
-  ['Pericial','Cálculos, quesitos, pareceres e análise técnica.',true],
-  ['PJe','Número, partes, andamentos e expedientes no tribunal.',false],
-  ['Coordenador','Distribui os pedidos e acompanha a execução.',true],
-  ['Redação','Escreve petições, contestações e recursos para a sua revisão.',true],
-  ['Revisão','Confere o trabalho antes de liberar e devolve o que falta corrigir.',true],
-  ['Controladoria','Publicações, expedientes e prazos.',false],
-  ['Documental','Organiza documentos e autos de cada processo.',false]
-];
-const OFFICE_SECTORS=[
-  ['recepcao','Recepção','Recebe clientes e mensagens e encaminha.'],
-  ['cadastro','Cadastro','Confere cliente, processo, documentos e dados faltantes.'],
-  ['iniciais','Iniciais','Prepara o caso conferido para distribuição ou protocolo.'],
-  ['processos','Processos','Partes, vara, tribunal, andamentos e situação.'],
-  ['prazos','Prazos','Publicações, expedientes e prazos confirmados.'],
-  ['pecas','Peças','Produz petições, contestações, recursos e minutas.'],
-  ['pericia','Perícia','Cálculos, quesitos e pareceres.'],
-  ['revisao','Revisão','Confere o trabalho e libera a próxima etapa.'],
-  ['concluidos','Concluídos','Encerra o caso e guarda o histórico.']
-];
-function stageOf(p){
-  const s=String(p?.office_stage||p?.fluxo_setor||p?.setor_fluxo||'').toLowerCase();
-  if(OFFICE_SECTORS.some(([code])=>code===s))return s;
-  if(/CONCLU|ARQUIV|ENTREGUE|GANHO|PERDIDO/i.test(String(p?.status||'')))return'concluidos';
-  if(String(p?.docsFaltantes||p?.docs_faltantes||'').trim())return'cadastro';
-  if(String(p?.setor||'').toLowerCase()==='autuacao'||/EM_PREP|PRONTO|AGUARDANDO_APROVACAO/i.test(String(p?.status||'')))return'iniciais';
-  if(p?.prazoReal||p?.prazo)return'prazos';
-  const auto=String(p?.setor_auto?.setor||''); // regra do servidor (lib/setores-auto.js)
-  return OFFICE_SECTORS.some(([code])=>code===auto)?auto:'processos';
-}
-function sectorCounts(){
-  const counts=Object.fromEntries(OFFICE_SECTORS.map(([code])=>[code,0]));
-  for(const p of procs())counts[stageOf(p)]=(counts[stageOf(p)]||0)+1;
-  return counts;
-}
-function specialistMap(){
-  return '<details class="lex2-specialists"><summary><span><b>Os 14 especialistas do LEX</b><small>O LEX aciona cada um sozinho. Você só faz o pedido.</small></span><strong>Ver</strong></summary>'
-    +'<div class="lex2-specialist-grid">'+LEX_SPECIALISTS.map(([name,desc,needsAi])=>'<div class="lex2-specialist-card"><span><b>'+esc(name)+'</b><small>'+esc(desc)+'</small></span><em class="'+(needsAi?'needs-ai':'operational')+'">'+(needsAi?'usa IA':'sem IA')+'</em></div>').join('')+'</div>'
-    +'</details>';
-}
-function officeMap(){
-  const rows=procs(),counts=sectorCounts(),official=rows.filter(processOfficial).length;
-  return '<details class="lex2-office-map"><summary><span><b>Setores do escritório</b><small>'+rows.length+' processo'+(rows.length===1?'':'s')+', '+official+' conferido'+(official===1?'':'s')+' no tribunal</small></span><strong>Ver</strong></summary>'
-    +'<div class="lex2-database"><button type="button" onclick="lexProcessos()"><span><b>Processos</b><small>Partes, andamentos, prazos, documentos e histórico de cada caso.</small></span><em>Abrir</em></button></div>'
-    +'<div class="lex2-sector-grid">'+OFFICE_SECTORS.map(([code,name,desc])=>'<button type="button" onclick="lex2Prefill(\'Explique o setor '+esc(name)+' e o que ele tem para fazer agora.\')"><span><b>'+esc(name)+'</b><small>'+esc(desc)+'</small></span><em>'+Number(counts[code]||0)+'</em></button>').join('')+'</div>'
-    +'</details>';
-}
 function processOfficial(p){return !!(p?.last_court_sync_at||p?.partes_verificadas_em||p?.cadastro_conferido==='tribunal'||p?.numero_verificado_fonte==='pje')}
 function safeLabel(p){
   if(!p)return'Processo';
@@ -214,15 +160,15 @@ window.lexClearProcessContext=function(){window.lexSelectChatProcess?.('');rende
 // tela nova aparece aqui sozinha; as de administrador só para quem é. O que já está na barra de
 // baixo (Início, Publicações, LEX, Conversas e Prazos) não se repete.
 const MAIS_GRUPOS=[
-  ['Acompanhar',['processos','recibos','trabalho','recepcao','mensagens','calendario','estatisticas']],
+  ['Acompanhar',['agentes','processos','recibos','trabalho','recepcao','mensagens','calendario','estatisticas']],
   ['Produzir',['peticao','pericia','juris','juizes']],
   ['Cadastrar',['agenda','autuacao','preparacao','processos_admin']],
-  ['Configurar',['escritorio','whatsapp','telegram','pje','senhas']]
+  ['Configurar',['whatsapp','telegram','pje','senhas']]
 ];
-const MAIS_FORA=['painel','lex','publicacoes','conversas','prazos'];
+const MAIS_FORA=['setores','painel','lex','publicacoes','conversas','prazos'];
 const MAIS_DICA={processos:'Todos os casos, por cliente',recibos:'Mensagens, andamentos, prazos e tarefas de hoje',trabalho:'O que está em andamento e o que espera revisão',recepcao:'Clientes que chegaram e esperam resposta',mensagens:'O que entrou e saiu pelos canais',calendario:'Prazos e compromissos por dia',estatisticas:'Números da carteira',
   peticao:'Petições, recursos e minutas',pericia:'Cálculos, quesitos e laudos',juris:'Pesquisa de decisões',juizes:'Como cada julgador decide',agenda:'Clientes e telefones',autuacao:'Casos novos e documentos',preparacao:'O que falta para distribuir',processos_admin:'INSS, Receita e outros órgãos',
-  escritorio:'Setores e o que cada um tem para fazer',whatsapp:'Ligar e conferir o número',telegram:'Ligar e conferir o robô',pje:'Tribunais ligados ao LEX',senhas:'Trocar senha e e-mail de entrada'};
+  agentes:'O que cada um faz e como pedir',whatsapp:'Ligar e conferir o número',telegram:'Ligar e conferir o robô',pje:'Tribunais ligados ao LEX',senhas:'Trocar senha e e-mail de entrada'};
 const maisLinha=(acao,ic,titulo,dica)=>'<button type="button" onclick="'+acao+'">'+icone(ic,20)+'<span><strong>'+esc(titulo)+'</strong><small>'+esc(dica)+'</small></span>'+icone('seta',16)+'</button>';
 function maisHtml(){
   const nav=window.lexNav,rotas=Array.isArray(nav?.rotas)?nav.rotas:[];
@@ -230,7 +176,7 @@ function maisHtml(){
   let admin=false;try{admin=typeof window.podeConfig==='function'?!!window.podeConfig():true}catch{admin=false}
   const vistas=new Set(MAIS_FORA);
   const linha=r=>{vistas.add(r.id);return maisLinha('ir(\''+esc(r.id)+'\')',r.id,r.titulo,MAIS_DICA[r.id]||'')};
-  const extras={Configurar:maisLinha('lexOab()','pje','Diário, PJe e eproc','OAB ligada e tribunais')+maisLinha('lexEquipe()','equipe','Equipe e acessos','Contas, senhas e desligamento')+(admin?maisLinha("abrirCentroDados()",'dados','Cópia de segurança','Baixar e recuperar os dados do escritório'):'')};
+  const extras={Configurar:maisLinha('lexOab()','pje','Diário e tribunais','OAB e acesso aos tribunais')+maisLinha('lexEquipe()','equipe','Equipe e acessos','Contas, senhas e desligamento')+(admin?maisLinha("abrirCentroDados()",'dados','Cópia de segurança','Baixar e recuperar os dados do escritório'):'')};
   const grupo=(titulo,itens,extra)=>itens||extra?'<h2 class="lex2-mais-titulo">'+esc(titulo)+'</h2><div class="lex-menu lex2-mais">'+itens+(extra||'')+'</div>':'';
   const partes=MAIS_GRUPOS.map(([titulo,ids])=>grupo(titulo,ids.map(id=>rotas.find(r=>r.id===id)).filter(r=>r&&(!r.admin||admin)).map(linha).join(''),extras[titulo]));
   const novas=rotas.filter(r=>!vistas.has(r.id)&&!MAIS_GRUPOS.some(g=>g[1].includes(r.id))&&(!r.admin||admin)).map(linha).join('');
@@ -240,10 +186,11 @@ function settings(){
   const host=document.getElementById('content');if(!host)return;
   window.lexNavMarca?.('mais');
   host.innerHTML='<main class="lex-screen lex2-settings">'+topo({voltar:'lexHome()'})+'<div class="lex-page-head"><div><h1>Todas as telas</h1></div></div>'
+    // Os setores vêm antes de tudo, abertos: um toque leva aos casos de cada um (office-setores-ui.js).
+    +'<h2 class="lex2-mais-titulo">Setores do escritório</h2><div data-setores-grade></div>'
     +maisHtml()
-    // Mapa de setores e agentes: consulta, não menu. Fica aqui, fora da conversa.
-    +'<section class="lex2-office-tools"><details class="lex2-tools-details"><summary>Setores e especialistas do escritório</summary>'+officeMap()+specialistMap()+'</details></section>'
     +dock('mais')+'</main>';
+  window.lexSetoresGrade?.(host.querySelector?.('[data-setores-grade]'));
 }
 function patch(){
   window.lexChat=render;

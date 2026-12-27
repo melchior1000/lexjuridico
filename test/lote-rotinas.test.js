@@ -408,6 +408,14 @@ test('10. recuperação de tarefas acha tarefa aberta antiga (fora das 100 mais 
   assert.equal(recuperadas[0].instrucao,'Analise o caso','a tarefa recuperada vem inteira para executar');
   assert.ok(!pedidos.includes('list'),'não lê as tarefas inteiras');
   const filtrado=pedidos.find(p=>p.status);
-  assert.deepEqual([...filtrado.status].sort(),['executando','na_fila']);
+  assert.deepEqual([...filtrado.status].sort(),['aguardando_ia','executando','na_fila']);
   assert.ok(!filtrado.fields.includes('resultado')&&!filtrado.fields.includes('instrucao'));
+  // Pedido guardado à espera da IA volta para a fila inteiro quando ela está disponível, mesmo antigo.
+  const guardado='e'.repeat(32);
+  add(guardado,{status:'aguardando_ia',tipo:'analise',instrucao:'Pedido guardado',criada_em:'2026-12-19T10:00:00.000Z'},'2026-12-19T10:00:00.000Z');
+  engine.available=()=>false;
+  assert.ok(!(await engine.recoverStale()).some(t=>t.id===guardado),'sem IA, continua guardado');
+  engine.available=()=>true;
+  const volta=(await engine.recoverStale()).find(t=>t.id===guardado);
+  assert.equal(volta?.status,'na_fila');assert.equal(volta.instrucao,'Pedido guardado');
 });

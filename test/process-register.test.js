@@ -8,7 +8,7 @@ const {executeNaturalOfficeCommand}=require('../lib/office-routes');
 const TJMG='5004158-61.2024.8.13.0704',TRF6='6002060-50.2025.4.06.3818';
 const NOW=new Date('2026-09-24T12:00:00Z');
 function store(rows=[]){let d=structuredClone(rows);return{async read(){return{processes:structuredClone(d)}},async mutate(fn){const ps=structuredClone(d);const value=fn(ps);d=ps;return{value}},get rows(){return d}}}
-function pje(result){return{config:{configurado:true},client:{tribunais:()=>['TJMG'],async consultarProcesso(s,c){if(result instanceof Error)throw result;return{numero:c,...result}}}}}
+function pje(result){return{config:{configurado:true,lerProcesso:true},client:{tribunais:()=>['TJMG'],async consultarProcesso(s,c){if(result instanceof Error)throw result;return{numero:c,...result}}}}}
 const tribunal={classe:'Execução de Título Extrajudicial',orgao:'Vara Cível de Unaí',polos:[{polo:'AT',partes:['COFCO INTERNATIONAL']},{polo:'PA',partes:['FAZENDA SANTA LUZIA']}],movimentos:[{id:'1',data:'2026-09-20T10:00:00',descricao:'Juntada de petição'},{id:'2',data:'2026-08-01T10:00:00',descricao:'Citação'}]};
 const djen=rows=>async()=>({ok:true,status:200,body:rows});
 

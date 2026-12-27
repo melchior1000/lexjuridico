@@ -154,7 +154,7 @@ async function briefing(){
    pjeOk=pje.configurado===true;
    djenOk=oabs.length>0;
    if(pjeOk)say('PJe e eproc ligados: '+(Array.isArray(pje.tribunais)&&pje.tribunais.length?pje.tribunais.join(', '):'tribunal configurado')+'.','ok',[{label:'Atualizar no tribunal',onclick:"lexAskLex('atualize meus processos')"}],false,'conexao');
-   else say('O PJe e o eproc não estão ligados. Sem eles, o LEX não confere partes e andamentos no tribunal.','warn',[{label:'Ligar PJe e eproc',onclick:'lexOab()'}],true,'conexao');
+   else say('O LEX não está ligado aos tribunais. As publicações chegam pelo Diário.','warn',[{label:'Ver os tribunais',onclick:'lexOab()'}],true,'conexao');
    if(djenOk)say('Diário de Justiça ligado a '+n(oabs.length,'OAB','OABs')+'.','ok',[],false,'conexao');
    else say('Nenhuma OAB ligada. O LEX não está lendo o Diário de Justiça.','warn',[{label:'Ligar OAB',onclick:'lexOab()'}],true,'conexao');
  }else failures.push('as ligações com os tribunais');
@@ -198,7 +198,7 @@ function saudacao(agora=new Date()){
  return ola+(nome?', '+nome:'');
 }
 function hojePorExtenso(agora=new Date()){const t=new Intl.DateTimeFormat('pt-BR',{...SP,weekday:'long',day:'numeric',month:'long',year:'numeric'}).format(agora);return t.charAt(0).toUpperCase()+t.slice(1)}
-const TRABALHOS=[['peticao','Auditar uma peça','Fatos, pedidos e citações conferidos antes do protocolo','lexAuditarInicio()'],['prazos','Calcular um prazo','A data final, com a conta à mostra','lexContaPrazo()'],['pericia','Calcular uma dívida','Índices oficiais e memorial de cálculo','abrirPlanilhaDividaModal()']];
+const TRABALHOS=[['anexar','Novo pedido com documentos','Junte contratos, parcelamentos ou autos e diga o que quer','lexPedido(\'\')'],['peticao','Auditar uma peça','Fatos, pedidos e citações conferidos antes do protocolo','lexAuditarInicio()'],['prazos','Calcular um prazo','A data final, com a conta à mostra','lexContaPrazo()'],['pericia','Calcular uma dívida','Índices oficiais e memorial de cálculo','abrirPlanilhaDividaModal()']];
 // No Início, o que o LEX não calcula aparece com nome: "sem data" escondia o prazo em horas.
 const LADO_ALERTA={prazo_em_horas:'prazo em horas',cumprir_ja:'cumprir já',prazo_com_data:'data marcada',ato_com_data:'data marcada',prazo_em_meses:'prazo em meses'};
 function ladoDaPublicacao(i){
@@ -247,17 +247,20 @@ async function inicio(){
  host.innerHTML='<main class="lex-screen lex-inicio">'+(typeof lexTopo==='function'?lexTopo():'')
   +'<div class="lex-page-head"><div><h1>'+esc(saudacao())+'</h1><p>'+esc(hojePorExtenso())+'</p></div><form class="lex-busca-lado" onsubmit="event.preventDefault();lexBuscar(this.querySelector(\'input\').value)">'+ico('buscar',18)+'<input type="search" placeholder="Processo, cliente ou OAB" aria-label="Buscar processo, cliente ou OAB"></form></div>'
   +'<div class="lex-inicio-agora" data-l="agora" role="status"></div>'
-  +'<form class="lex-pedir" onsubmit="event.preventDefault();lexPedir(this.querySelector(\'input\').value)"><input type="text" autocomplete="off" placeholder="Peça ao LEX" aria-label="Peça ao LEX"><div class="acoes"><button type="button" class="lex-btn" onclick="lexAnexarInicio()">Anexar documento</button><button type="submit" class="lex-btn principal" aria-label="Enviar">'+ico('enviar',19)+'</button></div></form>'
+  +'<form class="lex-pedir" onsubmit="event.preventDefault();lexPedir(this.querySelector(\'input\').value)"><input type="text" autocomplete="off" placeholder="Peça ao LEX" aria-label="Peça ao LEX"><div class="acoes"><button type="button" class="lex-btn" onclick="lexPedido(\'\',{instrucao:this.form.querySelector(\'input\').value})">Anexar documentos</button><button type="submit" class="lex-btn principal" aria-label="Enviar">'+ico('enviar',19)+'</button></div></form>'
   +'<div class="lex-trabalhos">'+TRABALHOS.map(([ic,t,d,a])=>'<button type="button" onclick="'+a+'">'+ico(ic,22)+'<span><b>'+t+'</b><small>'+d+'</small></span></button>').join('')+'</div>'
+  +'<section class="lex-secao" data-s="pedidos" hidden></section>'
   +'<div class="lex-numeros"><button type="button" onclick="lexPublicacoes()"><b data-n="publicacoes">…</b><span data-r="publicacoes">publicações</span></button><button type="button" onclick="lexChannel(\'whatsapp\')"><b data-n="whatsapp">…</b><span>WhatsApp</span></button><button type="button" onclick="lexChannel(\'telegram\')"><b data-n="telegram">…</b><span>Telegram</span></button></div>'
   +'<div class="lex-inicio-falha" role="status"></div>'
   +'<section class="lex-secao" data-s="fazer" hidden><header><h2>O que fazer</h2><button type="button" onclick="lexIrFazer(\'tempo\')">Ver tudo</button></header><div data-l="fazer"></div></section>'
   +'<section class="lex-secao"><header><h2>Prazos confirmados</h2><button type="button" onclick="lexPrazos()"><span data-r="prazos">Ver todos</span></button></header><div data-l="prazos"><p class="lex-vazio">Lendo os prazos…</p></div></section>'
+  +'<section class="lex-secao"><header><h2>Setores</h2><button type="button" onclick="lexAgentes()">Ver os agentes</button></header><div data-setores-grade></div></section>'
   +'<div class="lex-duas"><section class="lex-secao lex-so-largo"><header><h2>Publicações</h2><button type="button" onclick="lexPublicacoes()">Ver todas</button></header><div data-l="publicacoes"><p class="lex-vazio">Lendo as publicações…</p></div></section>'
   +'<section class="lex-secao lex-so-largo"><header><h2>Conversas</h2><button type="button" onclick="lexChannel(\'all\')">Ver todas</button></header><div data-l="conversas"><p class="lex-vazio">Lendo as conversas…</p></div></section></div>'
   +'<section class="lex-secao" data-s="avisos" hidden><header><h2>Falta resolver</h2></header><div data-l="avisos"></div></section>'
   +dock()+'</main>';
  const tela=host.firstElementChild,q=x=>tela.querySelector(x),por=(x,h)=>{const e=q(x);if(e)e.innerHTML=h};
+ window.lexSetoresGrade?.(q('[data-setores-grade]'));window.lexPedidosDoInicio?.(q('[data-s="pedidos"]'));
  const vaga='<p class="lex-vazio">Não consegui ler agora. Isso não quer dizer que não há nada.</p>';
  // Cada parte entra na tela quando fica pronta: uma leitura demorada não segura as outras no "…".
  const bP=briefing(),pubP=lexApi('/api/escritorio/providencias').then(d=>{if(!d?.grupos)throw new Error('sem painel');return{...d,total:d.publicacoes}}).catch(()=>lexApi('/api/escritorio/intimacoes').catch(()=>null));

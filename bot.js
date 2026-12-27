@@ -963,6 +963,15 @@ const djenVigia=require('./lib/djen-vigia').createDjenVigia({records:recordStore
 const diarioAntigo=require('./lib/diario-antigo').createDiarioAntigo({records:recordStore,sbReq,processStore,
   oabs:()=>{try{return require('./lib/djen-monitor').parseOabs()}catch{return[]}},
   clientOptions:{base:process.env.DJEN_BASE,gatewayKey:process.env.DJEN_GATEWAY_KEY},log:msg=>console.warn(msg)});
+// O mesmo, pelo nome do advogado: o que saiu com outra inscrição dele ou sem OAB. Processo desconhecido vai para "São nossos?".
+const diarioNomeAntigo=(A=>A.createDiarioAntigo({records:recordStore,sbReq,processStore,estado:A.ESTADO_NOME,registro:A.FICHAS_NOME,
+  oabs:()=>{try{return require('./lib/djen-monitor').parseOabs()}catch{return[]}},
+  nomes:()=>{const M=require('./lib/djen-monitor');return M.nomesDasOabs(sbReq,M.parseOabs())},
+  clientOptions:{base:process.env.DJEN_BASE,gatewayKey:process.env.DJEN_GATEWAY_KEY},log:msg=>console.warn(msg)}))(require('./lib/diario-antigo'));
+// Diário pelo número do processo, para o que não sai com a nossa OAB. Também só com pedido (lib/diario-por-numero.js).
+const diarioPorNumero=require('./lib/diario-por-numero').createDiarioPorNumero({records:recordStore,sbReq,processStore,guardar:diarioAntigo.guardar,
+  oabs:()=>{try{return require('./lib/djen-monitor').parseOabs()}catch{return[]}},
+  clientOptions:{base:process.env.DJEN_BASE,gatewayKey:process.env.DJEN_GATEWAY_KEY},log:msg=>console.warn(msg)});
 // Perícia e audiência: lembrete ao escritório sete dias antes, na véspera e no dia (LEX_LEMBRETE_COMPROMISSOS=0 desliga).
 const lembreteCompromissos=require('./lib/lembrete-compromissos').createLembreteCompromissos({records:recordStore,sbReq,processStore,notify:text=>avisarTitular(text),log:msg=>console.warn(msg)});
 // Cada ficha no setor dela, por regra (lib/setores-auto.js). Só roda depois de ligado no banco.
@@ -1011,9 +1020,31 @@ const taskEngine=new TaskEngine({store:recordStore,processes:async()=>(await pro
   ai:(messages,system,tokens)=>runWithAiPonto(currentAiPonto()||'tarefa',()=>ia(messages,system,tokens,MODELO_TOP)),available:aiAvailable,office:()=>officeProfile,
   models:tipo=>require('./lib/office-models').current()?.paraTarefa(tipo)??null,
   documentos:p=>require('./lib/documentos-processo').listar(recordStore,p.id),
+  pedidos:(id,o)=>pedidosLex.paraTarefa(id,o),
   conferirFonte:conferirCitacoesNoTribunal});
+// Pedido com vários documentos e a instrução, com ou sem processo (lib/pedidos.js).
+const pedidosLex=require('./lib/pedidos').configurar({records:recordStore,processos:async()=>(await processStore.read()).processes,engine:()=>taskEngine,iaLigada:()=>_iaLigada(),transcrever:x=>_transcreverDocumento(x),lerPlanilha:(b,n)=>require('./lib/carteira-import').lerPlanilha(b,n),log:m=>console.warn(m)});
+// Quem assina a procuração: o que o escritório salvou; sem isso, a OAB ligada e o nome que o Diário oficial traz ao lado dela.
+let _nomeDaOab=null;
+async function escritorioParaDocumentos(){
+  const e={...ESCRITORIO,...officeProfile},o=(lexOab.get()||[])[0];
+  if(!e.registro&&o)e.registro='OAB/'+o.uf+' '+o.oab;
+  if(!e.responsavel&&o&&String(e.registro).replace(/\D/g,'').replace(/^0+/,'')===String(o.oab).replace(/^0+/,'')){
+    _nomeDaOab=_nomeDaOab||await require('./lib/documentos-cliente').nomePelaOab(sbReq,o.oab,o.uf).catch(()=>null);
+    if(_nomeDaOab)e.responsavel=_nomeDaOab;
+  }
+  return e;
+}
+async function salvarEscritorioLex(patch){
+  const atual=await escritorioParaDocumentos(),novo={};for(const k of ['nome','responsavel','registro','endereco','telefone','email'])novo[k]=String(patch[k]??atual[k]??'').trim().slice(0,300);
+  const r=await recordStore.change('lex_office',old=>({...old,...novo,id:old?.id||CRYPTO.randomUUID(),configurado:!!(novo.nome&&novo.responsavel&&novo.registro),atualizado_em:new Date().toISOString()})),v=r?.value||r||novo;
+  officeProfile=v;ESCRITORIO={...ESCRITORIO,...v};officeIdentity.setOfficeProfile(ESCRITORIO);return v;
+}
 const _resumoDoProcessoCnj=cnj=>require('./lib/carteira-diario').resumoDoProcesso({sbReq,records:recordStore,processStore},{cnj});
+const _explicarPublicacao=require('./lib/ultima-publicacao').createExplicador({ligada:()=>_iaLigada(),records:recordStore,ia:(msgs,sys)=>ia(msgs,sys,400,MODELO_ECO),aoErro:e=>creditGuard.registrarErro(e)});
+const _periodoDoDiario=cnjs=>require('./lib/ultima-publicacao').periodoLido({sbReq,records:recordStore},cnjs);
 const mesaTelegram=require('./lib/mesa-telegram').createMesa({
+  escritorio:()=>escritorioParaDocumentos(),salvarEscritorio:p=>salvarEscritorioLex(p),
   records:recordStore,processStore,engine:taskEngine,log:m=>console.warn(m),
   iaLigada:()=>_iaLigada(),motivoSemIA:()=>process.env.LEX_AI_NO_CREDIT!=='1'&&!aiAvailable()?'a IA não está ligada neste servidor':null,aoErroIA:e=>creditGuard.registrarErro(e),
   oabs:()=>(lexOab.get()||[]).map(o=>String(o.oab||'')+String(o.uf||'')),
@@ -1033,7 +1064,7 @@ const mesaTelegram=require('./lib/mesa-telegram').createMesa({
   docx:(titulo,texto,tipo)=>_gerarDocxBufferPeca(titulo,texto,tipo),
   conferirPorta:entrada=>require('./lib/office-routes').assertTaskGate({processStore},entrada),
   rodarTarefa:(t,perfil,aviso)=>require('./lib/office-routes').runTaskThroughOffice({records:recordStore,engine:taskEngine,processStore,pje:pjeMonitor,oab:lexOab,onTaskResult:aviso,log:m=>console.warn('[LEX Core]',m)},t,perfil),
-  resumoProcesso:_resumoDoProcessoCnj,
+  resumoProcesso:_resumoDoProcessoCnj,explicarPublicacao:u=>_explicarPublicacao(u),periodoDoDiario:cnjs=>_periodoDoDiario(cnjs),
   executar:(ctx,texto)=>executeNaturalOfficeCommand({records:recordStore,engine:taskEngine,processStore,pje:pjeMonitor,oab:lexOab,onTaskResult:(n,t)=>_entregarTarefa(n,t),log:m=>console.warn('[LEX Core]',m)},{text:texto,profile:ctx.perfil||'admin',request_id:CRYPTO.randomUUID()}),
   ordemPorVoz:(ctx,texto)=>processarMensagem({...ctx,tipoChat:'private'},{texto}),
   aoFocar:(ctx,p)=>{const m=getMem(ctx.chatId,ctx.threadId);m.casoAtual=p.nome||String(p.id);salvarMemoria(ctx.chatId,ctx.threadId);}
@@ -11028,7 +11059,7 @@ const server = http.createServer(async (req, res) => {
   }
   if(url.startsWith('/api/escritorio')||url.startsWith('/api/tarefas')||url==='/api/trabalho'||url==='/api/entrada-processual') {
     await officeRoutes(req,res,{headers:CORS,authenticate:r=>validarToken(getToken(r)),records:recordStore,pje:typeof pjeMonitor==='undefined'?null:pjeMonitor,oab:typeof lexOab==='undefined'?null:lexOab,
-      engine:taskEngine,processStore,body:lerBody,docx:_gerarDocxBufferPeca,carteiraImport:typeof carteiraImport==='undefined'?null:carteiraImport,aiAvailable,channelOutbox:typeof channelOutbox==='undefined'?null:channelOutbox,onTaskResult:(n,t)=>_entregarTarefa(n,t),
+      escritorio:()=>escritorioParaDocumentos(),exigencias:new Proxy({},{get:(_,area)=>EXIGENCIAS_POR_CASO[area]}),engine:taskEngine,processStore,body:lerBody,docx:_gerarDocxBufferPeca,carteiraImport:typeof carteiraImport==='undefined'?null:carteiraImport,aiAvailable,channelOutbox:typeof channelOutbox==='undefined'?null:channelOutbox,onTaskResult:(n,t)=>_entregarTarefa(n,t),
       conta:r=>{const id=contaDoToken(getToken(r));return id?{id,nome:equipeLex.nome(id)||id}:null},
       setOffice:o=>{officeProfile=o;ESCRITORIO={...ESCRITORIO,...o};officeIdentity.setOfficeProfile(ESCRITORIO);},log:msg=>console.warn('[Tarefa]',msg)});
     return;
@@ -11781,7 +11812,7 @@ const server = http.createServer(async (req, res) => {
           const exec=await executeNaturalOfficeCommand({records:recordStore,engine:taskEngine,processStore,pje:pjeMonitor,oab:lexOab,onTaskResult:(n,t)=>_entregarTarefa(n,t),log:msg=>console.warn('[LEX Core]',msg)},
             {text:mensagem,processo_id:bodyAgv?.processo_id||null,profile:pfAgv,request_id:CRYPTO.randomUUID()}).catch(e=>({handled:true,message:'Não concluí a ordem: '+e.message}));
           if(exec?.handled&&exec.message)texto=exec.message;
-          else texto=await require('./lib/busca-conversa').responderTexto(mensagem,(await processStore.read()).processes,{resumoProcesso:_resumoDoProcessoCnj}).catch(()=>null)||texto;
+          else texto=await require('./lib/busca-conversa').responderTexto(mensagem,(await processStore.read()).processes,{resumoProcesso:_resumoDoProcessoCnj,periodoLido:_periodoDoDiario}).catch(()=>null)||texto;
         }
         res.writeHead(200,corsHeaders(req));
         res.end(JSON.stringify({ok:true,texto,proposta:null,propostas:[],processo_id:bodyAgv?.processo_id||null,modelo:null,ferramentas:[],sem_ia:true,aviso:require('./lib/lex-aviso').AVISO}));
@@ -14003,7 +14034,7 @@ setTimeout(() => {
 console.log('[LEX] Motor Proativo agendado — verificação a cada 6h, 7h-22h (economia API)');
 deadlineScheduler.start();
 djenVigia.start();
-diarioAntigo.start();
+diarioAntigo.start();diarioNomeAntigo.start();diarioPorNumero.start();
 if(process.env.LEX_SETORES_AUTO!=='0') setoresAuto.start();
 if(process.env.LEX_LEMBRETE_COMPROMISSOS!=='0') lembreteCompromissos.start();
 // Criação (ou desfazer) das fichas do Diário pedida pelo dono: roda uma vez e registra o resultado.
@@ -14040,6 +14071,9 @@ const painelSemanal=createMorningBrief({
   log:msg=>console.warn(msg)
 });
 if(_titularTemCanal() && process.env.LEX_PAINEL_SEMANAL!=='0') painelSemanal.start();
+// Acesso ao tribunal ligado pelo próprio advogado na tela: só lê a lista de intimações, de 2 em 2 horas.
+const acessoTribunal=require('./lib/acesso-tribunal').configurar({records:recordStore,processStore,notify:avisarTitular,log:m=>console.warn(m)});
+if(!LEX_ENSAIO)acessoTribunal.start();
 if(pjeMonitor.config.configurado){pjeMonitor.start();console.log('[LEX] Vigia do PJe (MNI) ativa: '+pjeMonitor.config.tribunais.map(t=>t.sigla).join(', '));}
 else console.log('[LEX] Vigia do PJe (MNI) desligada: '+(pjeMonitor.config.erro||'faltam '+pjeMonitor.config.faltando.join(', ')));
 console.log('[LEX] Vigia de prazos agendada — DJEN diário + alertas persistentes');
@@ -14143,7 +14177,7 @@ class AgentePJe extends AgenteBase {
   constructor() {
     super({
       nome: 'PJe',
-      descricao: 'Vigia os expedientes pendentes no PJe (MNI), calcula a ciência tácita e só abre teor com autorização do advogado. Importa andamentos pelo CNJ exato.',
+      descricao: 'Lista os expedientes pendentes no PJe (MNI) e calcula a ciência tácita. Não abre o texto da intimação. Importa andamentos pelo CNJ exato.',
       status: pjeMonitor.config.configurado ? 'pronto' : 'pendente',
       ferramentas: ['receberAndamento','sincronizarExpedientes','listarExpedientes']
     });
@@ -14186,6 +14220,11 @@ class AgenteRevisao extends AgenteBase {
   registrarRevisao(id,hash,ator){return taskEngine.review(id,hash,ator);}
   analisar(input,ator){return taskEngine.submit({...input,tipo:'revisao'},ator);}
 }
+class AgenteTributario extends AgenteBase {
+  constructor(){super({nome:'Tributário',descricao:'Analisa parcelamento, dívida ativa e auto de infração com os documentos juntados no pedido.',ferramentas:['analisar','levantar']});}
+  analisar(input,ator){return taskEngine.submit({...input,tipo:'tributaria'},ator);}
+  levantar(docs){return require('./lib/levantamento').montar({tipo:'tributaria',docs});}
+}
 class AgenteControladoria extends AgenteBase {
   constructor(){super({nome:'Controladoria',descricao:'Confere contagens e prazos sem criar prazo processual por inferência.',ferramentas:['contagens','prazos']});}
   contagens(){return Workflow.summary(processos);}
@@ -14211,6 +14250,7 @@ Lex.registrar(new AgenteJudicial());
 Lex.registrar(new AgenteAdministrativo());
 Lex.registrar(new AgentePesquisaDecisoria());
 Lex.registrar(new AgentePericial());
+Lex.registrar(new AgenteTributario());
 Lex.registrar(new AgentePJe());
 Lex.registrar(new AgenteCoordenador());
 Lex.registrar(new AgenteRedacao());

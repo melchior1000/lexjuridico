@@ -30,21 +30,63 @@ export const publicacoes=[
 const contatos=[{origem:'whatsapp',id:'5500000000001',numero:'5500000000001',nome:'Cliente Modelo Um',ultima_mensagem:'Boa tarde. Saiu alguma decisão no meu processo?',status:'aguardando_advogado',atualizado_em:agora(12),contador:2},{origem:'telegram',id:'700001',nome:'Cliente Modelo Dois',ultima_mensagem:'Enviei o contrato em PDF.',status:'urgente',urgente:true,atualizado_em:agora(45),contador:1},{origem:'whatsapp',id:'5500000000002',numero:'5500000000002',nome:'Contato Modelo',ultima_mensagem:'Vocês atendem caso de banco?',status:'administrativo',atualizado_em:agora(180),contador:1}];
 export const TAREFA='a'.repeat(32);
 const conferencia={documento:{nome:'peticao-modelo.pdf'},itens:[{situacao:'ok',item:'Número do processo',detalhe:'confere com o cadastro.'},{situacao:'atencao',item:'Pedido sem fundamento',detalhe:'o pedido de tutela não aparece na fundamentação.'},{situacao:'atencao',item:'Citação sem fonte',detalhe:'há 1 decisão citada sem número do processo.'},{situacao:'nao_conferido',item:'Documentos da inicial',detalhe:'os anexos citados não foram enviados.'}]};
+// Carteira grande para a tela dos setores: as mesmas contas e a mesma regra do servidor, com 2.100 fichas inventadas.
+function carteiraGrande(){
+  const l=structuredClone(processos),mot=[['prazos','Recurso contra a sentença',12],['prazos','Prazo para se manifestar',5],['pericia','Perícia sem o dia no Diário',null],['pericia','Perícia marcada',9]];
+  for(let i=1;i<=2100;i++){
+    const m=i<=150?mot[i%2]:i<=240?(i<=155?mot[3]:mot[2]):null,ini=i>2095,t=['TRF6','TRF1','TJMG'][i%3];
+    l.push({id:'g'+i,nome:'Pessoa Inventada '+i,cliente:'Pessoa Inventada '+i,numero:cnj(4000000+i,'2026',{TRF6:'4060001',TRF1:'4010001',TJMG:'8130001'}[t]),tribunal:t,vara:'Vara Modelo',status:ini?'EM_PREP':'ATIVO',setor:'judicial',
+      ...(i===2090?{docsFaltantes:'comprovante de endereço'}:{}),...(m?{setor_auto:{setor:m[0],motivo:m[1],data:m[2]==null?null:dia(m[2]+i%20)}}:{}),andamentos:[{data:dia(-2-i%300),txt:'[DJEN] Intimação. Vista às partes.',origem:'djen'}]});
+  }
+  return l;
+}
+// Pedidos com documentos: os módulos de verdade (pedido, levantamento, fila e motor), com banco na memória e IA de mentira.
+function novosPedidos(s){
+  const {memoria}=require('../test/apoio-memoria.js'),{TaskEngine}=require('../lib/task-engine.js'),{criarPedidos}=require('../lib/pedidos.js'),R=require('../lib/office-routes.js'),records=memoria();
+  const processStore={read:async()=>({processes:processos}),mutate:async f=>({value:f(processos),processes:processos})};let P;
+  const ai=async(m,sistema)=>{if(s.ia!=='disponivel')throw new Error('Your credit balance is too low');return /conferência processual obrigatória/.test(sistema)?JSON.stringify(s.triagem||{cabivel:true,motivos:'',faltantes:[]}):s.entrega||'ANÁLISE TRIBUTÁRIA INVENTADA PARA O TESTE\n\nDocumentos recebidos: extrato do parcelamento (D1) e certidão (D2).\n\n'+'Texto inventado da análise, com base nas contas do levantamento (C9). '.repeat(12)};
+  const engine=new TaskEngine({store:records,processes:async()=>processos,ai,available:()=>true,pedidos:(id,o)=>P.paraTarefa(id,o)});
+  P=criarPedidos({records,processos:async()=>processos,engine:()=>engine,iaLigada:()=>s.ia==='disponivel',transcrever:async()=>({texto:s.imagem||'Texto inventado lido da imagem do teste.',cortado:false})});
+  const deps={records,engine,processStore,pedidos:P,headers:{},authenticate:()=>'admin',aiAvailable:()=>true,docx:()=>Buffer.from('docx')};
+  const comIA=f=>{const antes=process.env.LEX_AI_NO_CREDIT;if(s.ia==='disponivel')delete process.env.LEX_AI_NO_CREDIT;else process.env.LEX_AI_NO_CREDIT='1';return Promise.resolve(f()).finally(()=>{if(antes===undefined)delete process.env.LEX_AI_NO_CREDIT;else process.env.LEX_AI_NO_CREDIT=antes})};
+  return{engine,recuperar:()=>comIA(()=>R.recoverAndRunTasks(deps)),rota:(metodo,url,b)=>comIA(async()=>{let cod=200,txt='';await R.officeRoutes({method:metodo,url},{writeHead:c=>{cod=c},end:t=>{txt=String(t||'')}},{...deps,body:async()=>b});await new Promise(r=>setTimeout(r,30));return[cod,JSON.parse(txt)]})};
+}
+export const SENHA_CERTA='senha-de-mentira';
+function novoAcesso(){
+  const A=require('../lib/acesso-tribunal.js'),mapa=new Map([[A.LIBERADOS,{itens:{TJDFT:{endereco:'https://exemplo.jus.br/mni'}}}]]);
+  const records={async read(k){return mapa.has(k)?{value:structuredClone(mapa.get(k))}:null},async change(k,f){const v=await f(mapa.has(k)?structuredClone(mapa.get(k)):null);if(v!==undefined)mapa.set(k,structuredClone(v));return mapa.get(k)}};
+  const transport=async(_,xml)=>({status:200,body:'<Envelope><Body><consultarAvisosPendentesResposta>'+(xml.includes(SENHA_CERTA)?'<sucesso>true</sucesso><mensagem>ok</mensagem>'+[1,2].map(n=>'<aviso idAviso="'+n+'" tipoComunicacao="INT" dataDisponibilizacao="'+dia(-1).replace(/-/g,'')+'090000"><processo numero="'+N[1].replace(/\D/g,'')+'"/></aviso>').join(''):'<sucesso>false</sucesso><mensagem>senha inválida</mensagem>')+'</consultarAvisosPendentesResposta></Body></Envelope>'});
+  return A.createAcessoTribunal({records,processStore:{read:async()=>({processes:processos})},chave:Buffer.alloc(32,7),transport});
+}
 // diario: quantos processos o Diário inventado tem.
 export function novoServidor({diario=60}={}){
-  let livro=null;const oDiario=()=>livro||=novoDiario({total:diario,hoje:HOJE,processos,caso:true,sigilo:true,leitura:{oabs:[{oab:'100001/MG',ultima:agora(120),lida_hoje:true}]}});
-  const s={ped:[],falhar:new Set(),consultas:0,tratadas:[],canais:{whatsapp:{conectado:true},telegram:{conectado:false}}};
+  let livro=null;const oDiario=()=>livro||=novoDiario({total:diario,hoje:HOJE,processos,caso:true,sigilo:true,peloNome:true,leitura:{oabs:[{oab:'100001/MG',ultima:agora(120),lida_hoje:true}]}});
+  let grande=null;const aCarteira=()=>grande||=carteiraGrande();
+  // Ligação com os tribunais: o módulo de verdade, com um tribunal inventado do outro lado. Só o TJDFT vem liberado.
+  let acesso=null;const oAcesso=()=>acesso||=novoAcesso();
+  let pedidos=null;const osPedidos=()=>pedidos||=novosPedidos(s);
+  const s={recuperar:()=>osPedidos().recuperar(),ia:'disponivel',ped:[],falhar:new Set(),consultas:0,tratadas:[],canais:{whatsapp:{conectado:true},telegram:{conectado:false}}};
   const tarefas=()=>[{id:'r'.repeat(32),tipo:'contestacao',agente:'LEX Redação',processo_nome:processos[1].nome,status:'aguardando_revisao',criada_em:agora(200),iniciada_em:agora(190),atualizada_em:agora(120),tentativas:1,tem_documento:true}];
   const pend=()=>publicacoes.filter(p=>!s.tratadas.includes(p.djen_id));
   s.responder=(metodo,url,corpo)=>{
     const u=new URL(url),p=u.pathname,b=corpo?JSON.parse(corpo):{};s.ped.push([metodo,p,b]);
     if([...s.falhar].some(x=>p.startsWith(x)))return[503,{error:'servidor em manutenção'}];
     if(metodo!=='OPTIONS'&&(p.startsWith('/api/escritorio/providencias')||p==='/api/escritorio/carteira/diario'||p==='/api/contatos'&&b.nome||p==='/api/escritorio/prazos/cunhar')&&oDiario().meu(p,b))return oDiario().responder(metodo,url,b);
+    if(p==='/api/escritorio/pedidos')return osPedidos().rota(metodo,p+u.search,b);
+    if(pedidos&&/^\/api\/tarefas(\/(revisar|devolver|retomar))?$/.test(p)){const id=b.id||u.searchParams.get('id');return pedidos.engine.get(String(id)).then(t=>t?pedidos.rota(metodo,p+u.search,b):s.antiga(metodo,p,u,b),()=>s.antiga(metodo,p,u,b))}
+    return s.antiga(metodo,p,u,b);
+  };
+  s.antiga=(metodo,p,u,b)=>{
     if(p==='/api/login')return b.senha==='senha-inventada'?[200,{ok:true,token:'token-inventado',perfil:'admin',label:'Administrador',podeEditar:true,podeConfig:true,podeExcluir:true,podeRelatorio:true,podePeticao:true,podeDocumentos:true,conta:{nome:'Ana Modelo'}}]:[401,{error:'Senha incorreta.'}];
     if(p==='/api/sync-status')return[200,{precisa_baixar:Number(u.searchParams.get('clientVersao')||0)<5,versao:5}];
     if(p==='/api/processos')return[200,{processos,versao:5}];
     if(p==='/api/trabalho')return[200,{ok:true,tarefas:tarefas(),contagens:{setores:{recepcao:3,cadastro:0,iniciais:0,processos:6,prazos:5,pecas:0,pericia:0,revisao:1,concluidos:0}},ia_configurada:true,ia_estado:'disponivel',prazos:{cunhar:[],correndo:prazos.filter(x=>x.days_to_due<=5),todos:prazos,intimacoes:{total:oDiario().pendentes(),orfas:pend().filter(x=>x.situacao==='processo_nao_cadastrado').length,urgentes:0}}}];
-    if(p==='/api/escritorio/oab')return[200,{ok:true,oabs:[{oab:'100001',uf:'MG'},{oab:'200002',uf:'DF'}],pje:{configurado:true,tribunais:['TJMG','TRT3']}}];
+ // Documento de verdade: o modelo é o do servidor.
+    if(p==='/api/escritorio/cadastro/documento'){const D=require('../lib/documentos-cliente.js'),i=processos.findIndex(x=>x.id===b.processo_id),x={...processos[i],...b.dados},d=D.montar(b.tipo,x,{escritorio:{nome:'Escritório Modelo',responsavel:'Ana Modelo',registro:'OAB/MG 100.001'}});return d.ok?[200,{ok:true,arquivo:d.arquivo,base64:D.docx(d).toString('base64'),faltam:d.faltam,falta_escritorio:d.falta_escritorio,avisos:d.avisos,processo:x}]:[422,{error:d.motivo}]}
+    if(p==='/api/escritorio/setores'){const T=require('../lib/setores-tela.js'),g=k=>u.searchParams.get(k)||'';return g('setor')?[200,T.listar(aCarteira(),{setor:g('setor'),q:g('q'),filtro:g('filtro'),pagina:g('pagina')})]:[200,T.visao(aCarteira(),{tarefas:tarefas(),conversas:2,ia:s.ia})]}
+    if(p==='/api/escritorio/mover'){const P=require('../lib/office-pipeline.js'),l=aCarteira(),i=l.findIndex(x=>x.id===b.processo_id);try{l[i]=P.handoff(l[i],b.destino,{reason:b.motivo,allowReopen:b.reabrir===true});return[200,{ok:true,setor:P.stageOf(l[i])}]}catch(e){return[422,{error:e.message}]}}
+    if(p==='/api/escritorio/tribunais'){const A=oAcesso(),f={ligar:A.ligar,parar:A.parar,voltar:A.voltar,apagar:A.apagar}[b.acao];return(f?f({...b,perfil:'admin'}):A.status()).then(r=>[200,r],e=>[e.status||500,{error:e.message}])}
+    if(p==='/api/escritorio/oab')return[200,{ok:true,diario:{numero:true,nome:true},oabs:[{oab:'100001',uf:'MG'},{oab:'200002',uf:'DF'}],pje:{configurado:true,tribunais:['TJMG','TRT3']}}];
     if(p==='/api/escritorio/intimacoes'){const l={oabs:[{oab:'100001/MG',ultima:agora(120),lida_hoje:true},{oab:'200002/DF',ultima:agora(118),lida_hoje:true}]};return u.searchParams.get('ver')==='recentes'?[200,{ok:true,publicacoes,leitura:l}]:[200,{ok:true,total:pend().length,orfas:1,urgentes:pend().filter(p=>p.urgente).length,pendentes:pend(),tratadas_recentes:[],leitura:l}]}
     if(p==='/api/escritorio/intimacoes/tratar'){s.tratadas.push(b.djen_id);return[200,{ok:true}]}
     if(p==='/api/escritorio/prazos/cunhar'){s.tratadas.push(b.djen_id);return[200,{ok:true,processo:processos[0]}]}
