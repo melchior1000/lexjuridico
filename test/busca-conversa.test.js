@@ -12,6 +12,10 @@ const tudo=[...carteira,...mad],acha=t=>{const q=B.entender(t);return q&&B.procu
 test('nome sozinho traz todos os processos dele, com plural, sem acento e com a ficha escrita pela metade',()=>{
   for(const t of ['Tabuão da tora','tabuao da tora','TABUÃO DAS TORAS','me fala sobre o Tabuão da Tora','me dá o andamento do tabuão','localiza pra mim o processo do Tabuão','Tabuão'])assert.deepEqual(acha(t).casos.map(p=>p.id).sort(),['v1','v2','v3','v4'],t);
 });
+test('continua achando todos quando a outra parte do caso aparece em dezenas de fichas',()=>{
+  const cheia=[...tudo,...Array.from({length:60},(_,i)=>({id:'a'+i,nome:'Caso '+i,partes:'Outro Qualquer vs. Aurino / Ênio',status:'ATIVO'}))];
+  assert.deepEqual(B.procurar(B.entender('Tabuão da tora'),cheia).casos.map(p=>p.id).sort(),['v1','v2','v3','v4']);
+});
 test('cada um dos 444 clientes é achado pelo nome completo e pelo número, sem trazer estranho',()=>{
   for(const p of carteira){const r=acha(p.nome).casos;assert.ok(r.includes(p),p.nome);assert.ok(r.every(x=>x.nome===p.nome||B.limpo(x.nome).split(' ').sort().join()===p.nome.split(' ').sort().join()),p.nome);assert.deepEqual(acha(p.numero).casos,[p]);assert.deepEqual(acha('como está o processo '+p.numero.replace(/\D/g,'')).casos,[p])}
 });
