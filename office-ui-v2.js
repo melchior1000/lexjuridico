@@ -29,7 +29,7 @@ function navMark(view){
   navCurrent=view;
 }
 function navGo(view){
-  const map={home:()=>window.lexHome(),processos:()=>window.lexProcessos(),publicacoes:()=>window.lexPublicacoes(),conversas:()=>window.lexChannel('all'),recibos:()=>window.lexRecibos(),prazos:()=>window.lexPrazos(),lex:()=>window.lexChat(),mais:()=>window.lexMais(),tarefas:()=>window.lexTarefas(),setores:()=>window.lexSetores(),setor:()=>window.lexSetor(),agentes:()=>window.lexAgentes(),ficha:()=>window.lexDossierOpen()};
+  const map={home:()=>window.lexHome(),processos:()=>window.lexProcessos(),publicacoes:()=>window.lexPublicacoes(),conversas:()=>window.lexChannel('all'),recibos:()=>window.lexRecibos(),prazos:()=>window.lexPrazos(),lex:()=>window.lexChat(),mais:()=>window.lexMais(),tarefas:()=>window.lexTarefas(),setores:()=>window.lexSetores(),setor:()=>window.lexSetor(),agentes:()=>window.lexAgentes(),ficha:()=>window.lexDossierOpen(),pedidos:()=>window.lexPedidos(),pedido:()=>window.lexPedido(),'pedido-aberto':()=>window.lexVerPedido()};
   (map[view]||map.home)();
 }
 window.lexNavMarca=navMark;
@@ -565,7 +565,7 @@ async function loadTasks(selectedId){
       detail.innerHTML='<button class="btn-outline" onclick="lexTarefas()">Ver todas as tarefas</button>'+(t?(typeof lexTaskDetailHtml==='function'?lexTaskDetailHtml(t):lexTaskCard(t)):'<div class="lex-empty">Esta tarefa não existe mais.</div>');
       return !!t&&['na_fila','executando'].includes(t.status);
     }
-    const order=['aguardando_revisao','aguardando_dados','aguardando_documento_nitido','aguardando_configuracao','falhou','executando','na_fila','concluida'];
+    const order=['aguardando_revisao','aguardando_dados','aguardando_documento_nitido','aguardando_configuracao','falhou','executando','na_fila','aguardando_ia','concluida'];
     const sorted=tasks.slice().sort((a,b)=>order.indexOf(a.status)-order.indexOf(b.status));
     detail.innerHTML=sorted.length?sorted.map(t=>'<div class="lex-task-row" onclick="lexTarefas(\''+esc(String(t.id))+'\')">'+lexTaskCard(t)+'</div>').join(''):'<div class="lex-empty">Nenhuma tarefa.</div>';
     return false;

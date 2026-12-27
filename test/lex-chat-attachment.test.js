@@ -19,7 +19,7 @@ test('chat central: documento só é gravado num processo escolhido pela pessoa'
 test('anexo não promete análise: reporta estado confirmado pelo intake',()=>{
   assert.match(ui,/mas não li o conteúdo/,'arquivo sem leitura é dito como não lido');
   for(const status of ['novo_andamento','provavel_duplicado','provavel_antigo']) assert.match(ui,new RegExp(status));
-  assert.match(ui,/25\*1024\*1024/);
+  assert.match(ui,/18\*1024\*1024/);
 });
 
 test('casca comercial carrega o adaptador de anexos',()=>{

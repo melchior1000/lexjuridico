@@ -14,7 +14,7 @@ const ATALHOS={
   processos:[['Ver por cliente',"ir('processos')"]],
   prazos:[['Prazos confirmados',"ir('prazos')"],['Calcular um prazo','lexContaPrazo()']],
   pecas:[['Fazer uma peça',"ir('peticao')"],['Auditar uma peça','lexAuditarInicio()']],
-  pericia:[['Quesitos, laudo e parecer',"ir('pericia')"],['Calcular uma dívida','abrirPlanilhaDividaModal()']],
+  pericia:[['Pedir perícia com documentos',"lexPedido('pericia_bancaria')"],['Calcular uma dívida','abrirPlanilhaDividaModal()']],
   revisao:[['Trabalhos para revisar',"ir('trabalho')"],['Auditar uma peça','lexAuditarInicio()']],
   concluidos:[]
 };
@@ -135,10 +135,10 @@ async function folhaAgente(nome){
   s.body.innerHTML='<p class="lex-st-faz">'+esc(a.faz)+'</p>'
     +(a.situacao==='ia_parada'?'<div class="lex-pub-estado falta"><span>Parado agora: '+esc(PORQUE_IA[d.ia]||'a IA não está disponível')+'. Volta sozinho quando a IA voltar.</span></div>':a.situacao==='sem_tribunal'?'<div class="lex-pub-estado falta"><span>Ainda sem acesso ao tribunal. As publicações chegam pelo Diário.</span></div>':'')
     +(a.pedir.length?'<h3>Como pedir</h3><p class="lex-sheet-lead">Toque em uma frase, troque o nome e envie.</p><div class="lex-st-pedir">'+a.pedir.map(p=>'<button type="button" class="lex-btn" data-p="'+esc(p)+'">'+esc(p)+'</button>').join('')+'</div>':'')
-    +(a.acao==='auditar'?'<button type="button" class="lex-sheet-main" data-a="lexAuditarInicio">Escolher a peça para conferir</button>':'')+(a.tela?'<button type="button" class="lex-sheet-main" data-ir="'+esc(a.tela)+'">Abrir o perfil do julgador</button>':'')+(a.nome==='Pericial'?'<button type="button" class="lex-sheet-main" data-a="abrirPlanilhaDividaModal">Calcular uma dívida, sem IA</button>':'')
+    +(a.acao==='auditar'?'<button type="button" class="lex-sheet-main" data-a="lexAuditarInicio">Escolher a peça para conferir</button>':'')+(a.tela?'<button type="button" class="lex-sheet-main" data-ir="'+esc(a.tela)+'">Abrir o perfil do julgador</button>':'')+(a.pedido?'<button type="button" class="lex-sheet-main" data-pedido="'+esc(a.pedido)+'">Juntar documentos e pedir</button>':'')+(a.nome==='Pericial'?'<button type="button" class="lex-sheet-main" data-a="abrirPlanilhaDividaModal">Calcular uma dívida, sem IA</button>':'')
     +(a.sozinho?'<p class="lex-sheet-lead">Não precisa pedir: ele entra sozinho quando o trabalho chama.</p>':'')
     +(onde.length?'<h3>Setor</h3><div class="lex-st-atalhos">'+onde.map(x=>'<button type="button" class="lex-btn" data-s="'+x.codigo+'">'+esc(x.nome)+' <b>'+num(x.total)+'</b></button>').join('')+'</div>':'');
-  s.body.addEventListener('click',e=>{const q=k=>e.target.closest('['+k+']')?.getAttribute(k),p=q('data-p'),f=q('data-a'),r=q('data-ir'),st=q('data-s');if(!p&&!f&&!r&&!st)return;s.close();if(p)pedir(p);else if(f)window[f]?.();else if(r)window.ir?.(r);else window.lexSetor(st)});
+  s.body.addEventListener('click',e=>{const q=k=>e.target.closest('['+k+']')?.getAttribute(k),p=q('data-p'),f=q('data-a'),r=q('data-ir'),st=q('data-s'),pd=q('data-pedido');if(!p&&!f&&!r&&!st&&!pd)return;s.close();if(pd)return window.lexPedido?.(pd);if(p)pedir(p);else if(f)window[f]?.();else if(r)window.ir?.(r);else window.lexSetor(st)});
 }
 
 // Antes de o toque abrir a ficha, guarda onde a lista estava.

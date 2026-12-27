@@ -21,7 +21,7 @@ test('IA parada e tribunal desligado aparecem no agente certo, e só nele',()=>{
   const v=T.visao([],{now,ia:'sem_credito'}),s=n=>v.agentes.find(a=>a.nome===n).situacao;
   assert.equal(s('Redação'),'ia_parada');assert.equal(s('Assessor'),'ia_parada');assert.equal(s('Cadastro'),'pronto');assert.equal(s('Controladoria'),'pronto');assert.equal(s('PJe'),'sem_tribunal');
   const ok=T.visao([],{now,tribunalLigado:true});assert.ok(ok.agentes.every(a=>a.situacao==='pronto'));
-  for(const a of v.agentes)assert.ok(a.pedir.length||a.sozinho||a.acao||a.tela||a.nome==='PJe',a.nome+' diz como pedir');
+  for(const a of v.agentes)assert.ok(a.pedir.length||a.sozinho||a.acao||a.tela||a.pedido||a.nome==='PJe',a.nome+' diz como pedir');
 });
 test('perícia: a data mais próxima primeiro, depois sem dia, e a que passou por último',()=>{
   const r=T.listar(per,{setor:'pericia',now});assert.deepEqual(r.itens.map(x=>x.id),['c','b','a','d']);

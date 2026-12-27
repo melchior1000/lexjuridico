@@ -4,7 +4,7 @@ const LEX_AVISO_CURTO='Assistente jurídico · não substitui as funções do ad
 function lexAvisoHtml(){return '<em class="lex-aviso" title="O LEX é um assistente jurídico e não substitui as funções do advogado (Lei 8.906/1994).">'+LEX_AVISO_CURTO+'</em>'}
 window.lexAvisoHtml=lexAvisoHtml;
 let lexWorkTimer=null;
-const lexTaskStatus={na_fila:'Na fila',executando:'Em execução',aguardando_dados:'Precisa de informação',aguardando_documento_nitido:'Documento legível necessário',aguardando_configuracao:'Configuração pendente',aguardando_revisao:'Revisar entrega',concluida:'Concluída',falhou:'Falhou'};
+const lexTaskStatus={na_fila:'Na fila',executando:'Em execução',aguardando_dados:'Precisa de informação',aguardando_documento_nitido:'Documento legível necessário',aguardando_configuracao:'Configuração pendente',aguardando_ia:'Esperando a IA',aguardando_revisao:'Revisar entrega',concluida:'Concluída',falhou:'Falhou'};
 // O sinal ao lado da marca gira enquanto há pedido em andamento no servidor.
 let lexPedidosAbertos=0;
 globalThis.lexSinal=function(n){lexPedidosAbertos=Math.max(0,lexPedidosAbertos+n);document.documentElement?.classList?.toggle?.('lex-trabalhando',lexPedidosAbertos>0)};
@@ -54,7 +54,7 @@ window.lexConferirCanais=lexConferirCanais;window.lexAvisoOnde=lexAvisoOnde;
 function lexTaskCard(t) {
   const done=['concluida','aguardando_revisao'].includes(t.status);
   return `<article class="work-task"><div class="work-task-head"><strong>${lexEscape(t.processo_nome||t.instrucao||t.tipo)}</strong><span class="work-state ${done?'ready':''}">${lexEscape(lexTaskStatus[t.status]||t.status)}</span></div>
-    <p>${lexEscape(t.agente)} · ${lexEscape(({analise:'análise',decisao_adversa:'análise de decisão',auditoria_peca:'auditoria da peça contrária',auditoria_protocolo:'auditoria antes do protocolo',peticao:'petição',contestacao:'contestação',pericia:'perícia',revisao:'revisão'})[t.tipo]||t.tipo)}</p>
+    <p>${lexEscape(t.agente)} · ${lexEscape(({analise:'análise',decisao_adversa:'análise de decisão',auditoria_peca:'auditoria da peça contrária',auditoria_protocolo:'auditoria antes do protocolo',peticao:'petição',contestacao:'contestação',pericia:'perícia',revisao:'revisão',tributaria:'análise tributária'})[t.tipo]||t.tipo)}</p>
     ${t.pendencia?`<p>${lexEscape(t.pendencia)}</p>`:''}<div class="work-actions">
     ${t.tem_documento||t.resultado?`<button class="btn-outline" onclick="lexDownloadTask('${t.id}')">Baixar Word</button>`:''}
     ${t.status==='aguardando_revisao'?`<button class="btn-outline" onclick="lexReviewTask('${t.id}')">Conferi a minuta</button>`:''}
@@ -78,6 +78,7 @@ function lexTaskTimeline(t){
   if(t.status==='aguardando_revisao')push(when(t.atualizada_em||t.iniciada_em),'Minuta pronta para a sua revisão',t.tem_documento||t.resultado?'Documento disponível para baixar':'','espera');
   if(t.status==='concluida')push(when(t.revisado_em||t.atualizada_em),'Conferida por você',t.revisado_por?'por '+t.revisado_por:'');
   if(['aguardando_dados','aguardando_documento_nitido','aguardando_configuracao'].includes(t.status))push(when(t.atualizada_em||t.iniciada_em),lexTaskStatus[t.status]||t.status,t.pendencia||'','espera');
+  if(t.status==='aguardando_ia')push(when(t.atualizada_em),'Esperando a IA',t.pendencia||'Começa sozinha quando ela voltar','agora');
   if(t.status==='falhou')push(when(t.atualizada_em),'Falhou',t.pendencia||'','erro');
   if(t.status==='executando')push(null,'Executando agora',t.agente||'','agora');
   if(t.status==='na_fila')push(null,'Na fila','Começa assim que houver vaga','agora');
