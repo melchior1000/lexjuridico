@@ -801,7 +801,7 @@ const _PJE_INTERVALO_PADRAO_HORAS = 6;
 // Modo comercial: um processo = um escritório, banco com RLS. Não liga fora disso.
 require('./lib/tenant-guard').enforceTenantBoot();
 const sbRaw = require('./lib/modo-ensaio').protegerBanco(createSupabaseRequest({url: SB_URL, key: SB_KEY, https}));
-const processStore = new ProcessStore(sbRaw, {guardar:true,onCommit:(rows,version,device)=>{
+const processStore = new ProcessStore(sbRaw, {guardar:true,antesDeExcluir:(f,q)=>copiaCarteira.antesDeExcluir(f,q),onCommit:(rows,version,device)=>{
   processos.splice(0,processos.length,...rows);
   processosVersao=version;
   processosBaseJson=JSON.stringify(rows);
@@ -812,6 +812,8 @@ const processStore = new ProcessStore(sbRaw, {guardar:true,onCommit:(rows,versio
 const sbReq = (method,table,data,query,headers) => table==='processos'
   ? processStore.gateway(method,data,query||{}) : sbRaw(method,table,data,query,headers);
 const recordStore = new RecordStore(sbRaw, process.env.CONFIG_TABLE || 'configuracoes');
+// Cópia diária do cadastro, conferida, com volta pela tela (lib/copia-carteira.js).
+const copiaCarteira = require('./lib/copia-carteira').createCopiaCarteira({records:recordStore,processStore,notify:text=>avisarTitular(text),log:msg=>console.log(msg)});
 // Entrada do WhatsApp persistente: repetição descartada e LID do titular/clientes gravados.
 const whatsappInbound = createWhatsappInbound({records:recordStore});
 setWhatsappInbound(whatsappInbound).catch(e=>console.warn('[WhatsApp Entrada] '+(e?.message||e)));
@@ -1402,6 +1404,17 @@ function getMem(chatId, tId) {
   return MEMORIA[k];
 }
 
+// Resposta de /status: só o que foi conferido agora. Antes dizia "IA: OK" sempre, mesmo sem crédito.
+async function _situacaoDoLex() {
+  const quando = iso => { const d=new Date(iso||''); return Number.isNaN(d.getTime()) ? null : new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(d).replace(',',' às'); };
+  const ia = process.env.LEX_AI_NO_CREDIT==='1' ? (process.env.LEX_AI_SEM_IA_MOTIVO==='teto'?'parada, o gasto do mês chegou ao limite':'parada, sem crédito') : aiAvailable() ? 'ligada' : 'não configurada';
+  let diario = 'não consegui conferir', copia = 'não consegui conferir';
+  try { const l=await require('./lib/djen-tratamento').lerLeitura({records:recordStore,sbReq,oab:lexOab}); const o=(l.oabs||[]).slice().sort((x,y)=>String(x.ultima||'').localeCompare(String(y.ultima||'')))[0];
+    diario = l.erro ? 'não consegui conferir' : !o ? 'nenhuma OAB ligada' : !o.ultima ? 'ainda não lido' : 'última leitura em '+quando(o.ultima)+(o.parada||!o.lida_hoje?'. Atenção: a leitura está atrasada, confira no site do Diário':''); } catch(e) { /* fica "não consegui conferir" */ }
+  try { const c=(await copiaCarteira.listar())[0]; copia = c ? quando(c.criado_em)+', '+c.total+' processos' : 'nenhuma ainda'; } catch(e) { /* idem */ }
+  return ['LEX no ar.','IA: '+ia+'.','Diário: '+diario+'.','WhatsApp: '+(_estadoWhatsApp.conectado?'ligado':'desligado')+'.','Processos: '+processos.length+'.','Cópia de segurança: '+copia+'.'].join('\n');
+}
+
 async function salvarConversa(chatId, tId, mensagens, contexto) {
   try {
     await sbUpsert('conversas', {
@@ -1414,11 +1427,16 @@ async function salvarConversa(chatId, tId, mensagens, contexto) {
   } catch(e){ console.warn('[Lex][bot] Erro silenciado:', (e && e.message) ? e.message : e); }
 }
 
+// A tabela não tem "criado_em", que é a ordem padrão de sbGet: o banco recusava e a memória nunca voltava.
 async function carregarConversa(chatId, tId) {
   try {
-    const rows = await sbGet('conversas', { chat_id: String(chatId) });
-    return rows.find(r=>r.thread_id===_assuntoMem(chatId,tId)) || null;
-  } catch(e) { return null; }
+    const rows = await sbRows('conversas', { chat_id: 'eq.'+String(chatId), order: 'atualizado_em.desc', limit: '50' });
+    const row = rows.find(r=>r.thread_id===_assuntoMem(chatId,tId)) || null;
+    // Conversa de mais de sete dias não volta; pergunta aberta há mais de seis horas também não ("1" responderia à antiga).
+    const idade = row ? Date.now()-Date.parse(row.atualizado_em||'') : NaN;
+    if(!(idade < 7*86400000)) return null;
+    return idade < 6*3600000 ? row : {...row, contexto:{...(row.contexto||{}), aguardando:null}};
+  } catch(e) { console.warn('[Conversa] não li a memória: '+e.message); return null; }
 }
 
 function salvarMemoria(chatId, tId) {
@@ -1776,7 +1794,7 @@ async function _iaAnthropic(messages, system, maxTok, modelo) {
       } catch(e) {
         creditGuard.registrarErro(e);
         const msg = String(e.message||'').toLowerCase();
-        if(tentativa || !(msg.includes('overloaded') || msg.includes('529'))) throw e;
+        if(tentativa || !(msg.includes('overloaded') || msg.includes('529'))) throw require('./lib/ai-credit').erroClaro(e);
         console.warn('[IA] Anthropic sobrecarregada, aguardando 8s...');
         await new Promise(r=>setTimeout(r,8000));
       }
@@ -1850,9 +1868,9 @@ async function _iaGoogle(messages, system, maxTok, modelo) {
 
 // ── Função principal ia() — roteador multi-provider ──
 async function ia(messages, system, maxTok, modelo) {
-  if(IA_PROVIDER === 'openai') return _iaOpenAI(messages, system, maxTok, modelo);
-  if(IA_PROVIDER === 'google') return _iaGoogle(messages, system, maxTok, modelo);
-  return _iaAnthropic(messages, system, maxTok, modelo);
+  const chamar = IA_PROVIDER === 'openai' ? _iaOpenAI : IA_PROVIDER === 'google' ? _iaGoogle : _iaAnthropic;
+  try { return await chamar(messages, system, maxTok, modelo); }
+  catch(e) { throw require('./lib/ai-credit').erroClaro(e); }
 }
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -1864,8 +1882,9 @@ async function ia(messages, system, maxTok, modelo) {
 async function iaComWebSearch(messages, system, maxTok, opts) {
   if(!AK) throw new Error('ANTHROPIC_KEY não configurada.');
   // O laço da busca (pausa, corte, provas de onde veio cada julgado) mora em lib/pesquisa-web.js: a prova do LEX usa o mesmo.
-  return require('./lib/pesquisa-web').pesquisarNaWeb({messages, system, maxTok, opts, modeloPadrao:MODELOS_POR_PROVIDER.anthropic.top,
+  try { return await require('./lib/pesquisa-web').pesquisarNaWeb({messages, system, maxTok, opts, modeloPadrao:MODELOS_POR_PROVIDER.anthropic.top,
     chamar:pay=>httpsPost('api.anthropic.com','/v1/messages',pay,{'x-api-key':AK,'anthropic-version':'2023-06-01'},{ponto:'ia_pesquisa_web'})});
+  } catch(e) { creditGuard.registrarErro(e); throw require('./lib/ai-credit').erroClaro(e); }
 }
 
 // FIX-04: usa toLocaleString+timezone (robusto, sem depender de offset manual -3h)
@@ -6720,12 +6739,13 @@ async function processarMensagem(ctx, dados) {
 
   if(low==='/prazos') { await env(formatPrazos(getPrazos(15)), ctx); return; }
   if(low==='/status') {
-    await env('Lex Bot ativo\nIA: OK\nProcessos: '+processos.length+'\nMemória sessões: '+Object.keys(MEMORIA).length+'\n'+horaBrasilia().toLocaleString('pt-BR'), ctx);
+await env(await _situacaoDoLex(), ctx);
     return;
   }
   if(low==='/fila') { await mesaTelegram.mostrarFila({...ctx,perfil:operatorProfile}); return; }
   if(low==='/limpar'||low==='/reset') {
     mem.hist=[]; mem.casoAtual=null; mem.dadosColetados={}; mem.aguardando=null;
+    salvarMemoria(ctx.chatId, ctx.threadId);
     await env('Memória desta conversa limpa.', ctx);
     return;
   }
@@ -10843,7 +10863,7 @@ const server = http.createServer(async (req, res) => {
     return;
   }
   if(url.startsWith('/api/escritorio')||url.startsWith('/api/tarefas')||url==='/api/trabalho'||url==='/api/entrada-processual') {
-    await officeRoutes(req,res,{headers:CORS,authenticate:r=>validarToken(getToken(r)),records:recordStore,pje:typeof pjeMonitor==='undefined'?null:pjeMonitor,oab:typeof lexOab==='undefined'?null:lexOab,
+    await officeRoutes(req,res,{headers:CORS,authenticate:r=>validarToken(getToken(r)),records:recordStore,copias:typeof copiaCarteira==='undefined'?null:copiaCarteira,pje:typeof pjeMonitor==='undefined'?null:pjeMonitor,oab:typeof lexOab==='undefined'?null:lexOab,
       escritorio:()=>escritorioParaDocumentos(),exigencias:new Proxy({},{get:(_,area)=>EXIGENCIAS_POR_CASO[area]}),engine:taskEngine,processStore,body:lerBody,docx:_gerarDocxBufferPeca,carteiraImport:typeof carteiraImport==='undefined'?null:carteiraImport,aiAvailable,channelOutbox:typeof channelOutbox==='undefined'?null:channelOutbox,onTaskResult:(n,t)=>_entregarTarefa(n,t),
       conversa:typeof conversaTitular==='undefined'?null:conversaTitular,titularTelegram:()=>typeof CHAT_ID==='undefined'?'':CHAT_ID,
       conta:r=>{const id=contaDoToken(getToken(r));return id?{id,nome:equipeLex.nome(id)||id}:null},
@@ -11279,7 +11299,7 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200,CORS);res.end(JSON.stringify({ok:true,versao:result.version,total:result.processes.length}));
     } catch(e) {
       res.writeHead(e.status||503,CORS);
-      res.end(JSON.stringify({error:e.message,servidorVersao:e.state?.version,processos:e.state?.processes}));
+      res.end(JSON.stringify({error:e.message,codigo:e.code||null,servidorVersao:e.state?.version,processos:e.state?.processes}));
     }
     return;
   }
@@ -12512,7 +12532,8 @@ if(url==='/api/memoria' && req.method==='GET') {
       });
       let removidos = 0;
       for(const c of alvo) {
-        await sbUpsert('arquivo_morto_indice', {
+        // Só sai da lista o que o banco confirmou que ficou guardado, com a ficha inteira.
+        requireSuccess(await sbUpsert('arquivo_morto_indice', {
           id_indice: 'cli_'+String(c.chat_id),
           chat_id: String(c.chat_id),
           nome: c.nome || c.nome_usuario_canal || '',
@@ -12520,9 +12541,10 @@ if(url==='/api/memoria' && req.method==='GET') {
           status_original: c.status || '',
           ultimo_contato: c.ultimo_contato || c.atualizado_em || c.criado_em || null,
           resumo: (c.caso_descricao || '').substring(0,500),
-          arquivado_em: new Date().toISOString()
-        }, 'id_indice');
-        await sbDelete('clientes_pendentes', { chat_id: String(c.chat_id) });
+          arquivado_em: new Date().toISOString(),
+          ficha: c
+        }, 'id_indice'), 'Guardar no arquivo morto');
+        requireSuccess(await sbDelete('clientes_pendentes', { chat_id: String(c.chat_id) }), 'Tirar da lista');
         removidos++;
       }
       res.writeHead(200, corsHeaders(req));
@@ -12537,7 +12559,8 @@ if(url==='/api/memoria' && req.method==='GET') {
       if(!pfAmC) { res.writeHead(401,corsHeaders(req)); res.end(JSON.stringify({error:'Não autenticado'})); return; }
       const u = new URL(req.url, 'http://x');
       const q = _normTexto(u.searchParams.get('q') || '');
-      const rows = await sbGet('arquivo_morto_indice', {}, { limit: 1000, order: 'arquivado_em.desc' });
+      // Banco fora não é "nada arquivado".
+      const rows = await sbRows('arquivo_morto_indice', { limit: '1000', order: 'arquivado_em.desc' });
       const filtrados = !q ? rows : rows.filter(r => _normTexto((r.nome||'')+' '+(r.resumo||'')+' '+(r.caso_tipo||'')).includes(q));
       res.writeHead(200, corsHeaders(req));
       res.end(JSON.stringify({ ok:true, total: filtrados.length, resultados: filtrados.slice(0,100) }));
@@ -13380,28 +13403,15 @@ async function _auditarAcao(perfil, acao, dados) {
   global._auditoria.push(registro);
   // Limitar a 1000 registros em memória
   if(global._auditoria.length > 1000) global._auditoria.shift();
-  // Tentar salvar no Supabase (não bloqueia se falhar)
-  try {
-    await sbReq('POST', 'auditoria', registro);
-  } catch(e) { /* Fallback: mantém só em memória */ }
+  // Não bloqueia quem chamou, mas a falha aparece no registro do servidor (sbReq devolve ok:false, não lança).
+  try { const r = await sbReq('POST', 'auditoria', registro, null, {'Prefer':'return=minimal'}); if(!r || r.ok !== true) console.warn('[auditoria] não gravou: HTTP '+(r?.status||'?')); }
+  catch(e) { console.warn('[auditoria] não gravou: '+e.message); }
 }
 
-// Sistema 2: Backup automático antes de atualizações
-if(!global._backupsProcessos) global._backupsProcessos = [];
+// Sistema 2: a ficha como estava antes de um laudo ou análise mexer nela (lib/copia-carteira.js).
 function _backupProcesso(processo_id, motivo) {
   const proc = processos.find(p => String(p.id) === String(processo_id));
-  if(!proc) return null;
-  const backup = {
-    ts: Date.now(),
-    data: new Date().toISOString(),
-    processo_id: processo_id,
-    motivo: motivo || 'atualizacao',
-    dados: JSON.parse(JSON.stringify(proc)) // Deep copy
-  };
-  global._backupsProcessos.push(backup);
-  // Manter só os últimos 100 backups
-  if(global._backupsProcessos.length > 100) global._backupsProcessos.shift();
-  return backup;
+  if(proc) copiaCarteira.antesDeMudar(structuredClone(proc), motivo || 'atualizacao');
 }
 
 // Sistema 3: Persistência de mensagens Telegram/WhatsApp
@@ -13832,7 +13842,7 @@ const painelSemanal=createMorningBrief({
 if(_titularTemCanal() && process.env.LEX_PAINEL_SEMANAL!=='0') painelSemanal.start();
 // Acesso ao tribunal ligado pelo próprio advogado na tela: só lê a lista de intimações, de 2 em 2 horas.
 const acessoTribunal=require('./lib/acesso-tribunal').configurar({records:recordStore,processStore,notify:avisarTitular,log:m=>console.warn(m)});
-if(!LEX_ENSAIO)acessoTribunal.start();
+if(!LEX_ENSAIO){acessoTribunal.start();copiaCarteira.start()}
 if(pjeMonitor.config.configurado){pjeMonitor.start();console.log('[LEX] Vigia do PJe (MNI) ativa: '+pjeMonitor.config.tribunais.map(t=>t.sigla).join(', '));}
 else console.log('[LEX] Vigia do PJe (MNI) desligada: '+(pjeMonitor.config.erro||'faltam '+pjeMonitor.config.faltando.join(', ')));
 console.log('[LEX] Vigia de prazos agendada — DJEN diário + alertas persistentes');

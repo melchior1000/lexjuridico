@@ -100,6 +100,7 @@ export function novoServidor({diario=60}={}){
     if(p==='/api/escritorio/tribunais'){const A=oAcesso(),f={ligar:A.ligar,parar:A.parar,voltar:A.voltar,apagar:A.apagar}[b.acao];return(f?f({...b,perfil:'admin'}):A.status()).then(r=>[200,r],e=>[e.status||500,{error:e.message}])}
     if(p==='/api/escritorio/oab')return[200,{ok:true,diario:{numero:true,nome:true},oabs:[{oab:'100001',uf:'MG'},{oab:'200002',uf:'DF'}],pje:{configurado:true,tribunais:['TJMG','TRT3']}}];
     if(p==='/api/escritorio/intimacoes'){const l={oabs:[{oab:'100001/MG',ultima:agora(120),lida_hoje:true},{oab:'200002/DF',ultima:agora(118),lida_hoje:true}]};return u.searchParams.get('ver')==='recentes'?[200,{ok:true,publicacoes,leitura:l}]:[200,{ok:true,total:pend().length,orfas:1,urgentes:pend().filter(p=>p.urgente).length,pendentes:pend(),tratadas_recentes:[],leitura:l}]}
+    if(p==='/api/escritorio/copias'){if(metodo==='POST'){s.voltou=b.chave;return[200,{ok:true,total:428}]}return[200,{ok:true,erro:null,copias:Array.from({length:5},(_,i)=>({chave:'lex_copia_diaria_2026-12-'+(27-i),criado_em:'2026-12-'+(27-i)+'T08:05:00Z',total:428-i,motivo:'cópia do dia'}))}]}
     if(p==='/api/escritorio/intimacoes/tratar'){s.tratadas.push(b.djen_id);return[200,{ok:true}]}
     if(p==='/api/escritorio/prazos/cunhar'){s.tratadas.push(b.djen_id);return[200,{ok:true,processo:processos[0]}]}
     if(p==='/api/escritorio/prazos/calcular'){try{return[200,{ok:true,conta:contaDePrazo(b)}]}catch(e){return[422,{error:e.message}]}}
