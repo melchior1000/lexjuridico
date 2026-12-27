@@ -254,7 +254,7 @@ window.lexOabSave=async function(){
   const input=$('#lex-oab-in'),out=$('#lex-oab-out'),btn=$('.lex-oab-go');const v=String(input?.value||'').trim();
   if(!v){if(out)out.textContent='Digite a OAB, por exemplo 123456/MG.';return}
   if(btn){btn.disabled=true;btn.textContent='Ligando e lendo o Diário…'}
-  try{const d=await lexApi('/api/escritorio/oab',{method:'POST',body:JSON.stringify({oab:v}),timeoutMs:120000});if(out){out.textContent=d.mensagem||'OAB ligada.';out.className='lex-oab-out ok'}}
+  try{const d=await lexApi('/api/escritorio/oab',{method:'POST',body:JSON.stringify({oab:v}),timeoutMs:120000});if(out){out.textContent=d.mensagem||'OAB ligada.';out.className='lex-oab-out '+(d.djen&&d.djen.ok===false?'erro':'ok')}}
   catch(e){if(out){out.textContent='Não liguei: '+(e?.message||'erro');out.className='lex-oab-out erro'}}
   finally{if(btn){btn.disabled=false;btn.textContent='Atualizar OAB e buscar publicações'}}
 };
@@ -497,13 +497,16 @@ function diarioFolhaHtml(i,ato){
       +'<p class="lex-sheet-lead">'+(iso?'Proposta do LEX: <b>'+diarioData(iso)+'</b>'+(i.dias_prazo?', '+esc(i.dias_prazo)+' dias':'')+(['cpc','clt'].includes(i.regime)?', contados pela regra do '+i.regime.toUpperCase():'')+'. Confira no texto antes de confirmar.':i.alerta_texto?'Leia o texto e escolha a data.':'O LEX não achou prazo no texto. Leia e escolha a data.')+'</p>'
       +(segura&&segura!==iso?'<button type="button" class="lex-diario-segura" data-diario-segura="'+esc(segura)+'">Usar a data segura: '+diarioData(segura)+'<small>Sem contar as suspensões do tribunal. Na dúvida, fique com esta.</small></button>':'')
     :'<p class="lex-sheet-lead">'+esc(a.pergunta)+' Ela sai do que falta tratar, fica registrada com o seu nome e pode ser reaberta.</p><label class="lex-diario-campo">Motivo (se quiser)<input type="text" data-diario-motivo maxlength="300" placeholder="Ex.: publicação só para ciência"></label>';
-  return '<div class="lex-diario-folha"><section class="lex-diario-texto" aria-label="Texto da intimação"><b>'+esc(i.processo||i.cnj_formatado||'Processo não identificado')+'</b><small>'+esc([i.processo?i.cnj_formatado:null,i.tribunal,'intimação nº '+i.djen_id,'publicada '+diarioData(i.publicada_em)].filter(Boolean).join(' · '))+'</small><p>'+esc(i.texto||i.trecho||'O Diário não trouxe o texto. Abra no site do tribunal antes de decidir.')+'</p></section>'
+  return '<div class="lex-diario-folha"><section class="lex-diario-texto" aria-label="Texto da intimação"><b>'+esc(i.processo||i.cnj_formatado||'Processo não identificado')+'</b><small>'+esc([i.processo?i.cnj_formatado:null,i.tribunal,'intimação nº '+i.djen_id,'publicada '+diarioData(i.publicada_em)].filter(Boolean).join(' · '))+'</small><p data-diario-corpo>'+esc(i.texto||i.trecho||'O Diário não trouxe o texto. Abra no site do tribunal antes de decidir.')+(i.previa_parcial?'…':'')+'</p>'+(i.previa_parcial?'<button type="button" class="lex-diario-segura" data-diario-inteiro>Ler o texto inteiro</button>':'')+'</section>'
     +'<section class="lex-diario-decisao">'+campo+'<p class="lex-sheet-msg" role="status" aria-live="polite"></p><button type="button" class="lex-sheet-main" data-diario-ok>'+a.botao+'</button></section></div>';
 }
 function diarioAbrirFolha(id,ato,gravar,depois=()=>window.lexPublicacoes()){
   const i=diarioLista.find(x=>x.djen_id===id);if(!i||!DIARIO_ATOS[ato]||typeof window.lexSheet!=='function')return;
   const s=window.lexSheet(DIARIO_ATOS[ato].titulo);s.el.classList.add('larga');s.body.innerHTML=diarioFolhaHtml(i,ato);
   const q=x=>s.body.querySelector(x),msg=q('.lex-sheet-msg'),ok=q('[data-diario-ok]');
+  q('[data-diario-inteiro]')?.addEventListener('click',async e=>{const b=e.currentTarget;b.disabled=true;b.textContent='Abrindo o texto…';
+    try{const d=await lexApi('/api/escritorio/intimacoes/texto?id='+encodeURIComponent(i.djen_id));q('[data-diario-corpo]').textContent=d.texto||'O Diário não trouxe o texto.';b.remove()}
+    catch(err){b.disabled=false;b.textContent='Ler o texto inteiro';msg.className='lex-sheet-msg lex-sheet-err';msg.textContent=err?.message||'Não consegui abrir o texto inteiro.'}});
   q('[data-diario-segura]')?.addEventListener('click',e=>{const alvo=q('[data-diario-data]');alvo.value=e.currentTarget.getAttribute('data-diario-segura');msg.textContent='Data segura escolhida. Falta confirmar.';conferirRecesso()});
   // Mudou a data, o aviso é refeito e a confirmação volta ao começo.
   let avisada='';
