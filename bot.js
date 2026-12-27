@@ -11221,6 +11221,7 @@ const server = http.createServer(async (req, res) => {
       const body=await lerBody(req);
       if(!Array.isArray(body.processos)) throw Object.assign(new Error('processos[] obrigatório'),{status:400});
       body.processos.forEach(Workflow.validatePatch);
+      const seguradas=FichaDiario.semUrgenciaEmMassa(processos,body.processos);if(seguradas)console.warn('[Carteira] aparelho marcou '+seguradas+' fichas do Diário como urgentes de uma vez; mantive como estavam.');
       const result=await processStore.replace(body.processos,body.clientVersao,body.aparelhoId||'web');
       res.writeHead(200,CORS);res.end(JSON.stringify({ok:true,versao:result.version,total:result.processes.length}));
     } catch(e) {
