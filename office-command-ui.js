@@ -15,7 +15,7 @@ function hardenNavigation(){
     const go=function(page){
       if(page==='peticao')return openCommercialProduction('peticao');
       if(page==='pericia')return openCommercialProduction('pericia');
-      if(page==='agentes'){window.lexEscritorio?.();return true}
+      if(page==='agentes'){window.lexAgentes?.();return true}
       return oldGo.apply(this,arguments);
     };
     go.__commercialProduction=true;window.goLex=go;
@@ -25,7 +25,7 @@ function hardenNavigation(){
     const ir=function(page){
       if(page==='peticao')return openCommercialProduction('peticao');
       if(page==='pericia')return openCommercialProduction('pericia');
-      if(page==='agentes'){window.lexEscritorio?.();return true}
+      if(page==='agentes'){window.lexAgentes?.();return true}
       return oldIr.apply(this,arguments);
     };
     ir.__commercialProduction=true;window.ir=ir;

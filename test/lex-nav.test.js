@@ -94,9 +94,10 @@ test('erro dentro da tela vira mensagem clara, sem travar a navegação', () => 
   assert.match(el.content.innerHTML, /Não foi possível abrir/);
 });
 
-test('nome antigo "agentes" leva a Meu escritório', () => {
+test('nome antigo "escritorio" leva aos setores, e agentes tem tela própria', () => {
   const {win} = montar();
-  assert.equal(win.lexNav.resolver('agentes'), 'escritorio');
+  assert.equal(win.lexNav.resolver('escritorio'), 'setores');
+  assert.equal(win.lexNav.resolver('agentes'), 'agentes');
 });
 
 test('modal da planilha de dívida tem uma única função de fechar, que permite reabrir', () => {
@@ -117,10 +118,10 @@ test('office-ui.js carrega o roteador por último', () => {
   assert.match(loader[loader.length - 1], /lex-nav\.js/);
 });
 
-test('dia a dia = Início, LEX, Publicações, Conversas, Prazos e Processos; o resto fica em Mais; apelidos antigos seguem', () => {
+test('dia a dia = Início, LEX, Publicações, Conversas, Prazos, Processos, Setores e Agentes; o resto fica em Mais; apelidos antigos seguem', () => {
   const {win} = montar({telas: {lexRecibos: () => {}}});
   const grupo = id => win.lexNav.rotas.find(r => r.id === id)?.grupo;
-  for (const id of ['painel', 'lex', 'publicacoes', 'conversas', 'prazos', 'processos']) assert.equal(grupo(id), 'dia', id);
+  for (const id of ['painel', 'lex', 'publicacoes', 'conversas', 'prazos', 'processos', 'setores', 'agentes']) assert.equal(grupo(id), 'dia', id);
   for (const id of ['trabalho', 'recepcao', 'recibos']) assert.equal(grupo(id), 'mais', id);
   assert.equal(win.lexNav.resolver('recibos'), 'recibos');
   assert.equal(win.lexNav.resolver('feito'), 'recibos');
