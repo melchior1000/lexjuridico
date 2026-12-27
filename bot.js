@@ -11601,9 +11601,8 @@ const server = http.createServer(async (req, res) => {
   // ═══ POST /api/cliente/relatorio — Relatório de intake do cliente ═══
   if(url==='/api/cliente/relatorio' && req.method==='POST') {
     try {
-      const tk = getToken(req);
-      const pf = validarToken(tk);
-      if(!pf) { res.writeHead(401,corsHeaders(req)); res.end(JSON.stringify({error:'Não autenticado'})); return; }
+      const pf = exigirPermissaoLex(req, res, 'podeRelatorio');
+      if(!pf) return;
       const b = await lerBody(req);
       const chatId = String(b.chat_id || '').trim();
       const processoId = String(b.processo_id || '').trim();
