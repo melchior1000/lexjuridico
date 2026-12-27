@@ -8,7 +8,7 @@ test('recusa por crédito chega em português, com 503, e a fila ainda sabe que 
   assert.equal(e.status,503);assert.ok(isCreditError(e));
 });
 test('outro erro passa como veio',()=>{const e=new Error('Resposta vazia da IA');assert.equal(erroClaro(e),e)});
-test('as duas portas da IA usam a mesma tradução',()=>{
+test('todas as portas da IA usam a mesma tradução',()=>{
   const bot=fs.readFileSync(path.join(__dirname,'..','bot.js'),'utf8');
-  for(const f of ['async function ia(','async function iaComWebSearch(']){const i=bot.indexOf(f);assert.match(bot.slice(i,bot.indexOf('\n}',i)),/erroClaro\(e\)/,f)}
+  for(const f of ['async function ia(','async function iaComWebSearch(','async function _iaAnthropic(']){const i=bot.indexOf(f);assert.match(bot.slice(i,bot.indexOf('\n}',i)),/erroClaro\(e\)/,f)}
 });
