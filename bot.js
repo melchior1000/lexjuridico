@@ -902,6 +902,11 @@ const lexOab={
   async set(oabs){
     const list=(Array.isArray(oabs)?oabs:[]).filter(o=>o&&/^\d{3,7}$/.test(String(o.oab))&&/^[A-Z]{2}$/.test(String(o.uf)));
     if(!list.length)throw Object.assign(new Error('OAB inválida. Exemplo: 123456/MG'),{status:400});
+    // Lista fixa no servidor (DJEN_OABS) manda na leitura. Antes a tela dizia "ligada" para a OAB digitada e lia a outra.
+    if(process.env.DJEN_OABS){
+      const nome=xs=>[...new Set(xs.map(o=>Number(o.oab)+'/'+String(o.uf).toUpperCase()))].sort().join(', '),ativas=nome(require('./lib/djen-monitor').parseOabs());
+      if(ativas!==nome(list))throw Object.assign(new Error('Nada mudou: a OAB lida no Diário está fixa no servidor ('+ativas+'). Peça ao administrador para trocar lá.'),{status:409});
+    }
     const nextPje={..._configRuntime.pje,ativo:true,oab_numero:list[0].oab+'/'+list[0].uf,oabs:list.map(o=>o.oab+'/'+o.uf),atualizado_em:new Date().toISOString()};
     await _salvarConfigPersistida('pje',nextPje);
     _configRuntime.pje=nextPje;
@@ -994,7 +999,7 @@ async function _entregarTarefa(notice,result){
   if(process.env.LEX_OPERATOR_WHATSAPP)await envWhatsApp(notice,process.env.LEX_OPERATOR_WHATSAPP).catch(()=>false);
   return true;
 }
-const telegramPoller = createTelegramPoller({token:TK,requestJson,adapter:adapterTelegram,records:recordStore,takeoverWebhook:process.env.TELEGRAM_POLLING_TAKEOVER==='1'});
+const telegramPoller = createTelegramPoller({token:TK,requestJson,adapter:adapterTelegram,records:recordStore,notify:text=>avisarTitular(text),takeoverWebhook:process.env.TELEGRAM_POLLING_TAKEOVER==='1'});
 let officeProfile={...ESCRITORIO};
 // Citações conferidas na base aberta do STJ, sem IA e sem custo. LEX_CONFERIR_FONTE=0 desliga.
 const leitorSTJ=require('./lib/stj-dados-abertos').criarLeitorSTJ();
@@ -9402,7 +9407,7 @@ async function _persistirProcessosCache() {
     let info={aplicadas:0,conflitos:0};
     const r=await processStore.mutate(ps=>{const m=require('./lib/process-merge').mesclarProcessos(base,nossos,ps);info=m;ps.splice(0,ps.length,...m.processos);},processosUltimoAparelho);
     processos.splice(0,processos.length,...r.processes);processosVersao=r.version;processosBaseJson=JSON.stringify(r.processes);
-    console.warn('[Lex] Banco tinha versão mais nova; mudanças juntadas: '+info.aplicadas+(info.conflitos?' (conflitos: '+info.conflitos+', ficou a mudança deste servidor)':'')+'.');
+    console.warn('[Lex] Banco tinha versão mais nova; mudanças juntadas: '+info.aplicadas+(info.conflitos?' (fichas mudadas nos dois lados: '+info.conflitos+', juntadas campo a campo)':'')+'.');
     return {ok:true,versao:r.version,mesclado:true};
   }
 }
@@ -11397,18 +11402,25 @@ const server = http.createServer(async (req, res) => {
       if(!proc && !b.fatos) { res.writeHead(400,corsHeaders(req)); res.end(JSON.stringify({error:'processo_id ou fatos obrigatorio'})); return; }
       const alvo = proc || { nome: b.nome||'Novo caso', id: Date.now(), partes: b.partes||'', area: b.area||'', descricao: b.fatos||'' };
       const rel = await _assistenteAtendimento(alvo, b.fatos || alvo.descricao, b.area, b.subtipo);
-      // Salvar no processo
+      // Gravar na ficha, pelo número dela. Antes a falha era engolida e a resposta dizia que deu certo.
+      let salvo = null;
       if(proc) {
-        proc.atendimento_relatorio = rel;
-        proc.atendimento_em = new Date().toISOString();
-        proc.atualizado_em = new Date().toISOString();
-        try { await _persistirProcessosCache(); } catch(_){}
+        const em = new Date().toISOString();
+        try {
+          await processStore.mutate(ps => {
+            const p = ps.find(x => String(x.id) === String(proc.id));
+            if(!p) throw new Error('a ficha não existe mais');
+            Object.assign(p, { atendimento_relatorio: rel, atendimento_em: em, atualizado_em: em });
+          }, 'relatorio-atendimento');
+          salvo = true;
+        } catch(e) { salvo = false; console.warn('[Atendimento] relatório gerado e não gravado na ficha:', e.message); }
       }
       // Gerar texto formatado para download
       const textoDownload = _formatarRelatorioAtendimento(rel, alvo);
       const nomeArq = 'Atendimento_' + (alvo.nome||'caso').replace(/[^a-zA-Z0-9]/g,'_').substring(0,30) + '_' + new Date().toISOString().substring(0,10) + '.txt';
       res.writeHead(200,corsHeaders(req));
-      res.end(JSON.stringify({ ok:true, relatorio: rel, texto_download: textoDownload, nome_arquivo: nomeArq }));
+      res.end(JSON.stringify({ ok:salvo!==false, salvo, relatorio: rel, texto_download: textoDownload, nome_arquivo: nomeArq,
+        ...(salvo===false?{error:'O relatório ficou pronto, mas não consegui gravar na ficha. Guarde este arquivo e tente de novo.'}:{}) }));
     } catch(e) { res.writeHead(_statusErroLex(e),corsHeaders(req)); res.end(JSON.stringify({error:e.message})); }
     return;
   }
