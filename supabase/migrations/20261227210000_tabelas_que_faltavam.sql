@@ -30,8 +30,12 @@ begin
     referencia text, status text, criado_em timestamptz not null default now());
 
   alter table public.arquivo_morto_indice add column if not exists ficha jsonb;
-  create index if not exists tempo_uso_perfil_data_idx on public.tempo_uso(perfil,data);
-  create index if not exists auditoria_data_idx on public.auditoria(data desc);
+  if (select count(*) from information_schema.columns where table_schema='public' and table_name='tempo_uso' and column_name in ('perfil','data'))=2 then
+    create index if not exists tempo_uso_perfil_data_idx on public.tempo_uso(perfil,data);
+  end if;
+  if exists (select 1 from information_schema.columns where table_schema='public' and table_name='auditoria' and column_name='data') then
+    create index if not exists auditoria_data_idx on public.auditoria(data desc);
+  end if;
 
   -- Mesma muralha por escritório de 20260924120000. O valor padrão existe porque, fora do modo comercial, o
   -- servidor ainda não manda o escritório nestas tabelas.
