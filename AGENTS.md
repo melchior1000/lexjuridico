@@ -777,3 +777,15 @@ Regras que se somam às deste arquivo, sem substituí-las:
 - Toda mudança em autenticação, chaves, webhooks, tenant/isolamento ou dados de cliente passa pela skill `security-and-hardening` e pelo subagente `security-auditor` antes do PR.
 - Código legado só é removido pela skill `deprecation-and-migration` (medir uso → avisar → migrar → remover).
 - Ao se perder ou quebrar algo: skill `debugging-and-error-recovery` — reproduzir antes de corrigir.
+
+## MAPA DO CÓDIGO — GRAPHIFY (economia de leitura)
+
+O repositório traz `graphify-out/GRAPH_REPORT.md`: mapa do código gerado pelo Graphify (Apache-2.0) só por leitura da estrutura (AST), sem IA, sem custo e sem o código sair da máquina.
+
+Regras:
+1. **Antes de vasculhar arquivos** para se orientar, leia o `GRAPH_REPORT.md` (módulos centrais, comunidades, ligações) e vá direto aos arquivos certos.
+2. Para perguntas pontuais, instale e consulte o grafo: `pip install graphifyy && graphify update .` (≈10 s, sem IA), depois `graphify explain "conversarLex"` ou `graphify path "A" "B"`.
+3. **O mapa é guia, não prova.** Antes de afirmar, alterar ou revisar, abra o trecho real do arquivo. Ligações marcadas `INFERRED` são palpites do extrator. Nada do que diz a seção 1 ("evidência atual") muda.
+4. Confira a linha "Built from commit" do relatório; se estiver velho em relação à `main`, rode `graphify update .` e inclua o relatório novo no mesmo PR da mudança de código.
+5. Não usar o modo semântico do Graphify (`/graphify` com IA) neste repositório: gasta crédito e envia arquivos à IA sem necessidade.
+6. `graphify-out/` fica fora do site (`.vercelignore`) — o mapa não pode ser publicado.

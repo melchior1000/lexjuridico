@@ -7,3 +7,7 @@ node_modules/
 Thumbs.db
 _tmp_*
 _check_*
+
+# Graphify — mapa do código: só o relatório vai para o Git; o resto se refaz em segundos com `graphify update .`
+graphify-out/*
+!graphify-out/GRAPH_REPORT.md
