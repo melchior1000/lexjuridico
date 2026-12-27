@@ -1780,7 +1780,7 @@ async function _iaAnthropic(messages, system, maxTok, modelo) {
       } catch(e) {
         creditGuard.registrarErro(e);
         const msg = String(e.message||'').toLowerCase();
-        if(tentativa || !(msg.includes('overloaded') || msg.includes('529'))) throw e;
+        if(tentativa || !(msg.includes('overloaded') || msg.includes('529'))) throw require('./lib/ai-credit').erroClaro(e);
         console.warn('[IA] Anthropic sobrecarregada, aguardando 8s...');
         await new Promise(r=>setTimeout(r,8000));
       }
@@ -1854,9 +1854,9 @@ async function _iaGoogle(messages, system, maxTok, modelo) {
 
 // ── Função principal ia() — roteador multi-provider ──
 async function ia(messages, system, maxTok, modelo) {
-  if(IA_PROVIDER === 'openai') return _iaOpenAI(messages, system, maxTok, modelo);
-  if(IA_PROVIDER === 'google') return _iaGoogle(messages, system, maxTok, modelo);
-  return _iaAnthropic(messages, system, maxTok, modelo);
+  const chamar = IA_PROVIDER === 'openai' ? _iaOpenAI : IA_PROVIDER === 'google' ? _iaGoogle : _iaAnthropic;
+  try { return await chamar(messages, system, maxTok, modelo); }
+  catch(e) { throw require('./lib/ai-credit').erroClaro(e); }
 }
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -1868,8 +1868,9 @@ async function ia(messages, system, maxTok, modelo) {
 async function iaComWebSearch(messages, system, maxTok, opts) {
   if(!AK) throw new Error('ANTHROPIC_KEY não configurada.');
   // O laço da busca (pausa, corte, provas de onde veio cada julgado) mora em lib/pesquisa-web.js: a prova do LEX usa o mesmo.
-  return require('./lib/pesquisa-web').pesquisarNaWeb({messages, system, maxTok, opts, modeloPadrao:MODELOS_POR_PROVIDER.anthropic.top,
+  try { return await require('./lib/pesquisa-web').pesquisarNaWeb({messages, system, maxTok, opts, modeloPadrao:MODELOS_POR_PROVIDER.anthropic.top,
     chamar:pay=>httpsPost('api.anthropic.com','/v1/messages',pay,{'x-api-key':AK,'anthropic-version':'2023-06-01'},{ponto:'ia_pesquisa_web'})});
+  } catch(e) { creditGuard.registrarErro(e); throw require('./lib/ai-credit').erroClaro(e); }
 }
 
 // FIX-04: usa toLocaleString+timezone (robusto, sem depender de offset manual -3h)
