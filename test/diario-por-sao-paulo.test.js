@@ -72,6 +72,16 @@ test('sem recibo, com recibo de outro pedido, repetido ou vencido, a função n�
   assert.equal(r.visto.djen.length,1);
 }));
 
+test('conferência do recibo que não respondeu a tempo: tenta com recibo novo e lê o Diário inteiro',semChave(async()=>{
+  const p=createPassagem(),r=rede(p,()=>resposta(200,{count:1,items:[{id:7,numeroProcesso:'1',texto:'Intimação',data_disponibilizacao:'2026-12-22'}]}));Djen.usarPassagem(p);
+  let n=0;const vistos=[],f=async(u,o)=>{vistos.push(o.headers['x-lex-recibo']);return ++n===1?resposta(401,{ok:false,error:'UNAUTHORIZED'}):r.fetchImpl(u,o)};
+  const x=await Djen.porOab('100001','MG',JANELA,{fetchImpl:f,interRequestDelayMs:0,esperaRecibo:0});
+  assert.equal(x.items.length,1);assert.equal(x.incompletas.length,0);assert.notEqual(vistos[0],vistos[1]);
+  // Recusa de verdade continua sendo falha, dita com o nome certo, depois de três tentativas.
+  let m=0;await assert.rejects(Djen.porOab('100001','MG',JANELA,{fetchImpl:async()=>{m++;return resposta(401,{})},interRequestDelayMs:0,esperaRecibo:0}),/não reconheceu o servidor do LEX/);
+  assert.equal(m,3);
+}));
+
 test('se o DJEN recusar também São Paulo, o LEX diz isso e não insiste',semChave(async()=>{
   const p=createPassagem(),r=rede(p,()=>resposta(403,'negado'));Djen.usarPassagem(p);
   await assert.rejects(Djen.porOab('100001','MG',JANELA,{fetchImpl:r.fetchImpl,interRequestDelayMs:0}),/recusou a leitura também por São Paulo/);
