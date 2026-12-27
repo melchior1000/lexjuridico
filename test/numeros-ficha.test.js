@@ -65,3 +65,17 @@ test('correção: completa, junta a repetida, abre a que faltava, guarda cópia 
   await X.desfazerCorrecao(d.deps,{now});
   const volta=(await d.deps.processStore.read()).processes,porId=l=>Object.fromEntries(l.map(p=>[p.id,p]));assert.deepEqual(porId(volta),porId(JSON.parse(antes)));assert.equal(d.rows.find(x=>x.cnj===B).processo_id,'dj-b');
 });
+test('fichas marcadas como urgentes de uma vez pela tela antiga: o servidor segura, e a correção devolve o status',async()=>{
+  const F=require('../lib/ficha-diario'),d=novoDiario({total:30,hoje});await C.criarFichas(d.deps,{perfil:'admin',now});
+  const ps=(await d.deps.processStore.read()).processes,novas=structuredClone(ps);for(const p of novas)p.status='URGENTE';
+  assert.equal(F.semUrgenciaEmMassa(ps,novas),30);assert.ok(novas.every(p=>p.status==='ATIVO'));
+  novas[3].status='URGENTE';assert.equal(F.semUrgenciaEmMassa(ps,novas),0,'uma por vez é decisão de alguém');assert.equal(novas[3].status,'URGENTE');
+  for(const p of ps)p.status='URGENTE';ps[0].anotacoes='falei com o cliente';
+  const r=X.aplicar(ps,[{op:'status_do_diario'}]);assert.equal(r.de_volta,29);assert.equal(ps[0].status,'URGENTE','ficha com trabalho de alguém fica como está');assert.ok(ps.slice(1).every(p=>C.marca(p)===p.ficha_sha));
+});
+test('abrir o app não marca ficha do Diário como urgente por dias sem publicação',()=>{
+  const vm=require('node:vm'),h=require('node:fs').readFileSync(require('node:path').join(__dirname,'..','index.html'),'utf8'),i=h.indexOf('function cicloAtualizacaoInteligente(){'),j=h.indexOf('\n}\n',i)+2;
+  const ps=[{id:1,nome:'Do Diário',status:'ATIVO',origem_cadastro:'diario',andamentos:[{data:'2025-08-01'}]},{id:2,nome:'Feita à mão',status:'ATIVO',andamentos:[{data:'2025-08-01'}]}];let salvou=0;
+  const ctx={usuarioAtivo:'admin',getProcs:()=>ps,saveProcs:()=>salvou++,diasRestantes:()=>null,_lexUltimoAndamento:p=>p.andamentos[0],_lexDataBR:a=>a.data.split('-').reverse().join('/'),atualizarUrgentes(){},toast(){},window:{},setTimeout(){},document:{getElementById:()=>null}};
+  vm.runInNewContext(h.slice(i,j)+';cicloAtualizacaoInteligente()',ctx);assert.equal(ps[0].status,'ATIVO');assert.equal(ps[1].status,'URGENTE');assert.equal(salvou,1);
+});

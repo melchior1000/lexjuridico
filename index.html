@@ -3,7 +3,7 @@
 <head>
 <script src="lex-servidor.js?v=20261226a"></script>
 <script src="lib/workflow.js"></script>
-<script src="office-ui.js?v=20261227d"></script>
+<script src="office-ui.js?v=20261227e"></script>
 <link rel="stylesheet" href="office-ui.css">
   <!-- LEX v2 - Build 2026-04-22 21:20 -->
 <meta charset="UTF-8">
@@ -696,7 +696,7 @@ table{max-width:100%;}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-<script src="lib/calculo-divida.js?v=20261227d"></script>
+<script src="lib/calculo-divida.js?v=20261227e"></script>
 <script>
 // Configura worker do pdf.js apos CDN carregar
 (function(){
@@ -1510,7 +1510,7 @@ async function sincronizarComBot() {
       method:'POST',
       headers:{'Content-Type':'application/json', 'X-Aparelho-Id':getAparelhoId()},
       body: JSON.stringify({processos: ps, clientVersao: getVersaoLocal(), aparelhoId: getAparelhoId()})
-    });
+    }, 30000);
     if(r.status === 409) {
       // Servidor mais novo → reconcilia: aceita versão do servidor e descarta local
       const data = await r.json();
@@ -1551,7 +1551,7 @@ async function verificarESincronizar() {
     const data = await r.json();
     if(data.precisa_baixar) {
       // Servidor tem versão mais nova → baixa
-      const r2 = await fetchComTimeout(SERVIDOR+'/api/processos', {}, 8000);
+      const r2 = await fetchComTimeout(SERVIDOR+'/api/processos', {}, 30000);
       if(!r2.ok) return false;
       const d2 = await r2.json();
       if(d2.processos) {
@@ -10317,6 +10317,8 @@ function cicloAtualizacaoInteligente(){
   let n=0;const mudancas=[];
 
   ps.forEach(p=>{
+    // Ficha criada a partir do Diário: quem cuida é "O que fazer". Dias sem publicação não a tornam urgente.
+    if(p.origem_cadastro==='diario'&&p.acompanhar!==true)return;
     const d=diasRestantes(p.prazo);
     // PROTEÇÃO CEO: processo atualizado HOJE (dias_parado=0) NUNCA é revertido para URGENTE neste ciclo.
     const atualizadoHoje = (p.dias_parado === 0 || p.diasParado === 0);
