@@ -177,6 +177,9 @@ body.lex-commercial .lex-channel-sidebar-head{display:none}
 body.lex-commercial .lex-channel-contact{grid-template-columns:40px minmax(0,1fr) auto;padding:13px 10px;border-radius:0!important}
 body.lex-commercial .lex-channel-avatar{width:40px;height:40px;border:0;background:var(--card2);color:var(--text);font-size:14px;font-weight:600}
 body.lex-commercial .lex-channel-contact-copy strong{font-size:15px;font-weight:600}body.lex-commercial .lex-channel-contact-copy small{font-size:13.5px;margin:2px 0 0}
+/* Nome inteiro e a mensagem em até três linhas: na lista de conversas, nome cortado não diz quem é. */
+body.lex-commercial .lex-channel-contact-copy strong{white-space:normal;overflow-wrap:anywhere}
+body.lex-commercial .lex-channel-contact-copy small{white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-height:1.4}
 body.lex-commercial .lex-channel-contact-copy em{display:none}
 body.lex-commercial .lex-channel-contact-meta{align-self:start;font-size:13px;color:var(--muted)}.lex-channel-contact-meta span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
 body.lex-commercial .lex-channel-contact-meta b{width:auto;height:auto;padding:2px 7px;border-radius:4px;background:var(--realce-fundo);color:var(--realce);font-size:12px;font-weight:600}
