@@ -1334,8 +1334,13 @@ async function logAtividade(agenteId, chatId, acao, detalhes) {
 const MEMORIA = {};
 const _CHECKPOINT_RAM = new Map();
 
+// Conversa particular é uma só. O Telegram abre um assunto (message_thread_id) a cada mensagem nova quando o robô
+// usa tópicos na conversa particular; com a memória por assunto, o LEX recomeçava do zero a cada frase.
+// A resposta continua saindo no assunto em que a pessoa escreveu. Só grupo (número negativo) tem memória por assunto.
+function _assuntoMem(chatId, tId) { return tId && String(chatId).startsWith('-') ? String(tId) : 'main'; }
+
 function getMem(chatId, tId) {
-  const k = String(chatId)+'_'+(tId||'main');
+  const k = String(chatId)+'_'+_assuntoMem(chatId,tId);
   if(!MEMORIA[k]) MEMORIA[k] = {
     hist: [],
     casoAtual: null,
@@ -1352,7 +1357,7 @@ async function salvarConversa(chatId, tId, mensagens, contexto) {
   try {
     await sbUpsert('conversas', {
       chat_id: String(chatId),
-      thread_id: tId||'main',
+      thread_id: _assuntoMem(chatId,tId),
       mensagens,
       contexto: contexto||{},
       atualizado_em: new Date().toISOString()
@@ -1363,7 +1368,7 @@ async function salvarConversa(chatId, tId, mensagens, contexto) {
 async function carregarConversa(chatId, tId) {
   try {
     const rows = await sbGet('conversas', { chat_id: String(chatId) });
-    return rows.find(r=>r.thread_id===(tId||'main')) || null;
+    return rows.find(r=>r.thread_id===_assuntoMem(chatId,tId)) || null;
   } catch(e) { return null; }
 }
 
@@ -1375,7 +1380,7 @@ function salvarMemoria(chatId, tId) {
 }
 
 async function inicializarMemoria(chatId, tId) {
-  const k = String(chatId)+'_'+(tId||'main');
+  const k = String(chatId)+'_'+_assuntoMem(chatId,tId);
   if(MEMORIA[k] && MEMORIA[k].hist.length > 0) return;
   try {
     const row = await Promise.race([
@@ -9348,7 +9353,8 @@ async function adapterTelegram(msg) {
   const encaminhada=!!(msg.forward_origin||msg.forward_from||msg.forward_from_chat||msg.forward_sender_name||msg.forward_date);
   if(!encaminhada && await telegramReception.ownerCommand(msg)) return;
   const ownerText=String(msg.text||'').trim();
-  if(!encaminhada && /^(oi|olá|ola|quem é vc\??|quem é você\??)[!. ]*$/i.test(ownerText)) return env('Olá, '+_titularSaudacao()+'. Sou o '+_idLex().assistente+' e esta é a conversa do escritório. Mande um documento ou escreva o que precisa, por exemplo "prazos da semana".',ctx);
+  // Cumprimento, teste e o botão Iniciar são respondidos aqui, sem IA: é a prova de que o LEX está ouvindo.
+  if(!encaminhada && /^(\/start(\s+\S*)?|oi+|olá|ola|bom dia|boa tarde|boa noite|opa|e a[ií]|teste|testando|t[áa] a[ií]|funciona(ndo)?|quem é vc|quem é você)[!?. ]*$/i.test(ownerText)) return env('Olá, '+_titularSaudacao()+'. Sou o '+_idLex().assistente+' e estou recebendo as suas mensagens. Mande um documento ou escreva o que precisa, por exemplo "prazos da semana".',ctx);
   if(!encaminhada && /^\/(resp|autorizo|pode|manda)(?:\s|$)/i.test(ownerText)) return env('Informe o destinatário e o texto exato. Telegram: /respondertg ID TEXTO. WhatsApp: /responder NUMERO TEXTO no seu WhatsApp privado.',ctx);
 
   // Arquivo, foto e áudio: a mesa registra antes de baixar, então reiniciar o servidor não perde nada.
@@ -11698,11 +11704,13 @@ if(url==='/api/memoria' && req.method==='GET') {
   if(url==='/api/integracoes/status' && req.method==='GET') {
     const perfil = validarToken(getToken(req));
     if(perfil !== 'admin') { res.writeHead(403,corsHeaders(req)); res.end(JSON.stringify({error:'Somente administrador'})); return; }
+    // Servidor do WhatsApp fora do ar demora até 30 s para falhar; a resposta do Telegram não espera por ele.
     const [whatsapp,telegram] = await Promise.all([
-      whatsappStatus({url:EVO_URL,key:EVO_KEY,instance:EVO_INST,number:LEX_WHATSAPP_NUMBER||_numeroPlanoWhats(_configRuntime.whatsapp.numero)}),
+      Promise.race([whatsappStatus({url:EVO_URL,key:EVO_KEY,instance:EVO_INST,number:LEX_WHATSAPP_NUMBER||_numeroPlanoWhats(_configRuntime.whatsapp.numero)}),
+        new Promise(r=>setTimeout(()=>r({conectado:false,estado:'sem_resposta'}),6000))]),
       telegramStatus({token:TK,admin:CHAT_ID})
     ]);
-    if(typeof telegramPoller!=='undefined'){const e=telegramPoller.state();telegram.lendo=e.running;telegram.ultima_mensagem_em=e.ultima_mensagem_em;}
+    if(typeof telegramPoller!=='undefined'){const e=telegramPoller.state();telegram.lendo=e.running;telegram.ultima_mensagem_em=e.ultima_mensagem_em;telegram.ultima_leitura_em=e.ultima_leitura_em;}
     res.writeHead(200,corsHeaders(req));
     res.end(JSON.stringify({whatsapp,telegram,agentes_registrados:Lex.listar().map(a=>({nome:a.nome,
       estado_declarado_no_codigo:a.status,ferramentas:a.ferramentas,homologado:false})),agente_vivo:{modulo_carregado:!!lex_agente_vivo,
@@ -13357,8 +13365,8 @@ async function _salvarMensagemChat(plataforma, direcao, chatId, mensagem, proces
 
 // Wrapper para envTelegram com persistência
 const _envTelegramOriginal = envTelegram;
-envTelegram = async function(texto, tId, chatId) {
-  const enviado = await _envTelegramOriginal(texto, tId, chatId);
+envTelegram = async function(texto, tId, chatId, opcoes) {
+  const enviado = await _envTelegramOriginal(texto, tId, chatId, opcoes);
   try {
     await _salvarMensagemChat('telegram', enviado ? 'enviada' : 'falha_envio', chatId || CHAT_ID, texto, null, {thread_id:tId,confirmado:enviado});
   } catch(e) { console.warn('[Telegram] falha ao registrar resultado do envio'); }
