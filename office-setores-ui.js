@@ -5,7 +5,7 @@
 const esc=v=>(globalThis.lexFixText||String)(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const $=(s,r=document)=>r.querySelector(s),ico=(n,t)=>typeof lexIcone==='function'?lexIcone(n,t):'',num=n=>Number(n||0).toLocaleString('pt-BR');
 const br=d=>d.slice(8,10)+'/'+d.slice(5,7)+'/'+d.slice(0,4);
-const ICONE={recepcao:'recepcao',cadastro:'autuacao',iniciais:'preparacao',processos:'processos',prazos:'prazos',pecas:'peticao',pericia:'pericia',revisao:'recibos',concluidos:'dados'};
+const ICONE={recepcao:'recepcao',cadastro:'agenda',iniciais:'autuacao',processos:'processos',prazos:'prazos',pecas:'peticao',pericia:'pericia',revisao:'recibos',concluidos:'dados'};
 // O que mais se faz em cada setor: leva à tela que já existe.
 const ATALHOS={
   recepcao:[['Conversas que esperam resposta',"ir('recepcao')"]],
@@ -19,12 +19,13 @@ const ATALHOS={
   concluidos:[]
 };
 const PORQUE_IA={teto_atingido:'o gasto do mês chegou ao limite',sem_credito:'acabou o crédito',sem_chave:'ela não está ligada no servidor'};
+let lugar=0;
 let V=null,vEm=0,lendo=null,S=null,atual='processos',busca='',filtro='',vigia=null,espera=null,vez=0;
 
 const visao=(novo=false)=>!novo&&V&&Date.now()-vEm<60000?Promise.resolve(V):lendo||=lexApi('/api/escritorio/setores').then(d=>{if(!Array.isArray(d?.setores))throw new Error('servidor sem os setores');V=d;vEm=Date.now();return d}).finally(()=>{lendo=null});
 const nomeDo=c=>V?.setores.find(s=>s.codigo===c)?.nome||c;
 const falhou=(e,de)=>'<div class="lex-pub-estado falta"><span>Não consegui ler agora: '+esc(e?.message||'servidor indisponível')+'. Isso não quer dizer que não há nada.</span><button type="button" class="lex-btn" data-st="'+de+'">Tentar de novo</button></div>';
-const avisoIA=ia=>PORQUE_IA[ia]?'<div class="lex-pub-estado falta"><span>A IA está parada: '+PORQUE_IA[ia]+'. Quem depende dela espera. Os outros agentes estão trabalhando.</span></div>':'';
+const avisoIA=ia=>PORQUE_IA[ia]?'<div class="lex-pub-estado falta"><span>A IA está parada: '+PORQUE_IA[ia]+'. Quem depende dela espera. Os outros funcionam.</span></div>':'';
 function tela(titulo,corpo,rota,cabeca=''){
   const host=document.getElementById('content');if(!host)return null;document.body.classList.add('lex-commercial');
   host.innerHTML='<main class="lex-screen lex-setores">'+(typeof lexTopo==='function'?lexTopo({voltar:'lexBack()'}):'')+'<div class="lex-page-head"><div><h1>'+esc(titulo)+'</h1>'+cabeca+'</div></div>'+corpo+(typeof lexDock==='function'?lexDock('mais'):'')+'</main>';
@@ -52,8 +53,8 @@ const url=p=>'/api/escritorio/setores?'+new URLSearchParams({setor:atual,...(bus
 function casoHtml(x){
   const passou=x.data&&S&&x.data<S.hoje,quando=x.data?(passou?'foi em ':'')+br(x.data):'';
   return'<div class="lex-st-caso"><button type="button" class="abrir" onclick="lexOpenProc(\''+esc(x.id)+'\')"><b>'+esc(x.nome)+'</b>'+(x.motivo?'<span>'+esc(x.motivo)+(quando?' · <strong'+(passou?' class="passou"':'')+'>'+esc(quando)+'</strong>':'')+'</span>':x.caso?'<span>'+esc(x.caso)+'</span>':'')
-    +'<small>'+esc([x.numero||'Sem número',x.tribunal,x.vara].filter(Boolean).join(' · '))+'</small>'+(x.ultima?'<small>Última publicação em '+esc(br(x.ultima))+(x.ultima_texto?': '+esc(x.ultima_texto):'')+'</small>':'')
-    +'</button><button type="button" class="mais" data-st-caso="'+esc(x.id)+'" aria-label="O que fazer com '+esc(x.nome)+'">'+ico('menu',18)+'</button></div>';
+    +'<small>'+esc([x.numero||'Sem número',x.tribunal,x.vara].filter(Boolean).join(' · '))+'</small>'+(x.ultima?'<small>'+(x.do_diario?'Última publicação em ':'Último andamento em ')+esc(br(x.ultima))+(x.ultima_texto?': '+esc(x.ultima_texto):'')+'</small>':'')
+    +'</button><button type="button" class="mais" data-st-caso="'+esc(x.id)+'" aria-label="O que fazer com '+esc(x.nome)+'">'+ico('preparacao',22)+'</button></div>';
 }
 function pintar(){
   const c=$('[data-st-casos]');if(!c||!S)return;const s=S.setor,filtrado=busca||filtro;
@@ -75,7 +76,8 @@ async function carregarMais(){
   catch(e){if(S===antes){S.lendo=false;const b=$('[data-st-mais]');if(b)b.textContent='Não consegui. Tentar de novo'}}
 }
 window.lexSetor=async function(codigo){
-  const novo=codigo||atual;if(novo!==atual||codigo){busca='';filtro=''}atual=novo;S=null;
+  // Sem código é volta (da ficha ou de outra tela): a lista, a busca e o lugar continuam como estavam.
+  const guardada=!codigo&&S&&S.setor.codigo===atual?S:null,onde=lugar;if(codigo){busca='';filtro='';atual=codigo}S=guardada;lugar=0;
   window.lexNavMarca?.('setor');
   let s=null;try{s=(await visao()).setores.find(x=>x.codigo===atual)}catch{/* a lista ainda pode abrir */}
   const at=ATALHOS[atual]||[],ag=s?.agentes||[];
@@ -86,6 +88,7 @@ window.lexSetor=async function(codigo){
     'setor','<p>'+esc([s?.faz,s?.nota&&s.nota[0].toUpperCase()+s.nota.slice(1)+'.'].filter(Boolean).join(' '))+'</p>');
   if(!t)return;
   $('#lex-st-q',t).addEventListener('input',e=>{clearTimeout(espera);busca=e.target.value.trim();espera=setTimeout(carregar,220)});
+  if(guardada){pintar();document.body.scrollTop=onde;lugar=onde;return}
   await carregar();
 };
 
@@ -100,7 +103,7 @@ function folhaCaso(id){
     +'<p class="lex-sheet-msg" role="status"></p>';
   const msg=b.querySelector('.lex-sheet-msg');
   const enviar=async(u,corpo,feito)=>{msg.className='lex-sheet-msg';msg.textContent='Gravando…';b.querySelectorAll('button').forEach(e=>{e.disabled=true});
-    try{const r=await lexApi(u,{method:'POST',body:JSON.stringify({processo_id:id,...corpo})}),texto=feito(r);V=null;if(texto.fica){msg.textContent=texto.fica;b.querySelectorAll('button').forEach(e=>{e.disabled=false});return}s.close();window.toast?.(texto,'ok');await window.lexSetor()}
+    try{const r=await lexApi(u,{method:'POST',body:JSON.stringify({processo_id:id,...corpo})}),texto=feito(r);V=null;if(texto.fica){msg.textContent=texto.fica;b.querySelectorAll('button').forEach(e=>{e.disabled=false});return}s.close();window.toast?.(texto,'ok');V=null;await carregar()}
     catch(e){msg.className='lex-sheet-msg lex-sheet-err';msg.textContent=e?.message||'Não consegui gravar agora.';b.querySelectorAll('button').forEach(e=>{e.disabled=false})}};
   b.addEventListener('click',e=>{
     const f=e.target.closest('[data-f]')?.dataset.f,para=e.target.closest('[data-para]')?.dataset.para;
@@ -136,6 +139,8 @@ async function folhaAgente(nome){
   s.body.addEventListener('click',e=>{const q=k=>e.target.closest('['+k+']')?.getAttribute(k),p=q('data-p'),f=q('data-a'),r=q('data-ir'),st=q('data-s');if(!p&&!f&&!r&&!st)return;s.close();if(p)pedir(p);else if(f)window[f]?.();else if(r)window.ir?.(r);else window.lexSetor(st)});
 }
 
+// Antes de o toque abrir a ficha, guarda onde a lista estava.
+document.addEventListener('click',e=>{if(e.target.closest?.('.lex-st-caso .abrir'))lugar=document.body.scrollTop},true);
 document.addEventListener('click',e=>{
   const de=k=>e.target.closest?.('['+k+']');let b;
   if(b=de('data-st')){const q=b.getAttribute('data-st');V=null;q==='setores'?window.lexSetores():q==='agentes'?window.lexAgentes():q==='grade'?window.lexSetoresGrade(b.closest('[data-setores-grade]')):carregar()}

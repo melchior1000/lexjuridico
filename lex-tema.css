@@ -351,6 +351,7 @@ body.lex-commercial #content .lex-fz-ler{display:grid;gap:2px;width:100%;min-hei
  #lex-impressao h1{font-size:18pt;margin:0 0 4pt}#lex-impressao h3{font-size:13pt;margin:12pt 0 4pt}#lex-impressao p{margin:0 0 4pt}#lex-impressao cite{font-style:normal;font-size:9.5pt;color:#444}#lex-impressao .nota{margin-top:14pt;font-size:9.5pt;color:#444}}
 
 /* Setores e agentes */
+body.lex-commercial #content .lex-setores .lex-page-head{margin-bottom:12px;padding-bottom:14px}
 .lex-st-grade{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
 body.lex-commercial #content .lex-st-grade button{display:grid;grid-template-columns:18px minmax(0,1fr);gap:2px 8px;align-items:center;min-height:70px;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--text);text-align:left}
 .lex-st-grade .lex-ic{color:var(--realce)}.lex-st-grade b{font-size:19px;font-weight:600;line-height:1.2;font-variant-numeric:tabular-nums}.lex-st-grade span{grid-column:1/-1;grid-row:2;font-size:13.5px;color:var(--muted)}

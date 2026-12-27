@@ -33,7 +33,7 @@ function row(x){const detail=x.detail&&x.detail!==x.source?'<p>'+esc(x.detail)+'
 function shell(p){const id=esc(String(p.id)),numero=esc(p.numero||p.case_number||''),nome=esc(p.nome||p.cliente||p.partes||p.title||'Processo'),caseType=esc(p.case_type||p.tipo_processo||'judicial'),next=esc(p.next_action||p.proxima_acao||'nenhuma registrada'),due=esc(brDate(p.next_action_due_at||p.prazo||''));const items=timeline(p);
  const partes=partesOf(p);
  const dockNav=typeof lexDock==='function'?lexDock(''):'';
- const body='<main class="lex-screen lex-dossier-screen">'+(typeof lexTopo==='function'?lexTopo({voltar:'lexProcessos()'}):'')
+ const body='<main class="lex-screen lex-dossier-screen">'+(typeof lexTopo==='function'?lexTopo({voltar:typeof window.lexBack==='function'?'lexBack()':'lexProcessos()'}):'')
   +'<section class="lex-dossier-head"><div><small>'+caseType+(numero?' · '+numero:', sem número')+'</small><h1>'+nome+'</h1>'
   +(partes?'<p class="lex-dossier-partes">'+partes+'</p>':'')
   +'<p>Próxima ação: '+next+(due?' · <b>'+due+'</b>':'')+'</p></div></section>'
@@ -42,7 +42,9 @@ function shell(p){const id=esc(String(p.id)),numero=esc(p.numero||p.case_number|
   +'<section class="lex-panel lex-dossier-timeline">'+(items.length?items.map(row).join(''):'<div class="lex-empty">Nada registrado neste processo. Toque em Atualizar no tribunal para buscar os andamentos.</div>')+'</section>'
   +'<section class="lex-dossier-ask"><button onclick="lexDossierTalk(\''+id+'\')">Perguntar ao LEX sobre este processo</button></section></main>'+dockNav;const host=document.getElementById('content');if(host){document.body.classList.add('lex-commercial');host.innerHTML=body}}
 window.lexDossierTimeline=timeline;window.lexDossierBrDate=brDate;
-window.lexDossierOpen=id=>{const p=byId(id);if(!p){window.lexProcessos?.();return}shell(p)};
+let aberta=null;
+// Voltar leva de onde a pessoa veio (setor, publicações, prazos ou processos), não sempre a Processos.
+window.lexDossierOpen=id=>{const p=byId(id??aberta);if(!p){window.lexProcessos?.();return}aberta=p.id;window.lexNavMarca?.('ficha');shell(p)};
 window.lexDossierFilter=function(btn,kind){document.querySelectorAll('.lex-dossier-filters button').forEach(x=>x.classList.remove('active'));btn?.classList.add('active');document.querySelectorAll('.lex-timeline-item').forEach(x=>{x.hidden=kind!=='tudo'&&x.dataset.kind!==kind})};
 window.lexDossierTalk=function(id){window.__lexDossierContext={case_id:String(id)};window.lexChat?.();setTimeout(()=>{const s=document.getElementById('lex-chat-process');if(s)s.value=String(id);const i=document.getElementById('lex-chat-input')||document.querySelector('.lex-chat-input textarea,.lex-chat-input input');if(i)i.placeholder='Pergunte sobre este processo'},80)};
 window.lexDossierAttach=function(id){const p=byId(id);if(typeof window.lexAttachProcess==='function')return window.lexAttachProcess(id);window.__lexDossierContext={case_id:String(id)};window.lexChat?.();setTimeout(()=>document.querySelector('[data-lex-attach],#lex-attach')?.click(),80);return p};

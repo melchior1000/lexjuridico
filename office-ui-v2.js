@@ -15,15 +15,18 @@ let procTab='ativos',procQuery='',procSort='recentes',procPage=1,procView='clien
 const PROC_PAGE_SIZE=40,DEADLINE_PAGE_SIZE=40;
 const PROC_GROUP_PAGE=25,PROC_GROUP_ROWS=30;
 let navCurrent=null,navTrail=[],navRestoring=false;
+// Quem rola é o body (html e body têm altura fixa): sem isto, a tela nova abria no meio da anterior.
+function aoTopo(){for(const e of [document.body,document.scrollingElement,document.documentElement])if(e&&e.scrollTop)e.scrollTop=0}
 function navMark(view){
-  if(navRestoring){navCurrent=view;navRestoring=false;return}
+  if(navRestoring){navCurrent=view;navRestoring=false;aoTopo();return}
   if(navCurrent===view)return;
+  aoTopo();
   if(navCurrent)navTrail.push(navCurrent);
   if(navTrail.length>20)navTrail=navTrail.slice(-20);
   navCurrent=view;
 }
 function navGo(view){
-  const map={home:()=>window.lexHome(),processos:()=>window.lexProcessos(),publicacoes:()=>window.lexPublicacoes(),conversas:()=>window.lexChannel('all'),recibos:()=>window.lexRecibos(),prazos:()=>window.lexPrazos(),lex:()=>window.lexChat(),mais:()=>window.lexMais(),tarefas:()=>window.lexTarefas(),setores:()=>window.lexSetores(),setor:()=>window.lexSetor()};
+  const map={home:()=>window.lexHome(),processos:()=>window.lexProcessos(),publicacoes:()=>window.lexPublicacoes(),conversas:()=>window.lexChannel('all'),recibos:()=>window.lexRecibos(),prazos:()=>window.lexPrazos(),lex:()=>window.lexChat(),mais:()=>window.lexMais(),tarefas:()=>window.lexTarefas(),setores:()=>window.lexSetores(),setor:()=>window.lexSetor(),agentes:()=>window.lexAgentes(),ficha:()=>window.lexDossierOpen()};
   (map[view]||map.home)();
 }
 window.lexNavMarca=navMark;
