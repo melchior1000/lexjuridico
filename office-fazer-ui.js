@@ -311,7 +311,7 @@ function folhaCriar(){
 function antigoHtml(){
   const a=D?.antigo;
   // A carteira nunca pode parecer completa sem ser: diz desde quando o Diário foi lido.
-  if(!a)return D?.desde?'<p class="lex-fz-dica">Processos achados no Diário desde '+esc(brAno(D.desde))+'. O que não saiu de lá para cá, ou corre em sigilo, só aparece se for cadastrado.</p>':'';
+  if(!a)return D?.desde?'<p class="lex-fz-conta">Processos achados no Diário desde '+esc(brAno(D.desde))+'. O que não saiu de lá para cá, ou corre em sigilo, só aparece se for cadastrado.</p>':'';
   if(['pedido','em_andamento','lido'].includes(a.status))return'<div class="lex-pub-estado"><span>Lendo os meses anteriores do Diário pela OAB'+(a.lido_desde?': já chegou a '+esc(brAno(a.lido_desde)):'')+'. Os processos entram aqui quando terminar.</span></div>';
   if(a.status!=='feito')return'';
   return'<div class="lex-pub-estado'+(a.nao_lidas?' falta':'')+'"><span>O Diário foi lido desde '+esc(brAno(a.lido_desde))+(a.nao_lidas?', menos '+n(a.nao_lidas,'semana que ele não entregou','semanas que ele não entregou'):'')+'. Processo sem publicação nesse período, ou em sigilo, só aparece se for cadastrado.</span></div>';
