@@ -332,11 +332,12 @@ function diarioCard(i){
   const prazo=!aTratar?'':i.prazo_proposto
     ?'<div class="lex-pub-prazo"><span>'+(i.dias_prazo?i.dias_prazo+' dias, ':'')+(passou?'venceu em':i.dias_ate_prazo_proposto===0?'vence hoje':'vence em')+'</span><b>'+diarioData(i.prazo_proposto)+(passou?' <em class="lex-vencido">vencido</em>':'')+'</b>'
       +(i.prazo_seguro?'<span>Data segura: '+diarioData(i.prazo_seguro)+', sem contar as suspensões do tribunal</span>':'')+'<span>Proposta do LEX. Confira no texto.</span></div>'
+    :i.prazos_no_texto?.length?'<div class="lex-pub-prazo"><span>O texto fala em '+i.prazos_no_texto.map(Number).join(', ').replace(/, (\d+)$/,' e $1')+' dias. '+(i.depende_de_outro_ato?'Parece começar só depois de outro ato. Leia e confira.':'Leia e veja qual é o seu.')+'</span></div>'
     :alerta?'':'<div class="lex-pub-prazo"><span>O LEX não achou prazo no texto. Leia e informe a data.</span></div>';
   const feito=i.tratamento?esc(i.tratamento.descricao||'Tratada')+' em '+diarioData(String(i.tratamento.em||'').slice(0,10)):i.situacao==='prazo_confirmado'?'Prazo confirmado':i.situacao==='cancelada'?'Cancelada no Diário':'';
   const conta=i.prazo_proposto&&i.dias_prazo&&['cpc','clt'].includes(i.regime)?'<button type="button" class="ghost" onclick="lexDiarioConta(\''+id+'\')">Ver a conta</button>':'';
   const botoes=!aTratar?'<span class="lex-pub-prazo">'+feito+'</span>':!id?'<small>Número inválido. Trate esta publicação pela conversa com o LEX.</small>':orfa
-    ?'<button onclick="lexDiarioCadastrar(\''+id+'\')">Cadastrar processo</button><button class="ghost" onclick="lexDiarioTratar(\''+id+'\',\'nao_e_nosso\')">Não é nosso</button>'
+    ?'<button onclick="lexDiarioCadastrar(\''+id+'\')">Cadastrar processo</button>'+conta+'<button class="ghost" onclick="lexDiarioTratar(\''+id+'\',\'nao_e_nosso\')">Não é nosso</button>'
     :naoLigada
     ?'<button onclick="lexDiarioTratar(\''+id+'\',\'tratada_fora\')">Já tratei</button><button class="ghost" onclick="lexDiarioTratar(\''+id+'\',\'sem_prazo\')">Sem prazo para nós</button>'
     :'<button onclick="lexDiarioConfirmar(\''+id+'\')">Confirmar prazo</button>'+conta+'<button class="ghost" onclick="lexDiarioTratar(\''+id+'\',\'sem_prazo\')">Sem prazo para nós</button>';
@@ -380,10 +381,19 @@ function pubGrupos(lista){
   }
   return[...mapa.values()].sort((a,b)=>b.itens.filter(i=>i.urgente).length-a.itens.filter(i=>i.urgente).length||a.nome.localeCompare(b.nome,'pt-BR'));
 }
+const PUB_PASSO=40;let pubLimite=PUB_PASSO;
+function pubTemPrazo(i){return!!(i.prazo_proposto||i.alerta_texto||i.prazos_no_texto?.length)}
+function pubTextoBusca(i,grupo){return simples([grupo,i.processo,i.cnj_formatado,i.cnj,i.tribunal,i.tipo,i.oab,i.djen_id,i.texto,i.trecho,...(i.advogados||[]).map(a=>a.nome)].filter(Boolean).join(' '))}
 function pubListaHtml(){
-  const lista=pubDados?.lista||[],estado=pubEstado(pubDados?.leitura);
-  if(!lista.length)return'<p class="lex-vazio">'+(pubVer==='tratar'?'Nenhuma publicação esperando você.':'Nenhuma publicação nos últimos 30 dias.')+(estado.ok?'':' Isso não quer dizer que não houve publicação: a leitura do Diário não está em dia.')+'</p>';
-  return pubGrupos(lista).map(g=>'<section class="lex-pub-grupo"><h2>'+esc(g.nome)+'<span>'+g.itens.length+(g.itens.length===1?' publicação':' publicações')+'</span></h2>'+g.itens.map(diarioCard).join('')+'</section>').join('')
+  const toda=pubDados?.lista||[],lista=pubVer==='prazo'?toda.filter(pubTemPrazo):toda,estado=pubEstado(pubDados?.leitura);
+  if(!lista.length)return'<p class="lex-vazio">'+(pubVer==='prazo'?'Nenhuma publicação com prazo no texto.':pubVer==='tratar'?'Nenhuma publicação esperando você.':'Nenhuma publicação nos últimos 30 dias.')+(estado.ok?'':' Isso não quer dizer que não houve publicação: a leitura do Diário não está em dia.')+'</p>';
+  // A busca olha a lista inteira; a tela mostra um tanto por vez, para não travar o celular.
+  const q=simples(pubQuery),grupos=pubGrupos(lista).map(g=>({...g,vistos:q?g.itens.filter(i=>pubTextoBusca(i,g.nome).includes(q)):g.itens})).filter(g=>g.vistos.length);
+  if(!grupos.length)return'<p class="lex-vazio">Nada encontrado para “'+esc(pubQuery)+'”.</p>';
+  let resta=pubLimite,escondidas=0;
+  const html=grupos.map(g=>{const mostra=g.vistos.slice(0,Math.max(0,resta));resta-=mostra.length;escondidas+=g.vistos.length-mostra.length;
+    return mostra.length?'<section class="lex-pub-grupo"><h2>'+esc(g.nome)+'<span>'+g.vistos.length+(g.vistos.length===1?' publicação':' publicações')+'</span></h2>'+mostra.map(diarioCard).join('')+'</section>':''}).join('');
+  return html+(escondidas?'<button type="button" class="lex-btn lex-pub-mais" onclick="lexPubMais()">Mostrar mais ('+escondidas+')</button>':'')
     +(pubDados.incompleta?'<p class="lex-vazio">A lista mostra as 500 mais recentes.</p>':'');
 }
 function pubTratadasHtml(){
@@ -391,13 +401,13 @@ function pubTratadasHtml(){
   return'<details class="lex-diario-tratadas lex-pub-tratadas"><summary>Tratadas há pouco ('+t.length+')</summary>'+t.map(x=>{const id=diarioId(x.djen_id);return'<div class="lex-linha"><div class="cima"><b>'+esc(x.processo||x.cnj_formatado||'Publicação nº '+x.djen_id)+'</b>'+(id?'<button class="ghost" onclick="lexDiarioReabrir(\''+id+'\')">Reabrir</button>':'')+'</div><small>'+esc(x.tratamento?.descricao||'')+(x.tratamento?.motivo?' ('+esc(x.tratamento.motivo)+')':'')+' · '+esc(x.tratamento?.por||'')+' em '+diarioData(String(x.tratamento?.em||'').slice(0,10))+'</small></div>'}).join('')+'</details>';
 }
 function pubDesenhar(){
-  const box=$('#lex-pub-lista');if(!box)return;box.innerHTML=pubListaHtml()+pubTratadasHtml();filtrarDiario();
+  const box=$('#lex-pub-lista');if(!box)return;box.innerHTML=pubListaHtml()+pubTratadasHtml();
 }
 window.lexPublicacoes=async function(){
-  navMark('publicacoes');
+  navMark('publicacoes');pubLimite=PUB_PASSO;
   const abas='<div class="lex-abas" role="tablist">'+PUB_POR.map(([k,t])=>'<button type="button" role="tab" aria-selected="'+(pubPor===k)+'" class="'+(pubPor===k?'on':'')+'" onclick="lexPubPor(\''+k+'\')">'+t+'</button>').join('')+'</div>';
   shell('Publicações','<div class="lex-page-head"><div><h1>Publicações</h1></div></div>'+abas+'<div id="lex-pub-estado" role="status"><p class="lex-vazio">Lendo as publicações…</p></div>'+buscaHtml('lex-pub-q',pubQuery,'Cliente, processo ou texto','lexPubBuscar')
-    +'<div class="lex-pub-ver"><button type="button" class="'+(pubVer==='tratar'?'on':'')+'" onclick="lexPubVer(\'tratar\')">Esperando você</button><button type="button" class="'+(pubVer==='recentes'?'on':'')+'" onclick="lexPubVer(\'recentes\')">Últimos 30 dias</button></div><div id="lex-pub-lista"></div>','publicacoes');
+    +'<div class="lex-pub-ver"><button type="button" class="'+(pubVer==='tratar'?'on':'')+'" onclick="lexPubVer(\'tratar\')">Esperando você</button><button type="button" class="'+(pubVer==='prazo'?'on':'')+'" onclick="lexPubVer(\'prazo\')">Com prazo</button><button type="button" class="'+(pubVer==='recentes'?'on':'')+'" onclick="lexPubVer(\'recentes\')">Últimos 30 dias</button></div><div id="lex-pub-lista"></div>','publicacoes');
   const alvo=$('#lex-pub-estado');let r;
   try{r=await lexApi('/api/escritorio/intimacoes'+(pubVer==='recentes'?'?ver=recentes':''))}
   catch(err){diarioLista=[];pubDados=null;if(alvo?.isConnected)alvo.innerHTML='<div class="lex-pub-estado falta"><span>Não consegui ler as publicações: '+esc(err?.message||'falha no servidor')+'. Isso não quer dizer que não houve publicação. Confira o DJEN.</span></div>';return}
@@ -405,14 +415,15 @@ window.lexPublicacoes=async function(){
   if(!alvo?.isConnected)return;
   diarioLista=Array.isArray(r?.publicacoes)?r.publicacoes:Array.isArray(r?.pendentes)?r.pendentes:[];
   pubDados={lista:diarioLista,tratadas:Array.isArray(r?.tratadas_recentes)?r.tratadas_recentes:[],leitura:r?.leitura||null,incompleta:r?.incompleta===true};
-  if(pubVer==='tratar')diarioResumo={total:Number(r?.total)||0,orfas:Number(r?.orfas)||0,urgentes:Number(r?.urgentes)||0};
+  if(pubVer!=='recentes')diarioResumo={total:Number(r?.total)||0,orfas:Number(r?.orfas)||0,urgentes:Number(r?.urgentes)||0};
   const e=pubEstado(pubDados.leitura);
   alvo.innerHTML='<div class="lex-pub-estado'+(e.ok?'':' falta')+'"><span>'+esc(e.texto)+'</span>'+(e.botao?'<button type="button" class="lex-btn" onclick="lexOab()">'+e.botao+'</button>':'')+'</div>';
   pubDesenhar();window.lexAtualizarContas?.();
 };
 window.lexPubPor=k=>{pubPor=['cliente','advogado','oab'].includes(k)?k:'cliente';window.lexPublicacoes()};
-window.lexPubVer=k=>{pubVer=k==='recentes'?'recentes':'tratar';window.lexPublicacoes()};
-window.lexPubBuscar=q=>{pubQuery=String(q||'');filtrarDiario()};
+window.lexPubVer=k=>{pubVer=['recentes','prazo'].includes(k)?k:'tratar';window.lexPublicacoes()};
+window.lexPubBuscar=q=>{pubQuery=String(q||'');pubLimite=PUB_PASSO;pubDesenhar()};
+window.lexPubMais=()=>{pubLimite+=PUB_PASSO;pubDesenhar()};
 window.lexPubOab=q=>{pubPor='oab';pubVer='recentes';pubQuery=String(q||'');window.lexPublicacoes()};
 window.lexDiarioConta=id=>{const i=diarioLista.find(x=>x.djen_id===id);if(i)window.lexContaPrazo?.({data_disponibilizacao:i.disponibilizada_em,dias:i.dias_prazo,regime:i.regime,tribunal:i.tribunal,calcular:true})};
 // Folha de tratamento: o texto da intimação fica ao lado da data. O LEX propõe; quem confirma é o
@@ -491,7 +502,6 @@ window.lexSetPrazoTab=tab=>{if(tab==='diario')return window.lexPublicacoes();pra
 window.lexSetPrazoPage=page=>{prazoPage=Math.max(1,Number(page)||1);const box=$('#lex-prazo-lista');if(!box)return window.lexPrazos();box.innerHTML=prazoListaHtml();vigiarFimDaLista()};
 window.lexFilterPrazo=q=>{prazoQuery=String(q||'');prazoPage=1;const box=$('#lex-prazo-lista');if(box){box.innerHTML=prazoListaHtml();vigiarFimDaLista()}};
 // No Diário a busca só esconde os cartões que não batem: nada sai da lista do que falta tratar.
-function filtrarDiario(){const q=simples(pubQuery);document.querySelectorAll?.('.lex-diario-item').forEach(el=>{el.hidden=!!q&&!simples(el.textContent).includes(q)});document.querySelectorAll?.('.lex-pub-grupo').forEach(g=>{g.hidden=!!q&&!g.querySelector('.lex-diario-item:not([hidden])')})}
 let taskWatch=null;
 function stopTaskWatch(expected){if(taskWatch&&(!expected||taskWatch===expected)){clearInterval(taskWatch);taskWatch=null}}
 // Uma tarefa aberta é re-lida a cada 15 s enquanto ainda estiver em execução/fila
