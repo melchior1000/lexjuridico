@@ -153,7 +153,7 @@ body.lex-commercial #sidebar .sidebar-bottom{border-top:1px solid var(--lado-lin
 .lex-conta summary{min-height:44px;display:flex;align-items:center;color:var(--realce);font-weight:600;cursor:pointer}.lex-conta details p{color:var(--muted);font-variant-numeric:tabular-nums}
 
 /* ---------- Publicações ---------- */
-a.lex-btn,a.btn-primary{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;flex:none}a.lex-btn[hidden],a.btn-primary[hidden]{display:none}#lex-canal-minha .lex-pub-estado{margin:12px 0}
+a.lex-btn,a.btn-primary{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;flex:none}a.lex-btn[hidden],a.btn-primary[hidden]{display:none}
 .lex-pub-estado{display:flex;gap:12px;align-items:center;justify-content:space-between;margin:0 0 10px;font-size:14px;color:var(--muted);line-height:1.5}
 .lex-pub-estado.falta{padding:12px 14px;border:1px solid var(--line);border-left:3px solid var(--realce);border-radius:6px;color:var(--text);background:var(--card2)}
 .lex-pub-ver{display:flex;gap:8px;margin:0 0 6px}.lex-pub-ver button{min-height:44px;padding:0 13px;border:1px solid var(--line);border-radius:6px;background:none;color:var(--muted);font-size:13.5px}.lex-pub-ver button.on{border-color:var(--realce);color:var(--text);font-weight:600}
@@ -190,6 +190,17 @@ body.lex-commercial .lex-channel-chat-head strong{font-size:15px}body.lex-commer
 body.lex-commercial .lex-channel-back{color:var(--text)}body.lex-commercial .lex-channel-archive{min-height:40px;font-size:13px;border-radius:6px}
 body.lex-commercial .lex-channel-placeholder .lex-bot{display:none}body.lex-commercial .lex-channel-placeholder p{font-size:14.5px}body.lex-commercial .lex-channel-placeholder h2{font-weight:600}
 body.lex-commercial .lex-channel-compose textarea,body.lex-commercial .lex-channel-compose button{border-radius:6px}
+
+/* A conversa do titular com o LEX, no alto da tela Conversas */
+.lex-minhas:not(:empty){padding:0 7px}.lex-minhas h2{margin:14px 8px 2px;font-size:13px;font-weight:600;color:var(--muted)}
+.lex-minhas .lex-channel-contact:last-of-type{border-bottom:0}.lex-minhas .lex-channel-avatar{color:var(--acao)}
+body.lex-commercial .lex-minhas .lex-channel-contact-copy small{-webkit-line-clamp:2}
+.lex-dia{align-self:center;margin:8px 0 2px;font-size:12.5px;color:var(--muted)}
+.lex-channel-messages>[data-anteriores]{align-self:center;min-height:44px;flex:none}
+.lex-anexo-msg{display:flex;gap:8px;align-items:center;margin:4px 0;font-size:15px;font-weight:600;overflow-wrap:anywhere}.lex-anexo-msg svg{flex:none}
+.lex-minha-pe{padding:10px 12px;border-top:1px solid var(--line);background:var(--card);font-size:14px;color:var(--muted)}.lex-minha-pe>div{display:flex;flex-wrap:wrap;gap:8px}.lex-minha-pe p{margin:0 0 8px}.lex-minha-pe .lex-btn{min-height:44px}
+/* No celular, a conversa aberta fica com a tela: os canais e o aviso voltam junto com a lista. */
+@media(max-width:700px){.lex-screen:has(.has-open-chat) :is(.lex-canais,#lex-canal-aviso){display:none}}
 
 /* ---------- Conversa com o LEX ---------- */
 body.lex-commercial #content .lex-screen.lex2-lex{padding-bottom:calc(84px + env(safe-area-inset-bottom))!important;gap:10px}
