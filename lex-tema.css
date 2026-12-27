@@ -324,7 +324,10 @@ body.lex-commercial #content .lex-fz-ler{display:grid;gap:2px;width:100%;min-hei
 .lex-fz-regra{margin:22px 0 0;font-size:13.5px;color:var(--muted)}.lex-fz-conta{margin:0 0 10px;font-size:14.5px;color:var(--muted)}.lex-fz-conta b{color:var(--text)}
 .lex-fz-resumo{display:grid;gap:4px;padding:12px 14px;border:1px solid var(--line);border-radius:6px;background:var(--card2);font-size:14.5px}.lex-fz-resumo small{font-size:13.5px;color:var(--muted)}
 .lex-diario-campo textarea{width:100%;padding:12px 13px;border:1px solid var(--line);border-radius:6px;background:var(--card2);color:inherit;font:inherit;font-weight:400;font-size:16px;line-height:1.5;resize:vertical}
-.lex-linha .lex-cl-falta{color:var(--text)}.lex-cl-proc .lex-diario-acoes{margin-top:8px}
+.lex-linha .lex-cl-falta{color:var(--text)}
+.lex-cl-num{display:block;margin-top:2px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.lex-cl-num i{font-style:normal;font-weight:600}
+.lex-cl-dentro{margin:0 0 12px;padding-left:12px;border-left:2px solid var(--line)}.lex-cl-proc .lex-diario-acoes{margin-top:8px}
 @media(min-width:900px){.lex-fz-grupos{margin-left:0;margin-right:0;padding:0;flex-wrap:wrap}.lex-fz-barra{bottom:24px}}
 .lex-inicio-grupos{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.lex-inicio-grupos .lex-btn{font-size:14px;padding:0 12px}.lex-inicio-grupos b{margin-left:4px;font-weight:600}
 /* Resumo do processo: o que é, onde está, o que fazer, se não fizer, depois, custas. */

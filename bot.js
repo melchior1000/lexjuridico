@@ -947,6 +947,10 @@ const djenVigia=require('./lib/djen-vigia').createDjenVigia({records:recordStore
   notify:async text=>{const ok=await avisarTitular(text).catch(()=>false);if(!ok)await notificationDigest.enqueue(text,CHAT_ID||'central');return ok},
   clientOptions:{base:process.env.DJEN_BASE,gatewayKey:process.env.DJEN_GATEWAY_KEY},
   log:msg=>console.warn(msg)});
+// Diário dos meses anteriores: só lê com pedido do dono gravado no banco (lib/diario-antigo.js).
+const diarioAntigo=require('./lib/diario-antigo').createDiarioAntigo({records:recordStore,sbReq,processStore,
+  oabs:()=>{try{return require('./lib/djen-monitor').parseOabs()}catch{return[]}},
+  clientOptions:{base:process.env.DJEN_BASE,gatewayKey:process.env.DJEN_GATEWAY_KEY},log:msg=>console.warn(msg)});
 // Vigia do PJe (MNI): lista expedientes pendentes, nunca abre teor sozinho.
 // Aviso imediato ao titular pelos canais (Telegram + WhatsApp do operador). É a iniciativa do LEX:
 // intimação nova, minuta pronta, tarefa travada — ele fala na hora, não espera o resumo do dia.
@@ -13731,9 +13735,10 @@ setTimeout(() => {
 console.log('[LEX] Motor Proativo agendado — verificação a cada 6h, 7h-22h (economia API)');
 deadlineScheduler.start();
 djenVigia.start();
+diarioAntigo.start();
 // Criação (ou desfazer) das fichas do Diário pedida pelo dono: roda uma vez e registra o resultado.
 for(const min of [1.5,10,30])setTimeout(()=>require('./lib/carteira-diario').cumprirPedido({records:recordStore,sbReq,processStore})
-  .then(r=>{if(r)console.log('[Carteira] pedido de fichas: '+r.status+(r.resultado?' · criadas '+(r.resultado.criados??0)+' · retiradas '+(r.resultado.removidos??0):' · '+r.erro))})
+  .then(r=>{if(r)console.log('[Carteira] pedido de fichas: '+r.status+(r.resultado?' · '+Object.entries(r.resultado).filter(([,v])=>typeof v==='number').map(([k,v])=>k+' '+v).join(' · '):' · '+r.erro))})
   .catch(e=>console.warn('[Carteira] pedido de fichas: '+(e?.message||e))),min*60*1000).unref?.();
 if(process.env.LEX_VIGIA_JULGADOS!=='0') vigiaJulgados.start();
 // Bom dia e painel: WhatsApp do titular e, se o WhatsApp não confirmar (Evolution fora do ar),

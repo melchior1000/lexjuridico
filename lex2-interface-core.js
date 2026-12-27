@@ -259,11 +259,10 @@ async function inicio(){
   +dock()+'</main>';
  const tela=host.firstElementChild,q=x=>tela.querySelector(x),por=(x,h)=>{const e=q(x);if(e)e.innerHTML=h};
  const vaga='<p class="lex-vazio">Não consegui ler agora. Isso não quer dizer que não há nada.</p>';
- const [b,pub]=await Promise.all([briefing(),lexApi('/api/escritorio/providencias').then(d=>{if(!d?.grupos)throw new Error('sem painel');return{...d,total:d.publicacoes}}).catch(()=>lexApi('/api/escritorio/intimacoes').catch(()=>null))]);
- if(!tela.isConnected)return;
- if(b.failures.length)por('.lex-inicio-falha','<div class="lex-pub-estado falta"><span>Não consegui ler '+esc(b.failures.join(', '))+'. Falta de dado não quer dizer falta de pendência.</span><button type="button" class="lex-btn" onclick="lexHome()">Tentar de novo</button></div>');
- const pz=b.trabalho&&!b.trabalho.prazos?.erro?prazosDoInicio(b.trabalho):{resumo:'',html:vaga};
- por('[data-l="prazos"]',pz.html);if(pz.resumo)por('[data-r="prazos"]',esc(pz.resumo));
+ // Cada bloco aparece quando chega: a lista do Diário é a mais pesada e não segura prazos nem conversas.
+ const lerPub=lexApi('/api/escritorio/providencias').then(d=>{if(!d?.grupos)throw new Error('sem painel');return{...d,total:d.publicacoes}}).catch(()=>lexApi('/api/escritorio/intimacoes').catch(()=>null));
+ const mostrarPublicacoes=pub=>{
+ if(!tela.isConnected)return null;
  const fz=fazerDoInicio(pub);if(fz){q('[data-s="fazer"]').hidden=false;por('[data-l="fazer"]',fz);const s=q('[data-l="publicacoes"]')?.closest('section');if(s)s.hidden=true}
  // Publicações: a contagem só aparece quando o servidor respondeu.
  const pubs=publicacoesDoInicio(pub);
@@ -273,6 +272,14 @@ async function inicio(){
  const emDia=pubs.emDia;
  por('[data-l="publicacoes"]',!pub?vaga:list(pub.pendentes).slice(0,3).map(i=>'<button type="button" class="lex-linha" onclick="lexPublicacoes()"><div class="cima"><b>'+esc(i.processo||i.cnj_formatado||'Processo não cadastrado')+'</b><span class="lado">'+ladoDaPublicacao(i)+'</span></div><small>'+esc([i.tipo,i.tribunal,i.oab?'OAB '+i.oab:null].filter(Boolean).join(' · '))+'</small></button>').join('')
   ||'<p class="lex-vazio">'+(emDia?'Diário lido hoje. Nenhuma publicação espera você.':'Nenhuma publicação gravada, mas o Diário ainda não foi lido hoje.')+'</p>');
+ return pubs;
+ };
+ const prontas=lerPub.then(mostrarPublicacoes);
+ const b=await briefing();
+ if(!tela.isConnected)return;
+ if(b.failures.length)por('.lex-inicio-falha','<div class="lex-pub-estado falta"><span>Não consegui ler '+esc(b.failures.join(', '))+'. Falta de dado não quer dizer falta de pendência.</span><button type="button" class="lex-btn" onclick="lexHome()">Tentar de novo</button></div>');
+ const pz=b.trabalho&&!b.trabalho.prazos?.erro?prazosDoInicio(b.trabalho):{resumo:'',html:vaga};
+ por('[data-l="prazos"]',pz.html);if(pz.resumo)por('[data-r="prazos"]',esc(pz.resumo));
  // IA parada: diz o que espera e o que continua, na primeira tela.
  const ia=b.trabalho?.ia_estado||(b.trabalho?.ia_configurada===false?'sem_chave':'disponivel'),porque={teto_atingido:'o gasto do mês chegou ao limite',sem_credito:'acabou o crédito',sem_chave:'não está ligada no servidor'}[ia];
  if(porque&&!b.failures.length)por('.lex-inicio-falha','<div class="lex-pub-estado falta"><span>A IA está parada: '+esc(porque)+'. Análise e redação esperam. Conferência da peça, prazos, dívida, publicações e mensagens funcionam.</span></div>');
@@ -282,6 +289,7 @@ async function inicio(){
  // O que falta resolver, sem repetir o que já está acima. O resto está na conversa com o LEX.
  const falta=b.messages.filter(m=>m.needsYou&&m.actions.length&&!['publicacao','conversa'].includes(m.tema)),s=q('[data-s="avisos"]');
  if(s&&falta.length){s.hidden=false;por('[data-l="avisos"]',falta.slice(0,4).map(m=>'<div class="lex-linha lex-falta"><span>'+esc(m.text)+'</span><button type="button" class="lex-btn" onclick="'+esc(m.actions[0].onclick)+'">'+esc(m.actions[0].label)+'</button></div>').join('')+(falta.length>4?'<button type="button" class="lex-linha" onclick="lexChat(\'\')"><small>Mais '+(falta.length-4)+' na conversa com o LEX</small></button>':''))}
+ const pubs=await prontas;if(!pubs||!tela.isConnected)return;
  window.lexContas?.({publicacoes:pubs.conta,conversas:conv?conv.length:null,prazos:Array.isArray(b.trabalho?.prazos?.todos)?b.trabalho.prazos.todos.length:null});
 }
 function patch(){window.lexHome=inicio;window.renderPainel=inicio}
