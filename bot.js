@@ -1021,6 +1021,8 @@ async function salvarEscritorioLex(patch){
   officeProfile=v;ESCRITORIO={...ESCRITORIO,...v};officeIdentity.setOfficeProfile(ESCRITORIO);return v;
 }
 const _resumoDoProcessoCnj=cnj=>require('./lib/carteira-diario').resumoDoProcesso({sbReq,records:recordStore,processStore},{cnj});
+const _explicarPublicacao=require('./lib/ultima-publicacao').createExplicador({ligada:()=>_iaLigada(),records:recordStore,ia:(msgs,sys)=>ia(msgs,sys,400,MODELO_ECO),aoErro:e=>creditGuard.registrarErro(e)});
+const _periodoDoDiario=cnjs=>require('./lib/ultima-publicacao').periodoLido({sbReq,records:recordStore},cnjs);
 const mesaTelegram=require('./lib/mesa-telegram').createMesa({
   escritorio:()=>escritorioParaDocumentos(),salvarEscritorio:p=>salvarEscritorioLex(p),
   records:recordStore,processStore,engine:taskEngine,log:m=>console.warn(m),
@@ -1042,7 +1044,7 @@ const mesaTelegram=require('./lib/mesa-telegram').createMesa({
   docx:(titulo,texto,tipo)=>_gerarDocxBufferPeca(titulo,texto,tipo),
   conferirPorta:entrada=>require('./lib/office-routes').assertTaskGate({processStore},entrada),
   rodarTarefa:(t,perfil,aviso)=>require('./lib/office-routes').runTaskThroughOffice({records:recordStore,engine:taskEngine,processStore,pje:pjeMonitor,oab:lexOab,onTaskResult:aviso,log:m=>console.warn('[LEX Core]',m)},t,perfil),
-  resumoProcesso:_resumoDoProcessoCnj,
+  resumoProcesso:_resumoDoProcessoCnj,explicarPublicacao:u=>_explicarPublicacao(u),periodoDoDiario:cnjs=>_periodoDoDiario(cnjs),
   executar:(ctx,texto)=>executeNaturalOfficeCommand({records:recordStore,engine:taskEngine,processStore,pje:pjeMonitor,oab:lexOab,onTaskResult:(n,t)=>_entregarTarefa(n,t),log:m=>console.warn('[LEX Core]',m)},{text:texto,profile:ctx.perfil||'admin',request_id:CRYPTO.randomUUID()}),
   ordemPorVoz:(ctx,texto)=>processarMensagem({...ctx,tipoChat:'private'},{texto}),
   aoFocar:(ctx,p)=>{const m=getMem(ctx.chatId,ctx.threadId);m.casoAtual=p.nome||String(p.id);salvarMemoria(ctx.chatId,ctx.threadId);}
@@ -11555,7 +11557,7 @@ const server = http.createServer(async (req, res) => {
           const exec=await executeNaturalOfficeCommand({records:recordStore,engine:taskEngine,processStore,pje:pjeMonitor,oab:lexOab,onTaskResult:(n,t)=>_entregarTarefa(n,t),log:msg=>console.warn('[LEX Core]',msg)},
             {text:mensagem,processo_id:bodyAgv?.processo_id||null,profile:pfAgv,request_id:CRYPTO.randomUUID()}).catch(e=>({handled:true,message:'Não concluí a ordem: '+e.message}));
           if(exec?.handled&&exec.message)texto=exec.message;
-          else texto=await require('./lib/busca-conversa').responderTexto(mensagem,(await processStore.read()).processes,{resumoProcesso:_resumoDoProcessoCnj}).catch(()=>null)||texto;
+          else texto=await require('./lib/busca-conversa').responderTexto(mensagem,(await processStore.read()).processes,{resumoProcesso:_resumoDoProcessoCnj,periodoLido:_periodoDoDiario}).catch(()=>null)||texto;
         }
         res.writeHead(200,corsHeaders(req));
         res.end(JSON.stringify({ok:true,texto,proposta:null,propostas:[],processo_id:bodyAgv?.processo_id||null,modelo:null,ferramentas:[],sem_ia:true,aviso:require('./lib/lex-aviso').AVISO}));

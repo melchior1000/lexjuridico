@@ -23,8 +23,8 @@ for(const credito of [false,true])test('RG, comprovante, história do caso, proc
   await e.escreve('endereço do escritório: Rua do Fórum, 10, sala 2, Centro, Unaí/MG, CEP 38610-000');assert.match(t(),/Refaço os documentos de Marina/);
   await e.escreve('sim');assert.match(t(),/prontas para assinar/);assert.doesNotMatch(t(),/Falta do/);
   d=lerDocx(e.enviados.at(-2).buf);
-  assert.match(d,/brasileira, casada, aposentada, portadora do RG nº MG-12\.345\.678 SSP\/MG, inscrita no CPF sob o nº 111\.444\.777-35, residente e domiciliada em Rua das Acácias, 120/);
-  assert.match(d,/OUTORGADO\(A\): Teste Modelo[\s\S]*OAB\/MG sob o nº 100\.200[\s\S]*Rua do Fórum, 10/);assert.match(d,/art\. 105 do Código de Processo Civil/);assert.doesNotMatch(d.replace(/Local e data[^\n]*/,''),/_{5,}/);
+  assert.match(d,/brasileira, casada, aposentada, portadora do RG nº MG-12\.345\.678 SSP\/MG, inscrita no CPF sob o nº 111\.444\.777-35, residente e domiciliada na Rua das Acácias, 120/);
+  assert.match(d,/OUTORGADO\(A\): Teste Modelo[\s\S]*OAB\/MG sob o nº 100\.200[\s\S]*na Rua do Fórum, 10/);assert.match(d,/art\. 105 do Código de Processo Civil/);assert.doesNotMatch(d.replace(/Local e data[^\n]*/,''),/_{5,}/);
   assert.match(lerDocx(e.enviados.at(-1).buf),/DECLARO[\s\S]*arts\. 98 e 99/);
   await e.escreve('o que falta para protocolar o caso da Marina?');assert.match(t(),/falta procuração, contrato de honorários/);assert.match(t(),/falta o cliente assinar: procuração, declaração/);
   await e.escreve('faz a petição inicial da Marina');assert.match(t(),/Ainda não dá para fazer a petição/);
