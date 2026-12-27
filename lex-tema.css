@@ -324,6 +324,7 @@ body.lex-commercial #content .lex-fz-ler{display:grid;gap:2px;width:100%;min-hei
 .lex-fz-passo{margin:0;padding-left:10px;border-left:2px solid var(--realce);font-size:14.5px;line-height:1.45}.lex-fz-nota{margin:0;font-size:13.5px;color:var(--muted)}.lex-fz-nota.ok{color:var(--text)}
 .lex-fz-marca{display:grid;place-items:center;flex:none;width:44px;min-height:44px}.lex-fz-marca input{width:22px;height:22px;accent-color:var(--acao)}
 .lex-fz-barra{position:fixed;z-index:60;left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));display:flex;align-items:center;justify-content:space-between;gap:12px;max-width:560px;margin:0 auto;padding:10px 12px 10px 16px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--text);font-size:14.5px;box-shadow:0 8px 28px rgba(0,0,0,.28)}
+.lex-sheet .lex-fz-barra{z-index:2;bottom:calc(20px + env(safe-area-inset-bottom))}
 .lex-fz-regra{margin:22px 0 0;font-size:13.5px;color:var(--muted)}.lex-fz-conta{margin:0 0 10px;font-size:14.5px;color:var(--muted)}.lex-fz-conta b{color:var(--text)}
 .lex-fz-resumo{display:grid;gap:4px;padding:12px 14px;border:1px solid var(--line);border-radius:6px;background:var(--card2);font-size:14.5px}.lex-fz-resumo small{font-size:13.5px;color:var(--muted)}
 .lex-diario-campo textarea{width:100%;padding:12px 13px;border:1px solid var(--line);border-radius:6px;background:var(--card2);color:inherit;font:inherit;font-weight:400;font-size:16px;line-height:1.5;resize:vertical}
