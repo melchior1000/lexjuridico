@@ -12493,7 +12493,8 @@ if(url==='/api/memoria' && req.method==='GET') {
       });
       let removidos = 0;
       for(const c of alvo) {
-        await sbUpsert('arquivo_morto_indice', {
+        // Só sai da lista o que o banco confirmou que ficou guardado, com a ficha inteira.
+        requireSuccess(await sbUpsert('arquivo_morto_indice', {
           id_indice: 'cli_'+String(c.chat_id),
           chat_id: String(c.chat_id),
           nome: c.nome || c.nome_usuario_canal || '',
@@ -12501,9 +12502,10 @@ if(url==='/api/memoria' && req.method==='GET') {
           status_original: c.status || '',
           ultimo_contato: c.ultimo_contato || c.atualizado_em || c.criado_em || null,
           resumo: (c.caso_descricao || '').substring(0,500),
-          arquivado_em: new Date().toISOString()
-        }, 'id_indice');
-        await sbDelete('clientes_pendentes', { chat_id: String(c.chat_id) });
+          arquivado_em: new Date().toISOString(),
+          ficha: c
+        }, 'id_indice'), 'Guardar no arquivo morto');
+        requireSuccess(await sbDelete('clientes_pendentes', { chat_id: String(c.chat_id) }), 'Tirar da lista');
         removidos++;
       }
       res.writeHead(200, corsHeaders(req));
@@ -12518,7 +12520,8 @@ if(url==='/api/memoria' && req.method==='GET') {
       if(!pfAmC) { res.writeHead(401,corsHeaders(req)); res.end(JSON.stringify({error:'Não autenticado'})); return; }
       const u = new URL(req.url, 'http://x');
       const q = _normTexto(u.searchParams.get('q') || '');
-      const rows = await sbGet('arquivo_morto_indice', {}, { limit: 1000, order: 'arquivado_em.desc' });
+      // Banco fora não é "nada arquivado".
+      const rows = await sbRows('arquivo_morto_indice', { limit: '1000', order: 'arquivado_em.desc' });
       const filtrados = !q ? rows : rows.filter(r => _normTexto((r.nome||'')+' '+(r.resumo||'')+' '+(r.caso_tipo||'')).includes(q));
       res.writeHead(200, corsHeaders(req));
       res.end(JSON.stringify({ ok:true, total: filtrados.length, resultados: filtrados.slice(0,100) }));
@@ -13361,28 +13364,15 @@ async function _auditarAcao(perfil, acao, dados) {
   global._auditoria.push(registro);
   // Limitar a 1000 registros em memória
   if(global._auditoria.length > 1000) global._auditoria.shift();
-  // Tentar salvar no Supabase (não bloqueia se falhar)
-  try {
-    await sbReq('POST', 'auditoria', registro);
-  } catch(e) { /* Fallback: mantém só em memória */ }
+  // Não bloqueia quem chamou, mas a falha aparece no registro do servidor (sbReq devolve ok:false, não lança).
+  try { const r = await sbReq('POST', 'auditoria', registro, null, {'Prefer':'return=minimal'}); if(!r || r.ok !== true) console.warn('[auditoria] não gravou: HTTP '+(r?.status||'?')); }
+  catch(e) { console.warn('[auditoria] não gravou: '+e.message); }
 }
 
-// Sistema 2: Backup automático antes de atualizações
-if(!global._backupsProcessos) global._backupsProcessos = [];
+// Sistema 2: a ficha como estava antes de um laudo ou análise mexer nela (lib/copia-carteira.js).
 function _backupProcesso(processo_id, motivo) {
   const proc = processos.find(p => String(p.id) === String(processo_id));
-  if(!proc) return null;
-  const backup = {
-    ts: Date.now(),
-    data: new Date().toISOString(),
-    processo_id: processo_id,
-    motivo: motivo || 'atualizacao',
-    dados: JSON.parse(JSON.stringify(proc)) // Deep copy
-  };
-  global._backupsProcessos.push(backup);
-  // Manter só os últimos 100 backups
-  if(global._backupsProcessos.length > 100) global._backupsProcessos.shift();
-  return backup;
+  if(proc) copiaCarteira.antesDeMudar(structuredClone(proc), motivo || 'atualizacao');
 }
 
 // Sistema 3: Persistência de mensagens Telegram/WhatsApp

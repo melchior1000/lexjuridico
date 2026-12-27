@@ -48,6 +48,10 @@ test('cópia que não volta igual é falha e avisa uma vez; cadastro vazio nunca
   c.b.cair=null;assert.equal((await c.copias.tick()).ok,true);assert.equal(c.copias.estado.erro,null);
   const v=await cenario(0);assert.equal((await v.copias.tick()).ok,false);assert.equal(v.chaves(DIA).length,0);
 });
+test('ficha antes de um laudo mexer nela fica no banco, não só na memória',async()=>{
+  const c=await cenario(3),{MUDA}=require('../lib/copia-carteira');assert.equal(await c.copias.antesDeMudar({id:'p1',nome:'Cliente Modelo'},'pericia_anexar'),true);
+  const k=c.chaves(MUDA);assert.equal(k.length,1);assert.equal((await c.records.read(k[0])).value.ficha.nome,'Cliente Modelo');
+});
 test('voltar: só o administrador, com a cópia inteira, e guardando antes como estava',async()=>{
   const c=await cenario();await c.copias.tick();
   await c.processStore.mutate(ps=>{ps.splice(0,ps.length,{id:'z',nome:'Errado'})});assert.equal((await c.processStore.read()).processes.length,1);
