@@ -68,6 +68,9 @@ test('IA que falha ou demora não segura a resposta',async()=>{
 test('período lido vem do registro da leitura antiga e da última leitura inteira',async()=>{
   const records={read:async k=>({value:k==='lex_diario_antigo'?{lido_desde:'2026-07-09'}:{ultima_leitura_completa:'2026-12-27T02:00:00Z'}})};
   assert.deepEqual(await U.periodoLido({records,sbReq:async()=>[]}),{desde:'2026-07-09',ate:'2026-12-26'});
+  const r2={read:async k=>({value:k==='lex_diario_numero'?{de:'2025-05-16',terminou_em:'2026-12-27T10:00:00Z',lidos:{'50000058720218130704':{total:0},'50000067220218130704':{erro:'x'}}}:{lido_desde:'2026-07-09'}})};
+  assert.equal((await U.periodoLido({records:r2},['5000005-87.2021.8.13.0704'])).porNumero,true);assert.equal((await U.periodoLido({records:r2},['5000005-87.2021.8.13.0704','5000006-72.2021.8.13.0704'])).porNumero,undefined,'só vale se todos foram procurados');
+  const t=(await B.contar(caso,{resumoProcesso:async()=>montarResumo([linha('extincao',{numero_oab:'NUMERO'})],{hoje:'2026-12-27'})})).texto;assert.match(t,/não saiu em nome do nosso advogado/);
 });
 test('vários clientes de uma carteira inteira: cada um recebe a publicação dele',async()=>{
   const {cnjValid}=require('../lib/carteira-audit');const nums=[];for(let i=1;nums.length<120;i++)for(let d=2;d<99;d++){const c=String(5100000+i)+String(d).padStart(2,'0')+'20258130704';if(cnjValid(c)){nums.push(c);break}}

@@ -18,9 +18,17 @@ const resumo=async(...pubs)=>C.montarResumo(await Promise.all(pubs.map(T.comProp
 const linhas=(r,id)=>r.secoes.find(s=>s.id===id).linhas.map(l=>l.texto).join('\n');
 const PERICIA='Trata-se de ação em que a parte autora pretende a concessão ou restabelecimento de auxílio-doença e/ou auxílio-acidente em face do INSS. Incluo o processo na pauta de PERÍCIA MÉDICA do dia 07.01.2027 às 11h12min, a ser realizada na Sala de Perícias, localizada na Rua Dr. Modelo, nº 10, Centro. ATENÇÃO: Comparecer à perícia munida de documento pessoal com foto. OBS: Não comparecendo a parte autora, sem justificativa, o processo será encaminhado para sentença extintiva. Levar todos os exames (atestados, relatórios e receitas). Estar presente com antecedência de 10 minutos. O atraso poderá ser causa de extinção do processo. O perito deverá apresentar o laudo em 15 (quinze) dias a contar do exame. Fica a PARTE AUTORA intimada para, querendo, formular quesitos e indicar assistente técnico. Prazo de 10 (dez) dias. Após: a) Citação do INSS para apresentar resposta. Prazo de 30 (trinta) dias. b) Intimação da parte autora para manifestação sobre o laudo médico no prazo de 05 (cinco) dias.';
 
-test('perícia: as seis partes na ordem do padrão, cada linha com a publicação ou a lei de onde saiu',async()=>{
+test('última publicação: diz que foi a última, com o trecho que decide; em sigilo, manda aos autos',()=>{
+  const t=x=>R.trechoQueDecide(x),u=(texto,data='2026-11-25')=>R.ultimaPublicacao({id:'1',data,texto,row:{tipo:'Intimação'},v:{titulo:'x'}});
+  assert.equal(t('PODER JUDICIÁRIO PROCESSO Nº 1 AUTOR: FULANO DE TAL SENTENÇA Trata-se de ação. Ante o exposto, JULGO PROCEDENTE o pedido. Sem custas. Intimem-se.'),'Ante o exposto, JULGO PROCEDENTE o pedido. Sem custas.');
+  assert.equal(t('AUTOR : FULANO ADVOGADO(A) : ANA (OAB MG100001) ATO ORDINATÓRIO Vista à parte autora, no prazo de 5 (cinco) dias, para falar do laudo.'),'Vista à parte autora, no prazo de 5 (cinco) dias, para falar do laudo.');
+  assert.ok(t('X '+'palavra '.repeat(200)+'defiro o pedido de prova.').length<=332);
+  assert.match(u('DESPACHO Cite-se o réu.').frase,/^Esta foi a última publicação no Diário, em 25\/11\/2026: “Cite-se o réu\.”$/);
+  for(const s of ['Processo sigiloso Para visualização do documento, consulte os autos digitais','Processo sob sigilo, conforme legislação aplicável.','PROCESSO EM SEGREDO DE JUSTIÇA. OS ARQUIVOS DA INTIMAÇÃO NÃO FORAM PUBLICADOS.']){const x=u(s);assert.equal(x.sigilosa,true);assert.equal(x.trecho,null);assert.match(x.frase,/só está nos autos/)}
+});
+test('perícia: a última publicação e as seis partes na ordem do padrão, cada linha com a publicação ou a lei de onde saiu',async()=>{
   const r=await resumo(pub(PERICIA));
-  assert.deepEqual(r.secoes.map(s=>s.titulo),['O que é','Onde está','O que fazer','Se não fizer','Depois','Custas']);
+  assert.deepEqual(r.secoes.map(s=>s.titulo),['Última publicação','O que é','Onde está','O que fazer','Se não fizer','Depois','Custas']);
   assert.match(linhas(r,'o_que_e'),/Maria Modelo da Serra contra o INSS, benefício por incapacidade \(auxílio-acidente ou auxílio-doença\), na 10ª Vara/);
   assert.match(linhas(r,'onde_esta'),/Perícia marcada para 07\/01\/2027, às 11:12\.\nA outra parte ainda vai ser citada/);
   assert.match(linhas(r,'o_que_fazer'),/Avisar Maria da perícia em 07\/01\/2027, às 11:12, em Sala de Perícias, localizada na Rua Dr\. Modelo, nº 10, Centro\./);

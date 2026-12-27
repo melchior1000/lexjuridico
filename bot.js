@@ -951,6 +951,10 @@ const djenVigia=require('./lib/djen-vigia').createDjenVigia({records:recordStore
 const diarioAntigo=require('./lib/diario-antigo').createDiarioAntigo({records:recordStore,sbReq,processStore,
   oabs:()=>{try{return require('./lib/djen-monitor').parseOabs()}catch{return[]}},
   clientOptions:{base:process.env.DJEN_BASE,gatewayKey:process.env.DJEN_GATEWAY_KEY},log:msg=>console.warn(msg)});
+// Diário pelo número do processo, para o que não sai com a nossa OAB. Também só com pedido (lib/diario-por-numero.js).
+const diarioPorNumero=require('./lib/diario-por-numero').createDiarioPorNumero({records:recordStore,sbReq,processStore,guardar:diarioAntigo.guardar,
+  oabs:()=>{try{return require('./lib/djen-monitor').parseOabs()}catch{return[]}},
+  clientOptions:{base:process.env.DJEN_BASE,gatewayKey:process.env.DJEN_GATEWAY_KEY},log:msg=>console.warn(msg)});
 // Perícia e audiência: lembrete ao escritório sete dias antes, na véspera e no dia (LEX_LEMBRETE_COMPROMISSOS=0 desliga).
 const lembreteCompromissos=require('./lib/lembrete-compromissos').createLembreteCompromissos({records:recordStore,sbReq,processStore,notify:text=>avisarTitular(text),log:msg=>console.warn(msg)});
 // Cada ficha no setor dela, por regra (lib/setores-auto.js). Só roda depois de ligado no banco.
@@ -1018,7 +1022,7 @@ async function salvarEscritorioLex(patch){
 }
 const _resumoDoProcessoCnj=cnj=>require('./lib/carteira-diario').resumoDoProcesso({sbReq,records:recordStore,processStore},{cnj});
 const _explicarPublicacao=require('./lib/ultima-publicacao').createExplicador({ligada:()=>_iaLigada(),records:recordStore,ia:(msgs,sys)=>ia(msgs,sys,400,MODELO_ECO),aoErro:e=>creditGuard.registrarErro(e)});
-const _periodoDoDiario=()=>require('./lib/ultima-publicacao').periodoLido({sbReq,records:recordStore});
+const _periodoDoDiario=cnjs=>require('./lib/ultima-publicacao').periodoLido({sbReq,records:recordStore},cnjs);
 const mesaTelegram=require('./lib/mesa-telegram').createMesa({
   escritorio:()=>escritorioParaDocumentos(),salvarEscritorio:p=>salvarEscritorioLex(p),
   records:recordStore,processStore,engine:taskEngine,log:m=>console.warn(m),
@@ -1040,7 +1044,7 @@ const mesaTelegram=require('./lib/mesa-telegram').createMesa({
   docx:(titulo,texto,tipo)=>_gerarDocxBufferPeca(titulo,texto,tipo),
   conferirPorta:entrada=>require('./lib/office-routes').assertTaskGate({processStore},entrada),
   rodarTarefa:(t,perfil,aviso)=>require('./lib/office-routes').runTaskThroughOffice({records:recordStore,engine:taskEngine,processStore,pje:pjeMonitor,oab:lexOab,onTaskResult:aviso,log:m=>console.warn('[LEX Core]',m)},t,perfil),
-  resumoProcesso:_resumoDoProcessoCnj,explicarPublicacao:u=>_explicarPublicacao(u),periodoDoDiario:()=>_periodoDoDiario(),
+  resumoProcesso:_resumoDoProcessoCnj,explicarPublicacao:u=>_explicarPublicacao(u),periodoDoDiario:cnjs=>_periodoDoDiario(cnjs),
   executar:(ctx,texto)=>executeNaturalOfficeCommand({records:recordStore,engine:taskEngine,processStore,pje:pjeMonitor,oab:lexOab,onTaskResult:(n,t)=>_entregarTarefa(n,t),log:m=>console.warn('[LEX Core]',m)},{text:texto,profile:ctx.perfil||'admin',request_id:CRYPTO.randomUUID()}),
   ordemPorVoz:(ctx,texto)=>processarMensagem({...ctx,tipoChat:'private'},{texto}),
   aoFocar:(ctx,p)=>{const m=getMem(ctx.chatId,ctx.threadId);m.casoAtual=p.nome||String(p.id);salvarMemoria(ctx.chatId,ctx.threadId);}
@@ -13760,7 +13764,7 @@ setTimeout(() => {
 console.log('[LEX] Motor Proativo agendado — verificação a cada 6h, 7h-22h (economia API)');
 deadlineScheduler.start();
 djenVigia.start();
-diarioAntigo.start();
+diarioAntigo.start();diarioPorNumero.start();
 if(process.env.LEX_SETORES_AUTO!=='0') setoresAuto.start();
 if(process.env.LEX_LEMBRETE_COMPROMISSOS!=='0') lembreteCompromissos.start();
 // Criação (ou desfazer) das fichas do Diário pedida pelo dono: roda uma vez e registra o resultado.
