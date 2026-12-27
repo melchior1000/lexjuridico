@@ -14481,6 +14481,8 @@ async function bootInicio() {
     try{ if(TK&&!telegramPoller.state().running) telegramPoller.start().catch(e=>console.warn('[Telegram] religar falhou: '+e.message)); }
     catch(e){ console.warn('[Telegram] vigia: '+e.message); }
   },10*60*1000).unref?.();
+  if(TK&&CHAT_ID)require('./lib/convite-telegram').convidarTitular({records:recordStore,ultimaMensagemEm:telegramPoller.state().ultima_mensagem_em,
+    enviar:texto=>envTelegram(texto,null,CHAT_ID),log:m=>console.log(m)}).catch(e=>console.warn('[Telegram] aviso de teste: '+(e?.message||e)));
   // Plano gratuito do Render: o serviço dorme após ~15 min sem visita. A rotina do GitHub
   // atrasa (rodou a cada 2–5 h), então o próprio LEX visita o endereço público a cada 10 min
   // enquanto está acordado e não chega a dormir. Desligar: LEX_MANTER_ACORDADO=0.

@@ -651,6 +651,7 @@ async function conferirCanaisDaTela(){
   if(minha&&abrir&&channelDesk.channel!=='whatsapp'){
     const quando=channelWhen(t.ultima_mensagem_em);
     minha.innerHTML='<div class="lex-pub-estado"><span>A sua conversa com o LEX é com @'+esc(t.bot)+', no Telegram. '+(t.lendo===false?'A leitura está parada agora.':quando?'Última mensagem sua: '+esc(quando)+'.':'Ainda não recebi mensagem sua.')+'</span><a class="lex-btn" href="'+esc(abrir)+'" target="_blank" rel="noopener">Abrir no Telegram</a></div>';
+    minha.querySelector('a').onclick=ev=>window.lexAbrirTelegram?window.lexAbrirTelegram(ev,t.bot):true;
   }
   const aviso=$('#lex-canal-aviso');if(!aviso||!fora.length)return;
   let admin=false;try{admin=typeof window.podeConfig==='function'&&!!window.podeConfig()}catch{}
