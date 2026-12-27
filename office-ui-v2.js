@@ -628,7 +628,7 @@ window.lexChannel=async function(channel='all'){navMark('conversas');
   channelDesk.channel=['whatsapp','telegram','all'].includes(channel)?channel:'all';channelDesk.selected=null;channelDesk.query='';channelDesk.historyGeneration++;
   const canal=id=>'<button type="button" id="lex-canal-'+id+'" class="'+(channelDesk.channel===id?'on':'')+'" aria-pressed="'+(channelDesk.channel===id)+'" onclick="lexChannel(\''+(channelDesk.channel===id?'all':id)+'\')">'+channelIcon(id,19)+'<b>'+channelName(id)+'</b><small>conferindo…</small></button>';
   const body='<div class="lex-page-head lex-channel-page-head"><div><h1>Conversas</h1></div><button onclick="lexChannel(\''+esc(channelDesk.channel)+'\')" aria-label="Atualizar as conversas">'+ico('atualizar',19)+'</button></div>'
-    +'<div class="lex-canais">'+canal('whatsapp')+canal('telegram')+'</div><div id="lex-canal-aviso"></div>'
+    +'<div class="lex-canais">'+canal('whatsapp')+canal('telegram')+'</div><div id="lex-canal-minha"></div><div id="lex-canal-aviso"></div>'
     +'<section class="lex-channel-console" id="lex-channel-console"><aside class="lex-channel-sidebar"><label class="lex-channel-search">'+ico('buscar',18)+'<input placeholder="Buscar conversa" aria-label="Buscar conversa" oninput="lexChannelSearch(this.value)"></label><div id="lex-channel-list" class="lex-channel-list"><p class="lex-vazio">Carregando as conversas…</p></div></aside>'
     +'<section class="lex-channel-chat" id="lex-channel-chat"><div class="lex-channel-placeholder"><h2>Escolha uma conversa</h2><p>A resposta sai pelo mesmo canal em que a mensagem chegou, e só depois do seu OK.</p></div></section></section>';
   shell('Conversas',body,'conversas');
@@ -642,6 +642,12 @@ async function conferirCanaisDaTela(){
   for(const id of ['whatsapp','telegram']){
     const b=document.getElementById('lex-canal-'+id),x=b?.querySelector('small');if(!x)continue;
     const [classe,texto]=canalEstado(c?.[id]);x.className=classe;x.textContent=texto;if(c?.[id]===false)fora.push(id);
+  }
+  // A lista abaixo é dos clientes. A conversa do titular com o LEX fica no aplicativo do Telegram: um toque leva até ela.
+  const minha=$('#lex-canal-minha'),t=c?.detalheTelegram,abrir=window.lexEnderecoTelegram?.(t);
+  if(minha&&abrir&&channelDesk.channel!=='whatsapp'){
+    const quando=channelWhen(t.ultima_mensagem_em);
+    minha.innerHTML='<div class="lex-pub-estado"><span>A sua conversa com o LEX é com @'+esc(t.bot)+', no Telegram. '+(t.lendo===false?'A leitura está parada agora.':quando?'Última mensagem sua: '+esc(quando)+'.':'Ainda não recebi mensagem sua.')+'</span><a class="lex-btn" href="'+esc(abrir)+'" target="_blank" rel="noopener">Abrir no Telegram</a></div>';
   }
   const aviso=$('#lex-canal-aviso');if(!aviso||!fora.length)return;
   let admin=false;try{admin=typeof window.podeConfig==='function'&&!!window.podeConfig()}catch{}
