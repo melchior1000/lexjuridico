@@ -180,12 +180,12 @@ test('adaptador WhatsApp reconhece dono no JID legado e não o cadastra',async()
   const source=fs.readFileSync(require.resolve('../bot.js'),'utf8');
   let calls=0;const sent=[];
   const c=vm.createContext({process:{env:{LEX_OPERATOR_WHATSAPP:cfg.operator}},global:{},isWhatsappOperator,claimWhatsappEvent:async()=>true,EVO_INST:'LEX',_idLex:()=>require('../lib/office-identity').getIdentity(),_titularCliente:()=>'o advogado responsável',_titularSaudacao:()=>{const id=require('../lib/office-identity').getIdentity();return id.titular?id.titularTratado:'titular';},
-    handleWhatsappOperatorCommand:async()=>false,envWhatsApp:async t=>sent.push(t),processarMensagem:async()=>{calls++;}});
+    _cumprimento:(t,nome)=>{const C=require('../lib/cumprimento'),k=C.tipoDeCumprimento(t);return k?C.resposta(k,{nome}):null},handleWhatsappOperatorCommand:async()=>false,envWhatsApp:async t=>sent.push(t),processarMensagem:async()=>{calls++;}});
   const start=source.indexOf('async function adapterEvolution(');
   const end=source.indexOf('async function ',start+30);
   vm.runInContext(source.slice(start,end),c);
   await c.adapterEvolution(body('Oi','556199171717'));
-  assert.match(sent[0],/Dr. Kleuber/);assert.equal(calls,0);
+  assert.match(sent[0],/^Oi[\s\S]*recebendo as suas mensagens/);assert.doesNotMatch(sent[0],/crédito/);assert.equal(calls,0);
   await c.adapterEvolution(body('Prepare uma tarefa','556199171717'));assert.equal(calls,1);
 });
 

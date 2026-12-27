@@ -41,7 +41,7 @@ async function lexConferirCanais(){
   try{
     const d=await lexApi('/api/integracoes/status',{timeoutMs:45000});
     const ligado=x=>x&&typeof x.conectado==='boolean'?x.conectado:null;
-    lexCanaisEstado={whatsapp:ligado(d?.whatsapp),telegram:ligado(d?.telegram),detalheTelegram:d?.telegram||null,em:Date.now()};
+    lexCanaisEstado={whatsapp:ligado(d?.whatsapp),telegram:ligado(d?.telegram),detalheTelegram:d?.telegram||null,detalheWhatsapp:d?.whatsapp||null,em:Date.now()};
   }catch{lexCanaisEstado={whatsapp:null,telegram:null,em:0}}
   return lexCanaisEstado;
 }

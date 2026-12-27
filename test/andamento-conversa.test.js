@@ -554,7 +554,7 @@ test('servidor: o eco do áudio sai depois da conferência do "pode"; recepção
   const conf=proc.indexOf('andamentoConversa.confirmarSeFor('),eco=proc.indexOf('await env(ecoAudio,ctx)');
   assert.ok(conf>0&&eco>conf,'o eco do áudio não fecha a prévia que o titular está aprovando por voz');
   assert.doesNotMatch(proc.slice(0,conf),/await env\('🎙 Entendi/);
-  assert.match(src,/setOperatorOutboundHook\(\(texto\)=>_encerrarPreviasPorOutroAssunto\(texto,'whatsapp'\)\)/);
+  assert.match(src,/setOperatorOutboundHook\(\(texto\)=>\{_naConversa\(\{canal:'whatsapp',de:'lex',texto\}\);return _encerrarPreviasPorOutroAssunto\(texto,'whatsapp'\)\}\)/);
 });
 
 // Pedido do titular (13/10/2026): aviso que chega atrasado sai. O Datajud atrasa dias — o

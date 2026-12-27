@@ -4,11 +4,12 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),vm=require('node:vm');
 const source=fs.readFileSync(require.resolve('../bot.js'),'utf8');
+const Conversa=require('../lib/conversa-titular'),Cumprimento=require('../lib/cumprimento');
 const {isTelegramOwner}=require('../lib/telegram-reception');
 const {telegramStatus}=require('../lib/integration-status');
 function porta(extra={}){
-  const v={recebidos:[],ordens:[],avisos:[],api:[],fora:0,toques:[]};
-  const c=vm.createContext({console:{warn(){}},Date,CHAT_ID:'7171',TK:'segredo',isTelegramOwner,processos:[{id:'p1',nome:'Caso Um'}],getMem:()=>v.mem,
+  const v={recebidos:[],ordens:[],avisos:[],api:[],fora:0,toques:[],conversa:[]};
+  const c=vm.createContext({console:{warn(){}},Date,CHAT_ID:'7171',TK:'segredo',isTelegramOwner,_titularDisse:(canal,m)=>{v.conversa.push(Conversa.doTelegram(m))},_naConversa:m=>{v.conversa.push(m)},_cumprimento:(t,nome)=>{const k=Cumprimento.tipoDeCumprimento(t);return k?Cumprimento.resposta(k,{nome:nome||'Dr.'}):null},processos:[{id:'p1',nome:'Caso Um'}],getMem:()=>v.mem,
     telegramReception:{ownerCommand:async()=>false,receive:async()=>{v.fora++;return true}},env:async t=>{v.avisos.push(t);return true},_titularSaudacao:()=>'Dr.',_idLex:()=>({assistente:'LEX'}),
     andamentoConversa:{fecharJanela:async()=>{}},processarMensagem:async(ctx,d)=>{v.ordens.push(d)},isAdmin:()=>true,_isTelegramSecretaria:()=>false,
     mesaTelegram:{receber:async(ctx,m)=>{v.recebidos.push(m)},botao:async(ctx,data)=>{v.toques.push(data);return v.toque||{ok:true,aviso:'Gravar',feito:Promise.resolve()}}},
@@ -88,6 +89,17 @@ test('Iniciar, oi, bom dia e teste são respondidos na hora, sem IA; ordem conti
   assert.equal(v.avisos.length,9);assert.equal(v.ordens.length,0);assert.match(v.avisos[0],/estou recebendo as suas mensagens/);
   for(const t of ['oi, faz a contestação do João','bom dia, prazos da semana','teste de DNA do caso da Maria'])await v.manda({text:t});
   assert.equal(v.ordens.length,3);
+  // O caso de 27/12: "Oi está aí" caía na resposta de falta de crédito.
+  await v.manda({text:'Oi está aí',from:{id:7171,first_name:'Ana'}});assert.equal(v.ordens.length,3);assert.match(v.avisos.at(-1),/^Oi, Ana\. Estou aqui/);assert.doesNotMatch(v.avisos.at(-1),/crédito|IA/);
+});
+test('tudo o que o titular manda entra na conversa guardada; o que é de outra pessoa, não',async()=>{
+  const v=porta();
+  await v.manda({text:'Oi está aí',message_id:41});await v.manda({message_id:42,document:{file_id:'a',file_name:'contrato.pdf',mime_type:'application/pdf'},caption:'para a perícia'});
+  await v.manda({message_id:43,photo:[{file_id:'p'}]});await v.manda({message_id:44,document:{file_id:'x',file_name:'x.exe'}});
+  await v.manda({message_id:45,text:'oi',chat:{id:9,type:'private'},from:{id:9}});
+  assert.deepEqual(v.conversa.map(m=>[m.id,m.de,m.texto,m.arquivo?.nome]),[['tg:41','titular','Oi está aí',undefined],['tg:42','titular','para a perícia','contrato.pdf'],['tg:43','titular','','Foto'],['tg:44','titular','','x.exe']]);
+  await v.c.adapterTelegram({callback_query:{id:'q1',from:{id:7171},data:'lx:0123456789:0',message:{message_id:4,text:'Gravo?',chat:{id:7171,type:'private'}}}});
+  assert.equal(v.conversa.at(-1).texto,'Gravar');
 });
 test('o registro do envio repassa as opções: a pergunta da mesa não é apagada por ela mesma',async()=>{
   const i=source.indexOf('const _envTelegramOriginal = envTelegram;'),vistos=[];
