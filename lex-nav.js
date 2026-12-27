@@ -36,7 +36,7 @@
     {id: 'recepcao',        titulo: 'Recepção',               grupo: 'mais', tela: () => call('renderRecepcaoLex')},
     // Produção jurídica
     {id: 'peticao',         titulo: 'Peças',                  grupo: 'producao', tela: () => call('openCommercialProduction', 'peticao') || call('renderPeticao')},
-    {id: 'pericia',         titulo: 'Perícia',                grupo: 'producao', tela: () => call('openCommercialProduction', 'pericia') || call('renderPericia')},
+    {id: 'pericia',         titulo: 'Perícia',                grupo: 'producao', tela: () => call('lexPedido', 'pericia_bancaria') || call('openCommercialProduction', 'pericia') || call('renderPericia')},
     {id: 'juris',           titulo: 'Jurisprudência',         grupo: 'producao', tela: () => call('renderJuris')},
     {id: 'juizes',          titulo: 'Perfil do julgador',      grupo: 'producao', tela: () => call('renderJuizes')},
     // Mais telas (recolhidas por padrão)

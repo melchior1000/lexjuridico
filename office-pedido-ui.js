@@ -38,7 +38,7 @@ function docHtml(d,{tirar=true}={}){
 const filaHtml=()=>F.map((f,i)=>'<li class="'+(f.erro?'erro':'lendo')+'"><span><b>'+esc(f.nome)+'</b><small>'+(f.erro?esc(f.erro):f.agora?'Lendo…':'Na vez')+'</small></span>'+(f.erro?'<button type="button" class="tirar" data-pd="soltar" data-i="'+i+'" aria-label="Fechar aviso de '+esc(f.nome)+'">'+ico('fechar',18)+'</button>':'')+'</li>').join('');
 function faltaHtml(l,{mexer=true}={}){
   if(!l?.lista?.length)return'';
-  return'<h3>O que este trabalho pede</h3><ul class="lex-pd-lista">'+l.lista.map(d=>'<li class="'+(d.tem?'ok':d.dispensado?'fora':d.essencial?'falta':'bom')+'"><span><b>'+esc(d.nome)+'</b><small>'+(d.tem?'Recebido':d.dispensado?'Você disse que não tem. Sigo sem ele':(d.essencial?'Preciso deste, ':'Se tiver, ')+esc(d.para))+'</small></span>'
+  return'<h3>O que este trabalho pede</h3><ul class="lex-pd-lista">'+l.lista.map(d=>'<li class="'+(d.tem?'ok':d.dispensado?'fora':d.essencial?'falta':'bom')+'"><span><b>'+esc(d.nome)+'</b><small>'+(d.tem?'Recebido':d.dispensado?'Você disse que não tem. Sigo sem ele':(d.essencial?'Preciso dele para ':'Ajuda a ')+esc(d.para))+'</small></span>'
     +(d.tem||!mexer?'':'<button type="button" class="lex-btn" data-pd="'+(d.dispensado?'tenho':'nao-tenho')+'" data-doc="'+esc(d.id)+'">'+(d.dispensado?'Vou juntar':'Não tenho')+'</button>')+'</li>').join('')+'</ul>';
 }
 function levantamentoHtml(l){
@@ -103,9 +103,10 @@ function pintarNovo(){
     +'<section class="lex-secao"><header><h2>De quem é</h2></header><div data-pd-quem></div></section>'
     +'<div data-pd-ia></div><p class="lex-sheet-msg" data-pd-msg role="status"></p><button type="button" class="lex-btn principal lex-pd-mandar" data-pd="mandar">Mandar ao LEX</button><div class="lex-st-atalhos lex-pd-fim"><button type="button" class="lex-btn" data-pd="meus">Meus pedidos</button><button type="button" class="lex-btn" data-pd="descartar">Descartar este</button></div><div data-pd-lev></div>','pedidos','<p>Junte os documentos, diga o que quer e mande. Com ou sem processo.</p>');
   if(!t)return;ideias();quem();pintarDocs();
-  $('#lex-pd-texto',t).addEventListener('input',e=>{R.instrucao=e.target.value;agendar()});
+  $('#lex-pd-texto',t).addEventListener('input',e=>{R.instrucao=e.target.value;limparAviso();agendar()});
   const a=$('[data-pd-area]',t);a.addEventListener('dragover',e=>{e.preventDefault();a.classList.add('sobre')});a.addEventListener('dragleave',()=>a.classList.remove('sobre'));a.addEventListener('drop',e=>{e.preventDefault();a.classList.remove('sobre');receber(e.dataTransfer?.files)});
 }
+function limparAviso(){const m=$('[data-pd-msg]');if(m)m.textContent=''}
 function ideias(){const c=$('[data-pd-ideias]');if(c)c.innerHTML=IDEIAS[R.tipo].map(x=>'<button type="button" class="lex-btn" data-pd="ideia">'+esc(x)+'</button>').join('')}
 function quem(){
   const c=$('[data-pd-quem]');if(!c)return;
@@ -204,7 +205,7 @@ document.addEventListener('click',e=>{
   else if(a==='tirar')fazer(b,()=>mandar('retirar',{id:(aberto?.pedido||R).id,sha}),r=>{if(aberto){aberto=r;pintarAberto()}else{R.dados=r;pintarDocs()}});
   else if(a==='conferi')fazer(b,()=>mandar('conferi',{id:(aberto?.pedido||R).id,sha}),r=>{if(aberto){aberto=r;pintarAberto()}else{R.dados=r;pintarDocs()}});
   else if(a==='nao-tenho'||a==='tenho'){const at=new Set(R.dados.pedido.dispensados);a==='tenho'?at.delete(b.dataset.doc):at.add(b.dataset.doc);fazer(b,()=>mandar('salvar',{id:R.id,...corpo(R),dispensados:[...at]}),r=>{R.dados=r;pintarDocs();const m=$('[data-pd-msg]');if(m)m.textContent=''})}
-  else if(a==='ideia'){const t=$('#lex-pd-texto');R.instrucao=[t.value.trim(),b.textContent].filter(Boolean).join('. ').replace(/\.\. /g,'. ');t.value=R.instrucao;b.remove();agendar()}
+  else if(a==='ideia'){const t=$('#lex-pd-texto');R.instrucao=[t.value.trim(),b.textContent].filter(Boolean).join('. ').replace(/\.\. /g,'. ');t.value=R.instrucao;b.remove();limparAviso();agendar()}
   else if(a==='processo'){const p=processos().find(x=>String(x.id)===b.dataset.id);if(p){R.processo_id=String(p.id);R.processo_nome=nomeDe(p);quem();agendar()}}
   else if(a==='sem-processo'){R.processo_id=null;R.processo_nome=null;R.cliente='';quem();agendar()}
   else if(a==='mandar')enviar(b);
