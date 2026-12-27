@@ -198,7 +198,10 @@ body.lex-commercial .lex-minhas .lex-channel-contact-copy small{-webkit-line-cla
 .lex-dia{align-self:center;margin:8px 0 2px;font-size:12.5px;color:var(--muted)}
 .lex-channel-messages>[data-anteriores]{align-self:center;min-height:44px;flex:none}
 .lex-anexo-msg{display:flex;gap:8px;align-items:center;margin:4px 0;font-size:15px;font-weight:600;overflow-wrap:anywhere}.lex-anexo-msg svg{flex:none}
-.lex-minha-pe{padding:10px 12px;border-top:1px solid var(--line);background:var(--card);font-size:14px;color:var(--muted)}.lex-minha-pe>div{display:flex;flex-wrap:wrap;gap:8px}.lex-minha-pe p{margin:0 0 8px}.lex-minha-pe .lex-btn{min-height:44px}
+.lex-minha-pe{padding:10px 12px;border-top:1px solid var(--line);background:var(--card);font-size:14px;color:var(--muted)}.lex-minha-pe>div{display:flex;gap:8px}.lex-minha-pe .lex-btn{flex:1;max-width:260px;padding:0 10px;white-space:nowrap}.lex-minha-pe p{margin:0 0 8px}.lex-minha-pe .lex-btn{min-height:44px}
+/* Conversa comprida rola dentro da própria caixa: antes ela empurrava o rodapé para fora da tela no computador. */
+.lex-channel-console{grid-template-rows:minmax(0,1fr)}.lex-channel-chat,.lex-channel-sidebar{min-height:0}.lex-channel-bubble{flex:none}
+.lex-canal-hero{margin-top:16px}body.lex-commercial .lex-canal-phone span{font-size:13px;letter-spacing:0;text-transform:none}body.lex-commercial :is(.lex-canal-phone p,.lex-canal-rule p){font-size:14px!important}
 /* No celular, a conversa aberta fica com a tela: os canais e o aviso voltam junto com a lista. */
 @media(max-width:700px){.lex-screen:has(.has-open-chat) :is(.lex-canais,#lex-canal-aviso){display:none}}
 
@@ -258,6 +261,7 @@ body.lex-commercial :is(.lex-oab-go,.lex-oab-sec,.lex-oab input,.lex-oab select)
 body.lex-commercial .lex-oab h2{font-size:16px;font-weight:600}body.lex-commercial .lex-oab p{font-size:14px}
 body.lex-commercial .lex-conn.on{color:var(--certo)}body.lex-commercial .lex-conn.off,body.lex-commercial .lex-conn-miss{color:var(--text)!important}
 body.lex-commercial #content.lex-legacy-framed{padding:0 20px 110px!important;font-size:15px}
+body.lex-commercial .lex-legacy-top{margin:0 0 12px}
 body.lex-commercial #content.lex-legacy-framed :is(h1,h2,h3){color:var(--text)}
 body.lex-commercial #content.lex-legacy-framed .lex-page-head h1{color:var(--topo-texto)}
 body.lex-commercial #content.lex-legacy-framed :is(.btn-save,.btn-primary,.btn-novo,.work-command button[type=submit]){background:var(--acao)!important;border-color:var(--acao)!important;color:var(--sobre-acao)!important;border-radius:6px;box-shadow:none}

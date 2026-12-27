@@ -1,5 +1,5 @@
 /* LEX — a conversa do titular com o LEX (Telegram e WhatsApp) dentro da tela Conversas, os dois lados.
- * Atualiza sozinha enquanto está aberta. Só leitura: escrever continua no aplicativo ou em "Falar com o LEX". */
+ * Atualiza sozinha enquanto está aberta. Só leitura: escrever continua no aplicativo ou em "Falar aqui". */
 (function(){
 'use strict';
 const w=window,$=s=>document.querySelector(s);
@@ -46,7 +46,7 @@ function rodape(){
   const pe=$('.lex-minha-pe');if(!pe||!aberta)return;
   const t=lista?.bot,url=aberta.canal==='telegram'?w.lexEnderecoTelegram?.(t):'';
   pe.innerHTML=(aberta.falha?'<p role="status">Sem ligação com o LEX agora. A tela tenta de novo sozinha.</p>':aberta.canal==='telegram'&&t?.lendo===false?'<p role="status">A leitura do Telegram está parada agora.</p>':lista?.ligado?.[aberta.canal]===false?'<p role="status">O '+NOME[aberta.canal]+' está desligado. Mensagem nova não chega por ele.</p>':'')
-    +'<div>'+(url?'<a class="lex-btn principal" target="_blank" rel="noopener" href="'+esc(url)+'">Abrir no Telegram</a>':'')+'<button type="button" class="lex-btn" onclick="lexChat(\'\')">Falar com o LEX aqui</button></div>';
+    +'<div>'+(url?'<a class="lex-btn principal" target="_blank" rel="noopener" href="'+esc(url)+'">Abrir no Telegram</a>':'')+'<button type="button" class="lex-btn" onclick="lexChat(\'\')">Falar aqui</button></div>';
   const a=pe.querySelector('a');if(a)a.onclick=ev=>w.lexAbrirTelegram?w.lexAbrirTelegram(ev,t.bot):true;
 }
 function desenhar({fim=false}={}){
