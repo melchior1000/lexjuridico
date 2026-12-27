@@ -1500,6 +1500,18 @@ function getAparelhoId() {
 function getVersaoLocal() { return parseInt(localStorage.getItem(VERSAO_KEY)||'0', 10); }
 function setVersaoLocal(v) { localStorage.setItem(VERSAO_KEY, String(v||0)); }
 
+// Aparelho sem espaço: a lista nova não cabe e a antiga fica. Marcar a versão nova assim mesmo fazia o aparelho
+// mandar a lista velha por cima do servidor na edição seguinte. Só avança a versão se a lista foi guardada.
+let _avisouSemEspaco = false;
+function _semEspaco(){
+  if(_avisouSemEspaco) return; _avisouSemEspaco = true;
+  toast('Este aparelho está sem espaço para guardar os processos. Abra o LEX em outro aparelho ou limpe os dados do navegador.','alert');
+}
+function _guardarListaDoServidor(lista){
+  try { localStorage.setItem(SK, JSON.stringify(lista)); return true; }
+  catch(e){ try { localStorage.removeItem(CK); localStorage.removeItem('lex_sync_conflict'); localStorage.setItem(SK, JSON.stringify(lista)); return true; } catch(e2){ _semEspaco(); return false; } }
+}
+
 // Flag para evitar concorrência de sync
 let _syncEmAndamento = false;
 
@@ -1517,11 +1529,12 @@ async function sincronizarComBot() {
     if(r.status === 409) {
       // Servidor mais novo → reconcilia: aceita versão do servidor e descarta local
       const data = await r.json();
-      localStorage.setItem('lex_sync_conflict',JSON.stringify({processos:ps,versao:getVersaoLocal(),criado_em:new Date().toISOString()}));
+      // Guardar a edição que perdeu a vez não pode falhar por falta de espaço e deixar o aparelho com a lista errada.
+      try{localStorage.setItem('lex_sync_conflict',JSON.stringify({processos:ps,versao:getVersaoLocal(),criado_em:new Date().toISOString()}));}catch(e){ console.warn('[Lex] conflito não coube no aparelho'); }
       console.warn('Lex: cópia local desatualizada — recebendo versão do servidor');
       if(data.processos) {
         // Salva sem disparar nova sync (evita loop)
-        try { localStorage.setItem(SK, JSON.stringify(data.processos)); } catch(e){ console.warn('[Lex] Erro silenciado:', (e && e.message) ? e.message : e); }
+        if(!_guardarListaDoServidor(data.processos)) return;
         try { if(globalThis.lexFixText&&lexFixText.aprenderDepois) lexFixText.aprenderDepois(data.processos,'processos'); } catch(e){}
         setVersaoLocal(data.servidorVersao);
         if(typeof atualizarUrgentes==='function') atualizarUrgentes();
@@ -1529,7 +1542,7 @@ async function sincronizarComBot() {
         if(typeof renderProcessos==='function') { try{renderProcessos();}catch(e){ console.warn('[Lex] Erro silenciado:', (e && e.message) ? e.message : e); } }
         const _syncHora = new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
         atualizarUltimaSync(_syncHora);
-        toast('Outra alteração foi salva. Sua edição está preservada em Hoje / Trabalho para conferir.','alert');
+        toast(data.codigo==='lista_incompleta'?data.error+' Recebi a lista certa de volta.':'Outra alteração foi salva. Sua edição está preservada em Hoje / Trabalho para conferir.','alert');
       }
       return;
     }
@@ -1558,7 +1571,7 @@ async function verificarESincronizar() {
       if(!r2.ok) return false;
       const d2 = await r2.json();
       if(d2.processos) {
-        try { localStorage.setItem(SK, JSON.stringify(d2.processos)); } catch(e){ console.warn('[Lex] Erro silenciado:', (e && e.message) ? e.message : e); }
+        if(!_guardarListaDoServidor(d2.processos)) return false;
         try { if(globalThis.lexFixText&&lexFixText.aprenderDepois) lexFixText.aprenderDepois(d2.processos,'processos'); } catch(e){}
         setVersaoLocal(d2.versao);
         if(typeof atualizarUrgentes==='function') atualizarUrgentes();
@@ -3874,7 +3887,7 @@ function _lexChaveAttr(a){return encodeURIComponent(_lexChaveAndamento(a)).repla
 function getProcs(){try{const s=localStorage.getItem(SK);return s?JSON.parse(s):DEFAULT;}catch(e){return DEFAULT;}}
 function saveProcs(d){
   try{localStorage.setItem(SK,JSON.stringify(d));}
-  catch(e){try{localStorage.removeItem(CK);localStorage.setItem(SK,JSON.stringify(d));}catch(e2){console.error('Lex erro crítico',e2);}}
+  catch(e){try{localStorage.removeItem(CK);localStorage.setItem(SK,JSON.stringify(d));}catch(e2){console.error('Lex erro crítico',e2);if(typeof toast==='function')toast('Esta alteração NÃO foi salva: o aparelho está sem espaço.','erro');return;}}
   // Nomes acentuados escritos certo nos dados ajudam a recuperar os gravados quebrados (lex-text.js).
   try{ if(globalThis.lexFixText&&lexFixText.aprenderDepois) lexFixText.aprenderDepois(d,'processos'); }catch(e){}
   // Limpa mensagem do ciclo inteligente quando usuário salva
@@ -11406,9 +11419,10 @@ function importarBackup(input){
   const reader=new FileReader();
   reader.onload=e=>{
     try{
-      const dados=JSON.parse(e.target.result);
-      if(!dados.versao||!dados.processos) throw new Error('Arquivo inválido');
-      if(!confirm('Importar backup de '+new Date(dados.exportadoEm).toLocaleDateString('pt-BR')+'?\n\nIsso substituirá os dados atuais.')) return;
+      if(/\.zip$/i.test(file.name)) throw new Error('abra o ZIP e escolha o arquivo que termina em .json');
+      const lido=JSON.parse(e.target.result),dados=Array.isArray(lido)?{versao:1,processos:lido}:lido,quando=dados.exportadoEm||dados.meta?.exportado_em;
+      if(!(dados.versao||dados.meta?.versao)||!Array.isArray(dados.processos)) throw new Error('Arquivo inválido');
+      if(!confirm('Importar backup de '+new Date(quando).toLocaleDateString('pt-BR')+'?\n\nIsso substituirá os dados atuais.')) return;
       if(dados.processos) saveProcs(dados.processos);
       if(dados.juizes) localStorage.setItem(JK, JSON.stringify(dados.juizes));
       if(dados.preparacao) savePrep(dados.preparacao);
@@ -11861,6 +11875,7 @@ function abrirCentroDados(){
         '<button onclick="fecharCentroDados()" style="background:transparent;border:1px solid var(--border2);color:var(--text2);border-radius:8px;padding:6px 10px;cursor:pointer">Fechar</button>'+
       '</div>'+
       '<div style="font-size:12px;color:var(--text3);margin-bottom:14px">Baixe todos os seus dados para o dispositivo. Seguro para migracao ou cancelamento da assinatura (LGPD Art. 18 V).</div>'+
+      '<div id="cd-copias"></div>'+
       '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px;margin-bottom:16px">'+
         _cdCard('Processos',stats.procs)+_cdCard('Contatos',stats.contatos)+_cdCard('Pecas',stats.pecas)+_cdCard('Juizes',stats.juizes)+
         _cdCard('Preparacao',stats.prep)+_cdCard('Chat',stats.chat)+_cdCard('Juris.',stats.juris)+_cdCard('PJe',stats.pje)+
@@ -11901,6 +11916,7 @@ function abrirCentroDados(){
       '</div>'+
     '</div>';
   document.body.appendChild(ov);
+  window.lexCopias?.(ov.querySelector('#cd-copias'));
 }
 
 // ═══════════════════════════════════════════════════════════════════

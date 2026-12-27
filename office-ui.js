@@ -59,6 +59,7 @@ document.write('<script src="office-ui-device.js"><\/script>');
 document.write('<script src="office-ui-v2.js?v=20261227n"><\/script>');
 document.write('<script src="office-fazer-ui.js?v=20261227n"><\/script>');
 document.write('<script src="office-setores-ui.js?v=20261227n"><\/script>');
+document.write('<script src="office-copias-ui.js"><\/script>');
 document.write('<script src="office-pedido-ui.js?v=20261227n"><\/script>');
 document.write('<script src="login-theme.js"><\/script>');
 document.write('<script src="office-flow-ui.js"><\/script>');

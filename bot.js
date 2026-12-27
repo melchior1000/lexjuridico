@@ -801,7 +801,7 @@ const _PJE_INTERVALO_PADRAO_HORAS = 6;
 // Modo comercial: um processo = um escritório, banco com RLS. Não liga fora disso.
 require('./lib/tenant-guard').enforceTenantBoot();
 const sbRaw = require('./lib/modo-ensaio').protegerBanco(createSupabaseRequest({url: SB_URL, key: SB_KEY, https}));
-const processStore = new ProcessStore(sbRaw, {guardar:true,onCommit:(rows,version,device)=>{
+const processStore = new ProcessStore(sbRaw, {guardar:true,antesDeExcluir:(f,q)=>copiaCarteira.antesDeExcluir(f,q),onCommit:(rows,version,device)=>{
   processos.splice(0,processos.length,...rows);
   processosVersao=version;
   processosBaseJson=JSON.stringify(rows);
@@ -812,6 +812,8 @@ const processStore = new ProcessStore(sbRaw, {guardar:true,onCommit:(rows,versio
 const sbReq = (method,table,data,query,headers) => table==='processos'
   ? processStore.gateway(method,data,query||{}) : sbRaw(method,table,data,query,headers);
 const recordStore = new RecordStore(sbRaw, process.env.CONFIG_TABLE || 'configuracoes');
+// Cópia diária do cadastro, conferida, com volta pela tela (lib/copia-carteira.js).
+const copiaCarteira = require('./lib/copia-carteira').createCopiaCarteira({records:recordStore,processStore,notify:text=>avisarTitular(text),log:msg=>console.log(msg)});
 // Entrada do WhatsApp persistente: repetição descartada e LID do titular/clientes gravados.
 const whatsappInbound = createWhatsappInbound({records:recordStore});
 setWhatsappInbound(whatsappInbound).catch(e=>console.warn('[WhatsApp Entrada] '+(e?.message||e)));
@@ -10823,7 +10825,7 @@ const server = http.createServer(async (req, res) => {
     return;
   }
   if(url.startsWith('/api/escritorio')||url.startsWith('/api/tarefas')||url==='/api/trabalho'||url==='/api/entrada-processual') {
-    await officeRoutes(req,res,{headers:CORS,authenticate:r=>validarToken(getToken(r)),records:recordStore,pje:typeof pjeMonitor==='undefined'?null:pjeMonitor,oab:typeof lexOab==='undefined'?null:lexOab,
+    await officeRoutes(req,res,{headers:CORS,authenticate:r=>validarToken(getToken(r)),records:recordStore,copias:typeof copiaCarteira==='undefined'?null:copiaCarteira,pje:typeof pjeMonitor==='undefined'?null:pjeMonitor,oab:typeof lexOab==='undefined'?null:lexOab,
       escritorio:()=>escritorioParaDocumentos(),exigencias:new Proxy({},{get:(_,area)=>EXIGENCIAS_POR_CASO[area]}),engine:taskEngine,processStore,body:lerBody,docx:_gerarDocxBufferPeca,carteiraImport:typeof carteiraImport==='undefined'?null:carteiraImport,aiAvailable,channelOutbox:typeof channelOutbox==='undefined'?null:channelOutbox,onTaskResult:(n,t)=>_entregarTarefa(n,t),
       conta:r=>{const id=contaDoToken(getToken(r));return id?{id,nome:equipeLex.nome(id)||id}:null},
       setOffice:o=>{officeProfile=o;ESCRITORIO={...ESCRITORIO,...o};officeIdentity.setOfficeProfile(ESCRITORIO);},log:msg=>console.warn('[Tarefa]',msg)});
@@ -11258,7 +11260,7 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200,CORS);res.end(JSON.stringify({ok:true,versao:result.version,total:result.processes.length}));
     } catch(e) {
       res.writeHead(e.status||503,CORS);
-      res.end(JSON.stringify({error:e.message,servidorVersao:e.state?.version,processos:e.state?.processes}));
+      res.end(JSON.stringify({error:e.message,codigo:e.code||null,servidorVersao:e.state?.version,processos:e.state?.processes}));
     }
     return;
   }
@@ -13811,7 +13813,7 @@ const painelSemanal=createMorningBrief({
 if(_titularTemCanal() && process.env.LEX_PAINEL_SEMANAL!=='0') painelSemanal.start();
 // Acesso ao tribunal ligado pelo próprio advogado na tela: só lê a lista de intimações, de 2 em 2 horas.
 const acessoTribunal=require('./lib/acesso-tribunal').configurar({records:recordStore,processStore,notify:avisarTitular,log:m=>console.warn(m)});
-if(!LEX_ENSAIO)acessoTribunal.start();
+if(!LEX_ENSAIO){acessoTribunal.start();copiaCarteira.start()}
 if(pjeMonitor.config.configurado){pjeMonitor.start();console.log('[LEX] Vigia do PJe (MNI) ativa: '+pjeMonitor.config.tribunais.map(t=>t.sigla).join(', '));}
 else console.log('[LEX] Vigia do PJe (MNI) desligada: '+(pjeMonitor.config.erro||'faltam '+pjeMonitor.config.faltando.join(', ')));
 console.log('[LEX] Vigia de prazos agendada — DJEN diário + alertas persistentes');
