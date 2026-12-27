@@ -44,16 +44,20 @@ module.exports=async function handler(req,res){
   const inicio=String(q.dataDisponibilizacaoInicio||'').trim(),fim=String(q.dataDisponibilizacaoFim||'').trim();
   const porNome=!numeroOab&&nomeAdvogado.length>=8&&nomeAdvogado.length<=120&&/\s/.test(nomeAdvogado)&&/^[\p{L}\s.'-]+$/u.test(nomeAdvogado);
   const porOab=/^\d+(?:-[A-Z])?$/.test(numeroOab)&&/^[A-Z]{2}$/.test(ufOab);
-  if((!porOab&&!porNome)||!validDate(inicio)||!validDate(fim)){
+  // Pelo número do processo: pega a publicação em que a nossa OAB não aparece (outro advogado, outra inscrição).
+  const numeroProcesso=String(q.numeroProcesso||'').trim(),porNumero=!numeroOab&&!nomeAdvogado&&/^\d{20}$/.test(numeroProcesso);
+  if((!porOab&&!porNome&&!porNumero)||!validDate(inicio)||!validDate(fim)){
     return res.status(400).json({ok:false,error:'BAD_REQUEST'});
   }
   const span=dateSpanDays(inicio,fim);
-  if(span<1||span>7)return res.status(400).json({ok:false,error:'DATE_RANGE_INVALID',maxDays:7});
+  // Um processo só tem poucas publicações: o período pode ser o do Diário inteiro.
+  const maxDays=porNumero?1100:7;
+  if(span<1||span>maxDays)return res.status(400).json({ok:false,error:'DATE_RANGE_INVALID',maxDays});
   // Só depois de o pedido estar bem formado: chamada solta não chega ao servidor do LEX.
   if(!authOk(req)&&!await reciboOk(req,q))return res.status(401).json({ok:false,error:'UNAUTHORIZED'});
   const pagina=safeInt(q.pagina,1,1,1000),itensPorPagina=safeInt(q.itensPorPagina,50,1,50);
   const url=new URL(UPSTREAM+'/comunicacao');
-  const filtro=porOab?{numeroOab,ufOab}:{nomeAdvogado};
+  const filtro=porOab?{numeroOab,ufOab}:porNumero?{numeroProcesso}:{nomeAdvogado};
   for(const [k,v] of Object.entries({...filtro,dataDisponibilizacaoInicio:inicio,dataDisponibilizacaoFim:fim,pagina,itensPorPagina}))url.searchParams.set(k,String(v));
   let last;
   for(let attempt=0;attempt<3;attempt++){

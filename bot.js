@@ -951,6 +951,10 @@ const djenVigia=require('./lib/djen-vigia').createDjenVigia({records:recordStore
 const diarioAntigo=require('./lib/diario-antigo').createDiarioAntigo({records:recordStore,sbReq,processStore,
   oabs:()=>{try{return require('./lib/djen-monitor').parseOabs()}catch{return[]}},
   clientOptions:{base:process.env.DJEN_BASE,gatewayKey:process.env.DJEN_GATEWAY_KEY},log:msg=>console.warn(msg)});
+// Diário pelo número do processo, para o que não sai com a nossa OAB. Também só com pedido (lib/diario-por-numero.js).
+const diarioPorNumero=require('./lib/diario-por-numero').createDiarioPorNumero({records:recordStore,sbReq,processStore,guardar:diarioAntigo.guardar,
+  oabs:()=>{try{return require('./lib/djen-monitor').parseOabs()}catch{return[]}},
+  clientOptions:{base:process.env.DJEN_BASE,gatewayKey:process.env.DJEN_GATEWAY_KEY},log:msg=>console.warn(msg)});
 // Perícia e audiência: lembrete ao escritório sete dias antes, na véspera e no dia (LEX_LEMBRETE_COMPROMISSOS=0 desliga).
 const lembreteCompromissos=require('./lib/lembrete-compromissos').createLembreteCompromissos({records:recordStore,sbReq,processStore,notify:text=>avisarTitular(text),log:msg=>console.warn(msg)});
 // Cada ficha no setor dela, por regra (lib/setores-auto.js). Só roda depois de ligado no banco.
@@ -13758,7 +13762,7 @@ setTimeout(() => {
 console.log('[LEX] Motor Proativo agendado — verificação a cada 6h, 7h-22h (economia API)');
 deadlineScheduler.start();
 djenVigia.start();
-diarioAntigo.start();
+diarioAntigo.start();diarioPorNumero.start();
 if(process.env.LEX_SETORES_AUTO!=='0') setoresAuto.start();
 if(process.env.LEX_LEMBRETE_COMPROMISSOS!=='0') lembreteCompromissos.start();
 // Criação (ou desfazer) das fichas do Diário pedida pelo dono: roda uma vez e registra o resultado.
