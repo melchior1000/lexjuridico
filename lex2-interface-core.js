@@ -219,7 +219,8 @@ function publicacoesDoInicio(pub){
   return{numero:total?String(total):'–',rotulo:'Diário não lido',conta:total||null,emDia:false,aviso:texto+' Confira as intimações à mão.'};
  }
  if(atras.length)return{numero:String(total),rotulo:'até '+diaMes(new Intl.DateTimeFormat('en-CA',SP).format(new Date(atras.map(o=>o.ultima).sort()[0]))),conta:total,emDia:false,aviso:''};
- return{numero:String(total),rotulo:'publicações',conta:total,emDia:true,aviso:''};
+ if(oabs.some(o=>o.parada))return{numero:String(total),rotulo:'leitura parada',conta:total,emDia:false,aviso:'O LEX parou de conseguir ler o Diário hoje. Confira as intimações à mão até voltar.'};
+ return{numero:String(total),rotulo:'publicações',conta:total,emDia:true,aviso:l.aviso_sem_entrega_desde?'Os avisos do Diário não estão chegando ao Telegram nem ao WhatsApp. Acompanhe por Publicações.':''};
 }
 function diaMes(v){const m=String(v||'').match(/^(\d{4})-(\d{2})-(\d{2})/);return m?m[3]+'/'+m[2]:String(v||'').slice(0,5)}
 function restaHtml(d){return d<0?'<span class="lex-vencido">vencido</span>':'<span class="lex-resta'+(d<=2?' perto':'')+'">'+(d===0?'hoje':d===1?'falta 1 dia':'faltam '+d+' dias')+'</span>'}
