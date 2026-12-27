@@ -1000,7 +1000,24 @@ const taskEngine=new TaskEngine({store:recordStore,processes:async()=>(await pro
   models:tipo=>require('./lib/office-models').current()?.paraTarefa(tipo)??null,
   documentos:p=>require('./lib/documentos-processo').listar(recordStore,p.id),
   conferirFonte:conferirCitacoesNoTribunal});
+// Quem assina a procuração: o que o escritório salvou; sem isso, a OAB ligada e o nome que o Diário oficial traz ao lado dela.
+let _nomeDaOab=null;
+async function escritorioParaDocumentos(){
+  const e={...ESCRITORIO,...officeProfile},o=(lexOab.get()||[])[0];
+  if(!e.registro&&o)e.registro='OAB/'+o.uf+' '+o.oab;
+  if(!e.responsavel&&o&&String(e.registro).replace(/\D/g,'').replace(/^0+/,'')===String(o.oab).replace(/^0+/,'')){
+    _nomeDaOab=_nomeDaOab||await require('./lib/documentos-cliente').nomePelaOab(sbReq,o.oab,o.uf).catch(()=>null);
+    if(_nomeDaOab)e.responsavel=_nomeDaOab;
+  }
+  return e;
+}
+async function salvarEscritorioLex(patch){
+  const atual=await escritorioParaDocumentos(),novo={};for(const k of ['nome','responsavel','registro','endereco','telefone','email'])novo[k]=String(patch[k]??atual[k]??'').trim().slice(0,300);
+  const r=await recordStore.change('lex_office',old=>({...old,...novo,id:old?.id||CRYPTO.randomUUID(),configurado:!!(novo.nome&&novo.responsavel&&novo.registro),atualizado_em:new Date().toISOString()})),v=r?.value||r||novo;
+  officeProfile=v;ESCRITORIO={...ESCRITORIO,...v};officeIdentity.setOfficeProfile(ESCRITORIO);return v;
+}
 const mesaTelegram=require('./lib/mesa-telegram').createMesa({
+  escritorio:escritorioParaDocumentos,salvarEscritorio:salvarEscritorioLex,
   records:recordStore,processStore,engine:taskEngine,log:m=>console.warn(m),
   iaLigada:()=>_iaLigada(),motivoSemIA:()=>process.env.LEX_AI_NO_CREDIT!=='1'&&!aiAvailable()?'a IA não está ligada neste servidor':null,aoErroIA:e=>creditGuard.registrarErro(e),
   oabs:()=>(lexOab.get()||[]).map(o=>String(o.oab||'')+String(o.uf||'')),
@@ -10792,7 +10809,7 @@ const server = http.createServer(async (req, res) => {
   }
   if(url.startsWith('/api/escritorio')||url.startsWith('/api/tarefas')||url==='/api/trabalho'||url==='/api/entrada-processual') {
     await officeRoutes(req,res,{headers:CORS,authenticate:r=>validarToken(getToken(r)),records:recordStore,pje:typeof pjeMonitor==='undefined'?null:pjeMonitor,oab:typeof lexOab==='undefined'?null:lexOab,
-      engine:taskEngine,processStore,body:lerBody,docx:_gerarDocxBufferPeca,carteiraImport:typeof carteiraImport==='undefined'?null:carteiraImport,aiAvailable,channelOutbox:typeof channelOutbox==='undefined'?null:channelOutbox,onTaskResult:(n,t)=>_entregarTarefa(n,t),
+      escritorio:escritorioParaDocumentos,exigencias:new Proxy({},{get:(_,area)=>EXIGENCIAS_POR_CASO[area]}),engine:taskEngine,processStore,body:lerBody,docx:_gerarDocxBufferPeca,carteiraImport:typeof carteiraImport==='undefined'?null:carteiraImport,aiAvailable,channelOutbox:typeof channelOutbox==='undefined'?null:channelOutbox,onTaskResult:(n,t)=>_entregarTarefa(n,t),
       conta:r=>{const id=contaDoToken(getToken(r));return id?{id,nome:equipeLex.nome(id)||id}:null},
       setOffice:o=>{officeProfile=o;ESCRITORIO={...ESCRITORIO,...o};officeIdentity.setOfficeProfile(ESCRITORIO);},log:msg=>console.warn('[Tarefa]',msg)});
     return;
