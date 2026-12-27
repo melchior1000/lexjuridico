@@ -166,3 +166,16 @@ test('toque em botão chega ao adaptador',async()=>{
     adapter:async m=>vistos.push(m.callback_query?.data),records:s,setTimer:t.set,clearTimer:t.clear,logger:{warn(){}}});
   await p.start();await t.q.shift().fn();assert.deepEqual(vistos,['lx:a:1']);assert.match(decodeURIComponent(urls.at(-1)),/callback_query/);
 });
+
+test('prova de vida: registra que está ouvindo, a última consulta e a última mensagem, sem conteúdo',async()=>{
+  const t=timers(),log=[],antiga='2026-09-28T15:31:40.000Z';let agora=Date.parse('2026-12-27T08:00:00Z'),fila=[];
+  const p=createTelegramPoller({token:'x',now:()=>agora,requestJson:async url=>url.includes('getWebhookInfo')?{ok:true,result:{url:''}}:{ok:true,result:fila.splice(0)},adapter:async()=>{},
+    records:store({update_id:590,atualizado_em:antiga}),setTimer:t.set,clearTimer:t.clear,logger:{warn(){},log:m=>log.push(m)}});
+  await p.start();
+  assert.equal(p.state().ultima_mensagem_em,antiga,'largar o número velho não apaga a data da última mensagem');assert.equal(p.state().ultima_leitura_em,'2026-12-27T08:00:00.000Z');
+  agora+=60000;fila=[{update_id:7,message:{text:'segredo do cliente',date:agora/1000}}];
+  await t.q.at(-1).fn();
+  assert.equal(p.state().ultima_mensagem_em,'2026-12-27T08:01:00.000Z');assert.equal(p.state().lastUpdateId,7);
+  assert.equal(log.filter(x=>/leitura ligada/.test(x)).length,1);assert.equal(log.filter(x=>/mensagem recebida/.test(x)).length,1);assert.doesNotMatch(log.join(),/segredo/);
+  await p.stop();
+});
