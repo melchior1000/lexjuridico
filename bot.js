@@ -101,6 +101,7 @@ const {collectJudicialSources,evidenceProfile} = require('./lib/judicial-profile
 const {OFFICIAL_LEGAL_DOMAINS,jurisprudenceAssurance,regraRecencia} = require('./lib/legal-quality');
 const {applyPjeMovement, primaryCnj} = require('./lib/pje-sync');
 const {runDailyOfficeJobs} = require('./lib/office-daily-jobs');
+const FichaDiario = require('./lib/ficha-diario');
 // Andamentos: o mais novo pela data real (nunca a posição no array); Datajud: a mesma leitura da rotina diária.
 const Andamentos = require('./lib/andamentos');
 const Datajud = require('./lib/datajud');
@@ -155,9 +156,12 @@ try {
 }
 
 
-const TK = process.env.TELEGRAM_TOKEN || '';
+// Modo ensaio (lib/modo-ensaio.js): cópia de teste numa hospedagem nova. Não lê nem manda
+// mensagens no Telegram, não chama a IA e não grava no banco.
+const LEX_ENSAIO = require('./lib/modo-ensaio').ativo();
+const TK = LEX_ENSAIO ? '' : (process.env.TELEGRAM_TOKEN || '');
 const CHAT_ID = process.env.TELEGRAM_ADMIN || process.env.TELEGRAM_ADMIN_CHAT_ID || '';
-const AK = process.env.ANTHROPIC_KEY || '';
+const AK = LEX_ENSAIO ? '' : (process.env.ANTHROPIC_KEY || '');
 const OPENAI_API_KEY = process.env.OPENAI_API_KEY || '';
 const GOOGLE_API_KEY = process.env.GOOGLE_API_KEY || '';
 const WHATSAPP_WEBHOOK_SECRET = process.env.WHATSAPP_WEBHOOK_SECRET || '';
@@ -285,11 +289,14 @@ const PJE_CONFIG = {
   auto_consulta: true
 };
 
-const AUTH_SECRET = process.env.AUTH_SECRET || CRYPTO.randomBytes(32).toString('hex');
-// Em produção (Render/NODE_ENV=production) sem AUTH_SECRET, cada reinício gera
-// um segredo novo e derruba TODAS as sessões. Avisa alto, mas não derruba o deploy.
-if(!process.env.AUTH_SECRET && (process.env.NODE_ENV === 'production' || process.env.RENDER)) {
-  console.error('\x1b[31m[LEX][SEGURANÇA] AUTH_SECRET não definido em produção: o segredo das sessões está sendo gerado a cada reinício e todos os logins caem quando o servidor reinicia. Defina AUTH_SECRET (mínimo 32 bytes aleatórios) nas variáveis de ambiente — veja config/lex.env.example.\x1b[0m');
+let AUTH_SECRET = process.env.AUTH_SECRET || CRYPTO.randomBytes(32).toString('hex');
+// Sem AUTH_SECRET, cada reinício geraria um segredo novo e derrubaria TODAS as sessões.
+// Por isso, no boot, o LEX lê (ou cria na primeira vez) o segredo guardado no banco
+// (lib/segredo-sessao.js). Só avisa em vermelho se nem isso der certo — sem derrubar o deploy.
+function _avisarSegredoTemporarioLex(motivo) {
+  if(process.env.AUTH_SECRET || !(process.env.NODE_ENV === 'production' || process.env.RENDER || process.env.RAILWAY_ENVIRONMENT || process.env.RAILWAY_ENVIRONMENT_NAME)) return false;
+  console.error('\x1b[31m[LEX][SEGURANÇA] AUTH_SECRET não definido e não foi possível usar o segredo guardado no banco'+(motivo?' ('+motivo+')':'')+': o segredo das sessões está sendo gerado a cada reinício e todos os logins caem quando o servidor reinicia. Defina AUTH_SECRET (mínimo 32 bytes aleatórios) nas variáveis de ambiente — veja config/lex.env.example.\x1b[0m');
+  return true;
 }
 const AUTH_IDLE_MS = 30 * 60 * 1000; // 30 min sem atividade invalida token (requisito do titular)
 
@@ -736,7 +743,10 @@ let ESCRITORIO = {
 };
 
 let processos = [];
-let processosVersao = 0;            // ⬅ NOVO: timestamp da última atualização (sync entre aparelhos)
+let processosVersao = 0;
+// Como a lista estava na última vez que memória e banco bateram: serve para saber se há mudança
+// só na memória e, se o banco andou, juntar processo por processo (lib/process-merge.js).
+let processosBaseJson = '[]';            // ⬅ NOVO: timestamp da última atualização (sync entre aparelhos)
 let processosUltimoAparelho = '';   // quem fez a última escrita (pra debug)
 const _configRuntime = {
   whatsapp: {...WHATSAPP_CONFIG},
@@ -795,10 +805,11 @@ const _PJE_INTERVALO_PADRAO_HORAS = 6;
 // ════════════════════════════════════════════════════════════════════════════
 // Modo comercial: um processo = um escritório, banco com RLS. Não liga fora disso.
 require('./lib/tenant-guard').enforceTenantBoot();
-const sbRaw = createSupabaseRequest({url: SB_URL, key: SB_KEY, https});
-const processStore = new ProcessStore(sbRaw, {onCommit:(rows,version,device)=>{
+const sbRaw = require('./lib/modo-ensaio').protegerBanco(createSupabaseRequest({url: SB_URL, key: SB_KEY, https}));
+const processStore = new ProcessStore(sbRaw, {guardar:true,onCommit:(rows,version,device)=>{
   processos.splice(0,processos.length,...rows);
   processosVersao=version;
+  processosBaseJson=JSON.stringify(rows);
   processosUltimoAparelho=device||'lex';
   _sseNotificar('processos_atualizados',{versao:version,total:rows.length,aparelho:device});
 }});
@@ -893,6 +904,9 @@ function _djenOabsRuntime(){
   return _oabsLigadas();
 }
 require('./lib/djen-monitor').setOabsProvider(_oabsLigadas);
+// O DJEN recusa servidor fora do Brasil: a leitura passa por São Paulo (lib/djen-passagem.js).
+const djenPassagem=process.env.LEX_DJEN_DIRETO==='1'?null:require('./lib/djen-passagem').createPassagem();
+require('./lib/djen').usarPassagem(djenPassagem);
 // Segunda rede do Diário: o nome do advogado informado junto com a OAB (DJEN_NOMES tem prioridade).
 require('./lib/djen-monitor').setNomesProvider(()=>{const cfg=_configRuntime?.pje||{};return[...(Array.isArray(cfg.nomes)?cfg.nomes:[]),cfg.oab_nome].filter(Boolean)});
 const lexOab={
@@ -941,7 +955,7 @@ const djenVigia=require('./lib/djen-vigia').createDjenVigia({records:recordStore
   oabs:()=>{try{return require('./lib/djen-monitor').parseOabs()}catch{return[]}},
   syncDjen:args=>require('./lib/djen-monitor').syncDjen(args),
   alertsTick:()=>djenAlerts.tick(),
-  sugerir:rows=>require('./lib/djen-monitor').suggestPendingDeadlines(sbReq,rows,{aiAnalyze:aiAvailable()?input=>_analisarPrazoDjen(input):null,calendarioVerificado:false}),
+  sugerir:rows=>require('./lib/djen-monitor').suggestPendingDeadlines(sbReq,rows,{iaDesde:new Date(Date.now()-10*864e5).toISOString().slice(0,10),aiAnalyze:aiAvailable()?input=>_analisarPrazoDjen(input):null,calendarioVerificado:false}),
   notify:async text=>{const ok=await avisarTitular(text).catch(()=>false);if(!ok)await notificationDigest.enqueue(text,CHAT_ID||'central');return ok},
   clientOptions:{base:process.env.DJEN_BASE,gatewayKey:process.env.DJEN_GATEWAY_KEY},
   log:msg=>console.warn(msg)});
@@ -1345,8 +1359,13 @@ async function logAtividade(agenteId, chatId, acao, detalhes) {
 const MEMORIA = {};
 const _CHECKPOINT_RAM = new Map();
 
+// Conversa particular é uma só. O Telegram abre um assunto (message_thread_id) a cada mensagem nova quando o robô
+// usa tópicos na conversa particular; com a memória por assunto, o LEX recomeçava do zero a cada frase.
+// A resposta continua saindo no assunto em que a pessoa escreveu. Só grupo (número negativo) tem memória por assunto.
+function _assuntoMem(chatId, tId) { return tId && String(chatId).startsWith('-') ? String(tId) : 'main'; }
+
 function getMem(chatId, tId) {
-  const k = String(chatId)+'_'+(tId||'main');
+  const k = String(chatId)+'_'+_assuntoMem(chatId,tId);
   if(!MEMORIA[k]) MEMORIA[k] = {
     hist: [],
     casoAtual: null,
@@ -1363,7 +1382,7 @@ async function salvarConversa(chatId, tId, mensagens, contexto) {
   try {
     await sbUpsert('conversas', {
       chat_id: String(chatId),
-      thread_id: tId||'main',
+      thread_id: _assuntoMem(chatId,tId),
       mensagens,
       contexto: contexto||{},
       atualizado_em: new Date().toISOString()
@@ -1374,7 +1393,7 @@ async function salvarConversa(chatId, tId, mensagens, contexto) {
 async function carregarConversa(chatId, tId) {
   try {
     const rows = await sbGet('conversas', { chat_id: String(chatId) });
-    return rows.find(r=>r.thread_id===(tId||'main')) || null;
+    return rows.find(r=>r.thread_id===_assuntoMem(chatId,tId)) || null;
   } catch(e) { return null; }
 }
 
@@ -1386,7 +1405,7 @@ function salvarMemoria(chatId, tId) {
 }
 
 async function inicializarMemoria(chatId, tId) {
-  const k = String(chatId)+'_'+(tId||'main');
+  const k = String(chatId)+'_'+_assuntoMem(chatId,tId);
   if(MEMORIA[k] && MEMORIA[k].hist.length > 0) return;
   try {
     const row = await Promise.race([
@@ -1831,7 +1850,7 @@ function horaBrasilia() {
 
 function sysAssessor(mem, memoriaCasoTexto) {
   const selected=mem?.casoAtual?processos.filter(p=>p.nome===mem.casoAtual):[];
-  const context=selected.length===1?JSON.stringify(selected[0]):JSON.stringify(processos.map(p=>({id:p.id,nome:p.nome,numero:p.numero,status:p.status})));
+  const context=selected.length===1?JSON.stringify(selected[0]):(()=>{const f=FichaDiario.recortar(processos,(mem?.hist||[]).slice(-3).map(m=>typeof m?.content==='string'?m.content:'').join(' '));return JSON.stringify(f.processos.map(p=>({id:p.id,nome:p.nome,numero:p.numero,status:p.status})))+FichaDiario.avisoFora(f.fora)})();
   return `Você é o LEX, coordenador do escritório ${ESCRITORIO.nome}.
 Data da consulta: ${new Date().toISOString()}.
 Responsável: ${ESCRITORIO.responsavel||'não configurado'}; inscrição: ${ESCRITORIO.registro||'não configurada'}.
@@ -6101,6 +6120,7 @@ function _processosParaCobrar() {
   const candidatos = [];
   let houveMudancaStatus = false;
   for(const p of processos) {
+    if(FichaDiario.soDoDiario(p)) continue; // quem cuida é a tela O que fazer
     const setor = _normalizarSetorProcesso(p?.setor, p?.tipo, p?.area);
     const st = String(p.status||'').toUpperCase();
     const monitora = setor === 'autuacao'
@@ -7495,7 +7515,8 @@ async function _detectarIntencaoProcesso(txt, ctx, mem) {
   if(!temContexto) return false;
   
   // Lista ENRIQUECIDA — busca por qualquer campo
-  const listaProcs = processos.map(p => {
+  const recorte = FichaDiario.recortar(processos, txt);
+  const listaProcs = recorte.processos.map(p => {
     const autorN = p.autor && typeof p.autor === 'object' ? (p.autor.nome||'') : (p.autor||'');
     const reuN = p.reu && typeof p.reu === 'object' ? (p.reu.nome||'') : (p.reu||'');
     return 'ID:'+p.id+' | '+p.nome+' | Nº:'+(p.numero||'—')+' | Partes:'+(p.partes||'—')+' | Autor:'+(autorN||'—')+' | Réu:'+(reuN||'—')+' | Cliente:'+(p.cliente||'—')+' | Área:'+(p.area||p.area_direito||'—')+' | Tipo:'+(p.tipo_acao||p.tipo||'—')+' | Status:'+(p.status||'—')+' | Prazo:'+(p.prazo||'—')+' | Vara:'+(p.vara||'—')+' | Juiz:'+(p.juiz||p.juiz_relator||'—');
@@ -7505,7 +7526,7 @@ async function _detectarIntencaoProcesso(txt, ctx, mem) {
 O usuário mandou mensagem via ${ctx.canal||'telegram'}. Analise se quer consultar, atualizar ou agir sobre algum processo.
 
 PROCESSOS CADASTRADOS (busque por QUALQUER campo: nome, número, partes, autor, réu, cliente, área, tipo):
-${listaProcs || '(nenhum)'}
+${listaProcs || '(nenhum)'}${FichaDiario.avisoFora(recorte.fora)}
 
 AÇÕES DISPONÍVEIS:
 1. CONSULTAR — quer informações: responda com TODOS os dados formatados
@@ -8046,8 +8067,9 @@ async function _conversaInteligente(ctx, mem, txt, low) {
     ? memCaso.map(f=>`[${f.tipo}|${(f.data||'').substring(0,10)}] ${f.texto}`).join('\n')
     : '';
 
+  const recorteCtx = FichaDiario.recortar(processos, txt);
   const ctxProcessos = processos.length
-    ? '\n\nPROCESSOS:\n'+processos.map(p=>`ID:${p.id} | ${p.nome} | ${p.status}${p.prazo?' | Prazo:'+p.prazo:''}${p.proxacao?' | Próx:'+p.proxacao:''}`).join('\n')
+    ? '\n\nPROCESSOS:\n'+recorteCtx.processos.map(p=>`ID:${p.id} | ${p.nome} | ${p.status}${p.prazo?' | Prazo:'+p.prazo:''}${p.proxacao?' | Próx:'+p.proxacao:''}`).join('\n')+FichaDiario.avisoFora(recorteCtx.fora)
     : '\n\nSem processos carregados.';
 
   const sys = getSistema(ctx.chatId, mem, memCasoTexto) + ctxProcessos;
@@ -8931,7 +8953,9 @@ function _encontrarProcesso(analise) {
   // Estratégia 3: similaridade de partes (nome que aparece em ambos)
   if(partesAnalise.length > 5) {
     // Extrai palavras relevantes das partes do PDF (4+ letras, não stop word)
-    const stop = ['vara','cível','civil','federal','estadual','processo','autos','contra','versus','de','da','do','dos','das','em','e'];
+    const stop = ['vara','cível','civil','federal','estadual','processo','autos','contra','versus','de','da','do','dos','das','em','e',
+      // parte em centenas de processos não identifica nenhum
+      'instituto','nacional','seguro','social','inss','união','fazenda','pública','caixa','econômica','banco','silva','santos','souza','sousa','oliveira','pereira'];
     const palavrasAnalise = partesAnalise.split(/\s+/)
       .filter(w => w.length >= 4 && !stop.includes(w));
 
@@ -9450,8 +9474,24 @@ function _bumpProcessos(quem) {
 
 function _alertarProcessosParados() { return Workflow.summary(processos); }
 async function _persistirProcessosCache() {
-  const result=await processStore.replace(structuredClone(processos),processosVersao,processosUltimoAparelho);
-  return {ok:true,versao:result.version};
+  const nossos=structuredClone(processos);
+  // Nada mudou só na memória: não regrava. Isso também evita que, na troca de versão, a cópia
+  // que está saindo grave por cima e deixe a cópia nova com a versão velha na memória.
+  if(JSON.stringify(nossos)===processosBaseJson) return {ok:true,versao:processosVersao,semMudanca:true};
+  try {
+    const result=await processStore.replace(nossos,processosVersao,processosUltimoAparelho);
+    return {ok:true,versao:result.version};
+  } catch(e) {
+    if(e.status!==409) throw e;
+    // O banco andou (outro aparelho ou a cópia anterior do servidor): junta processo por processo
+    // em vez de perder a mudança que só existe na memória.
+    const base=JSON.parse(processosBaseJson);
+    let info={aplicadas:0,conflitos:0};
+    const r=await processStore.mutate(ps=>{const m=require('./lib/process-merge').mesclarProcessos(base,nossos,ps);info=m;ps.splice(0,ps.length,...m.processos);},processosUltimoAparelho);
+    processos.splice(0,processos.length,...r.processes);processosVersao=r.version;processosBaseJson=JSON.stringify(r.processes);
+    console.warn('[Lex] Banco tinha versão mais nova; mudanças juntadas: '+info.aplicadas+(info.conflitos?' (conflitos: '+info.conflitos+', ficou a mudança deste servidor)':'')+'.');
+    return {ok:true,versao:r.version,mesclado:true};
+  }
 }
 
 async function adapterTelegram(msg) {
@@ -9473,7 +9513,8 @@ async function adapterTelegram(msg) {
   const encaminhada=!!(msg.forward_origin||msg.forward_from||msg.forward_from_chat||msg.forward_sender_name||msg.forward_date);
   if(!encaminhada && await telegramReception.ownerCommand(msg)) return;
   const ownerText=String(msg.text||'').trim();
-  if(!encaminhada && /^(oi|olá|ola|quem é vc\??|quem é você\??)[!. ]*$/i.test(ownerText)) return env('Olá, '+_titularSaudacao()+'. Sou o '+_idLex().assistente+' e esta é a conversa do escritório. Mande um documento ou escreva o que precisa, por exemplo "prazos da semana".',ctx);
+  // Cumprimento, teste e o botão Iniciar são respondidos aqui, sem IA: é a prova de que o LEX está ouvindo.
+  if(!encaminhada && /^(\/start(\s+\S*)?|oi+|olá|ola|bom dia|boa tarde|boa noite|opa|e a[ií]|teste|testando|t[áa] a[ií]|funciona(ndo)?|quem é vc|quem é você)[!?. ]*$/i.test(ownerText)) return env('Olá, '+_titularSaudacao()+'. Sou o '+_idLex().assistente+' e estou recebendo as suas mensagens. Mande um documento ou escreva o que precisa, por exemplo "prazos da semana".',ctx);
   if(!encaminhada && /^\/(resp|autorizo|pode|manda)(?:\s|$)/i.test(ownerText)) return env('Informe o destinatário e o texto exato. Telegram: /respondertg ID TEXTO. WhatsApp: /responder NUMERO TEXTO no seu WhatsApp privado.',ctx);
 
   // Arquivo, foto e áudio: a mesa registra antes de baixar, então reiniciar o servidor não perde nada.
@@ -11003,10 +11044,23 @@ const server = http.createServer(async (req, res) => {
     return;
   }
   // Qual versão está no ar (prova de deploy no commit certo para a homologação). Sem segredo:
-  // só o início do commit (Render informa em RENDER_GIT_COMMIT) e a hora em que o servidor subiu.
+  // só o início do commit (Render: RENDER_GIT_COMMIT; Railway: RAILWAY_GIT_COMMIT_SHA), a hora em que o
+  // servidor subiu e em qual hospedagem ele está.
   if(url==='/health/versao') {
     res.writeHead(200,{'Content-Type':'application/json',..._corsOriginHeader(req)});
-    res.end(JSON.stringify({ok:true,commit:String(process.env.RENDER_GIT_COMMIT||'').slice(0,7)||null,iniciado_em:new Date(Date.now()-process.uptime()*1000).toISOString()}));
+    res.end(JSON.stringify({ok:true,commit:require('./lib/hospedagem').commitNoAr(),hospedagem:require('./lib/hospedagem').nomeHospedagem(),ensaio:LEX_ENSAIO,iniciado_em:new Date(Date.now()-process.uptime()*1000).toISOString()}));
+    return;
+  }
+
+  // A função de São Paulo pergunta se o recibo da leitura do Diário é deste servidor. Responde só
+  // sim ou não, vale uma vez e não mostra dado nenhum (lib/djen-passagem.js).
+  if(url==='/api/djen/recibo') {
+    let ok=false;
+    if(req.method==='POST'&&djenPassagem){
+      try{const b=await lerBody(req);ok=djenPassagem.conferir(b?.recibo,b?.pedido)}catch{ok=false}
+    }
+    res.writeHead(ok?200:403,{'Content-Type':'application/json','Cache-Control':'no-store'});
+    res.end(JSON.stringify({ok}));
     return;
   }
 
@@ -11311,7 +11365,7 @@ const server = http.createServer(async (req, res) => {
     if(!validarToken(getToken(req))) { res.writeHead(401,CORS);res.end(JSON.stringify({error:'Não autenticado'}));return; }
     try {
       const state=await processStore.read();
-      processos.splice(0,processos.length,...state.processes);processosVersao=state.version;
+      processos.splice(0,processos.length,...state.processes);processosVersao=state.version;processosBaseJson=JSON.stringify(state.processes);
       res.writeHead(200,CORS);res.end(JSON.stringify({processos,total:processos.length,versao:state.version,
         ultimo_aparelho:state.device,contagens:Workflow.summary(processos),fonte:'banco'}));
     } catch(e) {res.writeHead(503,CORS);res.end(JSON.stringify({error:'Não foi possível confirmar os dados no banco. A cópia local foi preservada.'}));}
@@ -11899,11 +11953,13 @@ if(url==='/api/memoria' && req.method==='GET') {
   if(url==='/api/integracoes/status' && req.method==='GET') {
     const perfil = validarToken(getToken(req));
     if(perfil !== 'admin') { res.writeHead(403,corsHeaders(req)); res.end(JSON.stringify({error:'Somente administrador'})); return; }
+    // Servidor do WhatsApp fora do ar demora até 30 s para falhar; a resposta do Telegram não espera por ele.
     const [whatsapp,telegram] = await Promise.all([
-      whatsappStatus({url:EVO_URL,key:EVO_KEY,instance:EVO_INST,number:LEX_WHATSAPP_NUMBER||_numeroPlanoWhats(_configRuntime.whatsapp.numero)}),
+      Promise.race([whatsappStatus({url:EVO_URL,key:EVO_KEY,instance:EVO_INST,number:LEX_WHATSAPP_NUMBER||_numeroPlanoWhats(_configRuntime.whatsapp.numero)}),
+        new Promise(r=>setTimeout(()=>r({conectado:false,estado:'sem_resposta'}),6000))]),
       telegramStatus({token:TK,admin:CHAT_ID})
     ]);
-    if(typeof telegramPoller!=='undefined'){const e=telegramPoller.state();telegram.lendo=e.running;telegram.ultima_mensagem_em=e.ultima_mensagem_em;}
+    if(typeof telegramPoller!=='undefined'){const e=telegramPoller.state();telegram.lendo=e.running;telegram.ultima_mensagem_em=e.ultima_mensagem_em;telegram.ultima_leitura_em=e.ultima_leitura_em;}
     res.writeHead(200,corsHeaders(req));
     res.end(JSON.stringify({whatsapp,telegram,agentes_registrados:Lex.listar().map(a=>({nome:a.nome,
       estado_declarado_no_codigo:a.status,ferramentas:a.ferramentas,homologado:false})),agente_vivo:{modulo_carregado:!!lex_agente_vivo,
@@ -11952,7 +12008,7 @@ if(url==='/api/memoria' && req.method==='GET') {
     try {
       const out=await require('./lib/whatsapp-pairing').pairing({url:EVO_URL,key:EVO_KEY,instance:EVO_INST,
         webhookSecret:WHATSAPP_WEBHOOK_SECRET||_configRuntime.whatsapp.webhook_secret,
-        publicUrl:process.env.RENDER_EXTERNAL_URL});
+        publicUrl:String(process.env.LEX_SERVIDOR_URL||process.env.LEX_PUBLIC_URL||process.env.RENDER_EXTERNAL_URL||(process.env.RAILWAY_PUBLIC_DOMAIN?'https://'+process.env.RAILWAY_PUBLIC_DOMAIN:'')).replace(/\/+$/,'')});
       res.writeHead(200,{...corsHeaders(req),'Cache-Control':'no-store'});res.end(JSON.stringify(out));
     } catch(e) {
       res.writeHead(502,{...corsHeaders(req),'Cache-Control':'no-store'});
@@ -13830,6 +13886,7 @@ async function _motorProativoLex() {
   const acoes = [];
   
   for(const p of processos) {
+    if(FichaDiario.soDoDiario(p)) continue; // quem cuida é a tela O que fazer
     const st = String(p.status||'').toUpperCase();
     const setor = String(p.setor||'').toLowerCase();
     const dias = _diasSemAtualizacao(p);
@@ -13944,6 +14001,10 @@ setTimeout(() => {
 console.log('[LEX] Motor Proativo agendado — verificação a cada 6h, 7h-22h (economia API)');
 deadlineScheduler.start();
 djenVigia.start();
+// Criação (ou desfazer) das fichas do Diário pedida pelo dono: roda uma vez e registra o resultado.
+for(const min of [1.5,10,30])setTimeout(()=>require('./lib/carteira-diario').cumprirPedido({records:recordStore,sbReq,processStore})
+  .then(r=>{if(r)console.log('[Carteira] pedido de fichas: '+r.status+(r.resultado?' · criadas '+(r.resultado.criados??0)+' · retiradas '+(r.resultado.removidos??0):' · '+r.erro))})
+  .catch(e=>console.warn('[Carteira] pedido de fichas: '+(e?.message||e))),min*60*1000).unref?.();
 if(process.env.LEX_VIGIA_JULGADOS!=='0') vigiaJulgados.start();
 // Bom dia e painel: WhatsApp do titular e, se o WhatsApp não confirmar (Evolution fora do ar),
 // o Telegram. Antes iam só pelo WhatsApp e, com ele parado, não chegavam por canal nenhum.
@@ -14630,14 +14691,39 @@ function _formatarHorasMinutos(mins) {
 }
 
 async function bootInicio() {
+  if(!process.env.AUTH_SECRET) {
+    try {
+      const r=await require('./lib/segredo-sessao').carregarSegredoSessao({request:sbReq});
+      AUTH_SECRET=r.segredo;
+      console.log('[LEX] Segredo das sessões '+(r.origem==='criado'?'criado e guardado no banco':'lido do banco')+': os logins não caem mais quando o servidor reinicia.');
+    } catch(e) { _avisarSegredoTemporarioLex(e.message); }
+  }
   try {
     const profile=(await recordStore.read('lex_office'))?.value;
     if(profile){officeProfile=profile;ESCRITORIO={...ESCRITORIO,...profile};officeIdentity.setOfficeProfile(ESCRITORIO);}
     const state=await processStore.read();
-    processos.splice(0,processos.length,...state.processes);processosVersao=state.version;
+    processos.splice(0,processos.length,...state.processes);processosVersao=state.version;processosBaseJson=JSON.stringify(state.processes);
     processosUltimoAparelho=state.device||'banco';
     console.log('Boot: '+processos.length+' processos; versão '+processosVersao);
   } catch(e) { console.error('Banco indisponível; sincronização bloqueada até recuperação.'); }
+
+  if(LEX_ENSAIO) {
+    // Cópia de teste: confere Telegram (sem ler mensagens) e grava o batimento a cada 4 min. No Railway
+    // grátis o serviço dorme após 5 a 10 min sem tráfego de SAÍDA; o LEX de verdade sai o tempo todo
+    // (leitura do Telegram), e o batimento faz o papel dela no ensaio, para o teste valer.
+    const ensaio=require('./lib/modo-ensaio'), hosp=require('./lib/hospedagem');
+    const iniciado=new Date().toISOString();
+    const tg=await ensaio.checarTelegram({token:process.env.TELEGRAM_TOKEN||'',requestJson});
+    console.log('[LEX] MODO ENSAIO em '+hosp.nomeHospedagem()+': gravação no banco bloqueada; Telegram '+(tg.ok?'alcançado':'não alcançado ('+(tg.motivo||'?')+')')+'; '+processos.length+' processos lidos.');
+    const bater=async()=>{
+      try {
+        await ensaio.gravarBatimento({request:sbRaw,estado:{hospedagem:hosp.nomeHospedagem(),commit:hosp.commitNoAr(),iniciado_em:iniciado,
+          agora:new Date().toISOString(),processos:processos.length,memoria_mb:Math.round(process.memoryUsage().rss/1048576),telegram_ok:tg.ok}});
+      } catch(e) { console.warn('[LEX] Batimento do ensaio não gravado: '+e.message); }
+    };
+    await bater();
+    setInterval(()=>{bater().catch(()=>{})},4*60*1000).unref?.();
+  }
 
   await telegramPoller.start();
   // Vigia do Telegram: se a leitura parou (token recusado, webhook de outro programa, erro na
@@ -14649,7 +14735,7 @@ async function bootInicio() {
   // Plano gratuito do Render: o serviço dorme após ~15 min sem visita. A rotina do GitHub
   // atrasa (rodou a cada 2–5 h), então o próprio LEX visita o endereço público a cada 10 min
   // enquanto está acordado e não chega a dormir. Desligar: LEX_MANTER_ACORDADO=0.
-  const keepAwake=require('./lib/keep-awake').createKeepAwake({url:process.env.LEX_SERVIDOR_URL||process.env.RENDER_EXTERNAL_URL,desligado:process.env.LEX_MANTER_ACORDADO==='0',log:msg=>console.warn(msg)});
+  const keepAwake=require('./lib/keep-awake').createKeepAwake({url:require('./lib/hospedagem').enderecoPublico(),desligado:process.env.LEX_MANTER_ACORDADO==='0',log:msg=>console.warn(msg)});
   keepAwake.start();
   creditGuard.start();
   if(keepAwake.ativo)console.log('[LEX] Manter acordado: visita ao próprio /health a cada 10 min.');

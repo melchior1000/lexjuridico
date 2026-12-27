@@ -53,8 +53,8 @@ test('start agenda uma vez e não segura o processo; stop cancela',()=>{
   k.stop();assert.equal(parado,timers[0]);
 });
 
-test('bot.js liga a visita no boot com o endereço público do Render',()=>{
+test('bot.js liga a visita no boot com o endereço público da hospedagem (Render ou Railway)',()=>{
   const src=fs.readFileSync(path.join(__dirname,'..','bot.js'),'utf8');
-  assert.match(src,/createKeepAwake\(\{url:process\.env\.LEX_SERVIDOR_URL\|\|process\.env\.RENDER_EXTERNAL_URL,desligado:process\.env\.LEX_MANTER_ACORDADO==='0'/);
+  assert.match(src,/createKeepAwake\(\{url:require\('\.\/lib\/hospedagem'\)\.enderecoPublico\(\),desligado:process\.env\.LEX_MANTER_ACORDADO==='0'/);
   assert.match(src,/keepAwake\.start\(\)/);
 });

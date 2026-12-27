@@ -71,3 +71,31 @@ test('LEX vivo: ferramenta da mesa pergunta na conversa e não grava prazo',asyn
   assert.equal(r.ok,true);assert.equal(r.gravado,false);assert.match(e.ultima().texto,/Gravo\?/);assert.equal((await e.caso('p3')).prazo,undefined);
   assert.equal((await Tools.executar('mesa_do_escritorio',{acao:'prazo',processo_id:'nada',dias:15},deps,ctx)).ok,false);
 });
+
+test('conversa particular é uma só, mesmo quando o Telegram abre um assunto novo a cada mensagem',()=>{
+  const i=source.indexOf('function _assuntoMem('),c=vm.createContext({MEMORIA:{},Date});
+  vm.runInContext(source.slice(i,source.indexOf('async function salvarConversa(',i)),c);
+  const a=c.getMem('7171',101);a.casoAtual='Caso Um';a.hist.push({role:'user',content:'abre o caso um'});
+  assert.equal(c.getMem('7171',102).casoAtual,'Caso Um','a frase seguinte, em outro assunto, continua a conversa');
+  assert.equal(c.getMem('7171',null),a,'resposta a um aviso do LEX, sem assunto, também');
+  assert.notEqual(c.getMem('-100200',101),c.getMem('-100200',102),'em grupo, cada assunto segue separado');
+  // Gravação e leitura no banco usam a mesma chave.
+  for(const f of ['async function salvarConversa(','async function carregarConversa(','async function inicializarMemoria('])assert.match(source.slice(source.indexOf(f),source.indexOf(f)+260),/_assuntoMem\(chatId,\s?tId\)/,f);
+});
+test('Iniciar, oi, bom dia e teste são respondidos na hora, sem IA; ordem continua sendo ordem',async()=>{
+  const v=porta();
+  for(const t of ['/start','/start lex','Oi','oii','Bom dia!','boa noite','teste','tá aí?','Funciona?'])await v.manda({text:t});
+  assert.equal(v.avisos.length,9);assert.equal(v.ordens.length,0);assert.match(v.avisos[0],/estou recebendo as suas mensagens/);
+  for(const t of ['oi, faz a contestação do João','bom dia, prazos da semana','teste de DNA do caso da Maria'])await v.manda({text:t});
+  assert.equal(v.ordens.length,3);
+});
+test('o registro do envio repassa as opções: a pergunta da mesa não é apagada por ela mesma',async()=>{
+  const i=source.indexOf('const _envTelegramOriginal = envTelegram;'),vistos=[];
+  const c=vm.createContext({console,CHAT_ID:'7171',_salvarMensagemChat:async()=>{},vistos});
+  vm.runInContext('let envTelegram=async(...a)=>{vistos.push(a);return true};'+source.slice(i,source.indexOf('// Flush da fila.',i))+';globalThis.enviar=envTelegram;',c);
+  assert.equal(await c.enviar('Qual?',5,'7171',{daMesa:true}),true);assert.equal(vistos[0][3].daMesa,true);
+});
+test('WhatsApp fora do ar não atrasa a resposta sobre o Telegram',()=>{
+  const r=source.slice(source.indexOf("if(url==='/api/integracoes/status'"),source.indexOf("if(url==='/api/whatsapp/configurar'"));
+  assert.match(r,/Promise\.race\(\[whatsappStatus\(/);assert.match(r,/sem_resposta'\}\),6000/);assert.match(r,/ultima_leitura_em/);
+});

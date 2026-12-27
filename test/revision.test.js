@@ -184,7 +184,7 @@ test('redação pelo canal produz DOCX válido e só confirma após aceitação 
 
 function motor(extra={}) {
   return load('let _motorUltimaExecucao = 0;', '// Agendar motor proativo',{
-    horaBrasilia:()=>new Date('2026-09-08T06:00:00'),processos:[],...extra
+    horaBrasilia:()=>new Date('2026-09-08T06:00:00'),processos:[],FichaDiario:require('../lib/ficha-diario'),...extra
   });
 }
 test('checagem noturna não bloqueia a primeira execução do motor pela manhã',async()=>{

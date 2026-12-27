@@ -1,8 +1,11 @@
 'use strict';
 
 const crypto=require('node:crypto');
+const {SERVIDOR_LEX,pedidoCanonico,reciboValido}=require('../../lib/djen-passagem');
 const UPSTREAM='https://comunicaapi.pje.jus.br/api/v1';
-const RETRYABLE=new Set([429,500,502,503,504]);
+const RETRYABLE=new Set([500,502,503,504]);
+// A função tem 30 s (vercel.json). O prazo interno deixa folga para responder.
+const PRAZO_MS=25000,TENTATIVA_MS=12000;
 function sleep(ms){return new Promise(r=>setTimeout(r,ms))}
 function safeInt(value,fallback,min,max){const n=Number(value);return Number.isInteger(n)&&n>=min&&n<=max?n:fallback}
 function validDate(value){
@@ -18,11 +21,23 @@ function authOk(req){
   const a=Buffer.from(expected,'utf8'),b=Buffer.from(supplied,'utf8');
   return a.length===b.length&&crypto.timingSafeEqual(a,b);
 }
+// Sem chave combinada: pergunta ao servidor do LEX se o recibo é dele e é para este pedido.
+async function reciboOk(req,query){
+  const recibo=req.headers['x-lex-recibo'];
+  if(!reciboValido(recibo))return false;
+  const servidor=String(process.env.LEX_SERVIDOR_URL||SERVIDOR_LEX).replace(/\/+$/,'');
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);
+  try{
+    const r=await fetch(servidor+'/api/djen/recibo',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({recibo,pedido:pedidoCanonico(query)}),signal:controller.signal});
+    if(r.status!==200)return false;
+    return (await r.json())?.ok===true;
+  }catch{return false}
+  finally{clearTimeout(timer)}
+}
 module.exports=async function handler(req,res){
   if(req.method!=='GET'){res.setHeader('Allow','GET');return res.status(405).json({ok:false,error:'METHOD_NOT_ALLOWED'})}
-  if(!process.env.DJEN_GATEWAY_KEY)return res.status(503).json({ok:false,error:'DJEN_GATEWAY_NOT_CONFIGURED'});
-  if(!authOk(req))return res.status(401).json({ok:false,error:'UNAUTHORIZED'});
-  const q=req.query||{},numeroOab=String(q.numeroOab||'').trim(),ufOab=String(q.ufOab||'').trim().toUpperCase();
+  const inicioMs=Date.now(),q=req.query||{},numeroOab=String(q.numeroOab||'').trim(),ufOab=String(q.ufOab||'').trim().toUpperCase();
   // Segunda rede (lib/djen.js porNome): busca pelo nome do advogado. Antes o gateway só aceitava
   // OAB e devolvia 400 para o nome, então a segunda rede nunca rodava por aqui.
   const nomeAdvogado=String(q.nomeAdvogado||'').replace(/\s+/g,' ').trim();
@@ -34,13 +49,17 @@ module.exports=async function handler(req,res){
   }
   const span=dateSpanDays(inicio,fim);
   if(span<1||span>7)return res.status(400).json({ok:false,error:'DATE_RANGE_INVALID',maxDays:7});
+  // Só depois de o pedido estar bem formado: chamada solta não chega ao servidor do LEX.
+  if(!authOk(req)&&!await reciboOk(req,q))return res.status(401).json({ok:false,error:'UNAUTHORIZED'});
   const pagina=safeInt(q.pagina,1,1,1000),itensPorPagina=safeInt(q.itensPorPagina,50,1,50);
   const url=new URL(UPSTREAM+'/comunicacao');
   const filtro=porOab?{numeroOab,ufOab}:{nomeAdvogado};
   for(const [k,v] of Object.entries({...filtro,dataDisponibilizacaoInicio:inicio,dataDisponibilizacaoFim:fim,pagina,itensPorPagina}))url.searchParams.set(k,String(v));
   let last;
   for(let attempt=0;attempt<3;attempt++){
-    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),20000);
+    const resta=PRAZO_MS-(Date.now()-inicioMs);
+    if(resta<2000)break;
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),Math.min(TENTATIVA_MS,resta));
     try{
       const upstream=await fetch(url,{headers:{Accept:'application/json, text/plain, */*','User-Agent':'LEX-DJEN-Gateway/1.0'},signal:controller.signal});
       const text=await upstream.text();

@@ -1,8 +1,9 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
+<script src="lex-servidor.js?v=20261226a"></script>
 <script src="lib/workflow.js"></script>
-<script src="office-ui.js?v=20261225b"></script>
+<script src="office-ui.js?v=20261227c"></script>
 <link rel="stylesheet" href="office-ui.css">
   <!-- LEX v2 - Build 2026-04-22 21:20 -->
 <meta charset="UTF-8">
@@ -695,7 +696,7 @@ table{max-width:100%;}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-<script src="lib/calculo-divida.js?v=20261225b"></script>
+<script src="lib/calculo-divida.js?v=20261227c"></script>
 <script>
 // Configura worker do pdf.js apos CDN carregar
 (function(){
@@ -1412,8 +1413,8 @@ function getResponsavel(){return getEscritorio().responsavel||'';}
 function getRegistro(){return getEscritorio().registro||'';}
 function getEndereco(){return getEscritorio().endereco||'';}
 
-// Servidor Render — chave API fica só lá, nunca no navegador
-const SERVIDOR = 'https://lex-juridico.onrender.com';
+// Servidor do LEX — chave API fica só lá, nunca no navegador. O endereço vem de lex-servidor.js.
+const SERVIDOR = window.LEX_API_URL || 'https://lex-juridico.onrender.com';
 
 // Identificador novo para processo/peça: UUID (sem colisão entre aparelhos/abas).
 // Ids antigos numéricos (Date.now()) continuam válidos; toda comparação usa String().
@@ -2566,7 +2567,7 @@ function carregarTema(){
 const _SK='lex_sessao_v2';
 const BOT_URL_KEY='lex_bot_url';
 
-function getBotUrl(){return localStorage.getItem(BOT_URL_KEY)||'';}
+function getBotUrl(){const s=(localStorage.getItem(BOT_URL_KEY)||'').replace(/\/$/,'');return s&&(window.LEX_SERVIDORES_ANTIGOS||[]).includes(s)?SERVIDOR:s;}
 function setBotUrl(u){localStorage.setItem(BOT_URL_KEY,u.replace(/\/$/,''));}
 
 // Salva sessão: {token, perfil, perms, expira}
