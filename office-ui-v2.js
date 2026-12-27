@@ -15,8 +15,10 @@ let procTab='ativos',procQuery='',procSort='recentes',procPage=1,procView='clien
 const PROC_PAGE_SIZE=40,DEADLINE_PAGE_SIZE=40;
 const PROC_GROUP_PAGE=25,PROC_GROUP_ROWS=30;
 let navCurrent=null,navTrail=[],navRestoring=false;
-// Quem rola é o body (html e body têm altura fixa): sem isto, a tela nova abria no meio da anterior.
-function aoTopo(){for(const e of [document.body,document.scrollingElement,document.documentElement])if(e&&e.scrollTop)e.scrollTop=0}
+// Quem rola é a caixa #main (html e body têm altura fixa): sem isto, a tela nova abria no meio da anterior.
+const roladores=()=>[document.getElementById?.('main'),document.body,document.scrollingElement].filter(Boolean);
+window.lexRolagem=function(v){const l=roladores();if(v===undefined)return Math.max(0,...l.map(e=>e.scrollTop||0));for(const e of l)if((e.scrollTop||0)!==v)e.scrollTop=v};
+const aoTopo=()=>window.lexRolagem(0);
 function navMark(view){
   if(navRestoring){navCurrent=view;navRestoring=false;aoTopo();return}
   if(navCurrent===view)return;

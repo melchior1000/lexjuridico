@@ -88,7 +88,7 @@ window.lexSetor=async function(codigo){
     'setor','<p>'+esc([s?.faz,s?.nota&&s.nota[0].toUpperCase()+s.nota.slice(1)+'.'].filter(Boolean).join(' '))+'</p>');
   if(!t)return;
   $('#lex-st-q',t).addEventListener('input',e=>{clearTimeout(espera);busca=e.target.value.trim();espera=setTimeout(carregar,220)});
-  if(guardada){pintar();document.body.scrollTop=onde;lugar=onde;return}
+  if(guardada){pintar();window.lexRolagem?.(onde);lugar=onde;return}
   await carregar();
 };
 
@@ -140,7 +140,7 @@ async function folhaAgente(nome){
 }
 
 // Antes de o toque abrir a ficha, guarda onde a lista estava.
-document.addEventListener('click',e=>{if(e.target.closest?.('.lex-st-caso .abrir'))lugar=document.body.scrollTop},true);
+document.addEventListener('click',e=>{if(e.target.closest?.('.lex-st-caso .abrir'))lugar=window.lexRolagem?.()||0},true);
 document.addEventListener('click',e=>{
   const de=k=>e.target.closest?.('['+k+']');let b;
   if(b=de('data-st')){const q=b.getAttribute('data-st');V=null;q==='setores'?window.lexSetores():q==='agentes'?window.lexAgentes():q==='grade'?window.lexSetoresGrade(b.closest('[data-setores-grade]')):carregar()}
