@@ -29,12 +29,14 @@ const avisoIA=ia=>PORQUE_IA[ia]?'<div class="lex-pub-estado falta"><span>A IA es
 function tela(titulo,corpo,rota,cabeca=''){
   const host=document.getElementById('content');if(!host)return null;document.body.classList.add('lex-commercial');
   host.innerHTML='<main class="lex-screen lex-setores">'+(typeof lexTopo==='function'?lexTopo({voltar:'lexBack()'}):'')+'<div class="lex-page-head"><div><h1>'+esc(titulo)+'</h1>'+cabeca+'</div></div>'+corpo+(typeof lexDock==='function'?lexDock('mais'):'')+'</main>';
-  const t=document.getElementById('page-title');if(t)t.textContent=titulo;return host.firstElementChild;
+  const t=document.getElementById('page-title');if(t)t.textContent=titulo;
+  document.querySelectorAll('#sidebar .nav-btn').forEach(b=>{const on=b.dataset.route===rota;b.classList.toggle('active',on);if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
+  return host.firstElementChild;
 }
 const abas=on=>'<nav class="lex-abas" aria-label="Setores e agentes"><button type="button" class="'+(on==='setores'?'on':'')+'" onclick="lexSetores()">Setores</button><button type="button" class="'+(on==='agentes'?'on':'')+'" onclick="lexAgentes()">Agentes</button></nav>';
 
 // Grade pequena, para o Início e para Todas as telas: nome, quantidade e um toque.
-const gradeHtml=d=>'<div class="lex-st-grade">'+d.setores.map(s=>'<button type="button" onclick="lexSetor(\''+s.codigo+'\')" aria-label="'+esc(s.nome+', '+s.total+(s.total===1?' caso':' casos')+(s.nota?', '+s.nota:''))+'">'+ico(ICONE[s.codigo],18)+'<span>'+esc(s.nome)+'</span><b>'+num(s.total)+'</b></button>').join('')+'</div>';
+const gradeHtml=d=>'<div class="lex-st-grade">'+d.setores.map(s=>'<button type="button" onclick="lexSetor(\''+s.codigo+'\')" aria-label="'+esc(s.nome+', '+s.total+(s.total===1?' caso':' casos')+(s.nota?', '+s.nota:''))+'">'+ico(ICONE[s.codigo],18)+'<span>'+esc(s.nome)+'</span><b>'+num(s.total)+'</b>'+(s.espera?'<i>'+num(s.espera)+(s.espera===1?' espera':' esperam')+'</i>':'')+'</button>').join('')+'</div>';
 window.lexSetoresGrade=async function(el){
   if(!el)return;el.innerHTML='<p class="lex-vazio">Lendo os setores…</p>';
   try{const d=await visao();if(el.isConnected)el.innerHTML=gradeHtml(d)}catch(e){if(el.isConnected)el.innerHTML=falhou(e,'grade')}
@@ -54,7 +56,7 @@ function casoHtml(x){
   const passou=x.data&&S&&x.data<S.hoje,quando=x.data?(passou?'foi em ':'')+br(x.data):'';
   return'<div class="lex-st-caso"><button type="button" class="abrir" onclick="lexOpenProc(\''+esc(x.id)+'\')"><b>'+esc(x.nome)+'</b>'+(x.motivo?'<span>'+esc(x.motivo)+(quando?' · <strong'+(passou?' class="passou"':'')+'>'+esc(quando)+'</strong>':'')+'</span>':x.caso?'<span>'+esc(x.caso)+'</span>':'')
     +'<small>'+esc([x.numero||'Sem número',x.tribunal,x.vara].filter(Boolean).join(' · '))+'</small>'+(x.ultima?'<small>'+(x.do_diario?'Última publicação em ':'Último andamento em ')+esc(br(x.ultima))+(x.ultima_texto?': '+esc(x.ultima_texto):'')+'</small>':'')
-    +'</button><button type="button" class="mais" data-st-caso="'+esc(x.id)+'" aria-label="O que fazer com '+esc(x.nome)+'">'+ico('preparacao',22)+'</button></div>';
+    +'</button><button type="button" class="mais" data-st-caso="'+esc(x.id)+'" aria-label="O que fazer com '+esc(x.nome)+'">'+ico('mais',22)+'</button></div>';
 }
 function pintar(){
   const c=$('[data-st-casos]');if(!c||!S)return;const s=S.setor,filtrado=busca||filtro;
@@ -85,7 +87,7 @@ window.lexSetor=async function(codigo){
     +'<div class="lex-search lex-busca-fixa"><span>'+ico('buscar',18)+'</span><input id="lex-st-q" type="search" autocomplete="off" value="'+esc(busca)+'" placeholder="Nome ou número neste setor" aria-label="Buscar neste setor"></div>'
     +'<div data-st-filtros></div><p class="lex-st-conta" data-st-conta role="status"></p><div data-st-casos><p class="lex-vazio">Lendo os casos…</p></div>'
     +(ag.length?'<section class="lex-secao"><header><h2>Quem trabalha aqui</h2></header><div class="lex-st-atalhos">'+ag.map(n=>'<button type="button" class="lex-btn" data-st-agente="'+esc(n)+'">'+esc(n)+'</button>').join('')+'</div></section>':''),
-    'setor','<p>'+esc([s?.faz,s?.nota&&s.nota[0].toUpperCase()+s.nota.slice(1)+'.'].filter(Boolean).join(' '))+'</p>');
+    'setores','<p>'+esc([s?.faz,s?.nota&&s.nota[0].toUpperCase()+s.nota.slice(1)+'.'].filter(Boolean).join(' '))+'</p>');
   if(!t)return;
   $('#lex-st-q',t).addEventListener('input',e=>{clearTimeout(espera);busca=e.target.value.trim();espera=setTimeout(carregar,220)});
   if(guardada){pintar();window.lexRolagem?.(onde);lugar=onde;return}

@@ -18,7 +18,8 @@ let navCurrent=null,navTrail=[],navRestoring=false;
 // Quem rola muda com a tela e o aparelho (a caixa da tela, a página): vale para todas. Sem isto, a tela nova abria no meio da anterior.
 const roladores=()=>{const l=new Set();for(let e=document.getElementById?.('content');e;e=e.parentElement)l.add(e);if(document.scrollingElement)l.add(document.scrollingElement);return[...l]};
 window.lexRolagem=function(v){const l=roladores();if(v===undefined)return Math.max(0,...l.map(e=>e.scrollTop||0));for(const e of l)if((e.scrollTop||0)!==v)e.scrollTop=v};
-const aoTopo=()=>window.lexRolagem(0);
+// Aviso da tela anterior não fica por cima da nova; o que ainda oferece Desfazer continua até o fim do tempo dele.
+const aoTopo=()=>{window.lexRolagem(0);const b=document.querySelector?.('body>.lex-fz-barra');if(b&&!b.querySelector('[data-desfazer]'))b.remove()};
 function navMark(view){
   if(navRestoring){navCurrent=view;navRestoring=false;aoTopo();return}
   if(navCurrent===view)return;
