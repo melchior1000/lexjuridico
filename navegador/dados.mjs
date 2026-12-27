@@ -47,9 +47,9 @@ function novosPedidos(s){
   const ai=async(m,sistema)=>{if(s.ia!=='disponivel')throw new Error('Your credit balance is too low');return /conferência processual obrigatória/.test(sistema)?JSON.stringify(s.triagem||{cabivel:true,motivos:'',faltantes:[]}):s.entrega||'ANÁLISE TRIBUTÁRIA INVENTADA PARA O TESTE\n\nDocumentos recebidos: extrato do parcelamento (D1) e certidão (D2).\n\n'+'Texto inventado da análise, com base nas contas do levantamento (C9). '.repeat(12)};
   const engine=new TaskEngine({store:records,processes:async()=>processos,ai,available:()=>true,pedidos:(id,o)=>P.paraTarefa(id,o)});
   P=criarPedidos({records,processos:async()=>processos,engine:()=>engine,iaLigada:()=>s.ia==='disponivel',transcrever:async()=>({texto:s.imagem||'Texto inventado lido da imagem do teste.',cortado:false})});
-  const deps={records,engine,processStore,pedidos:P,headers:{},authenticate:()=>'admin',aiAvailable:()=>true,docx:()=>Buffer.from('docx')};
+  const deps={records,engine,processStore,pedidos:P,headers:{},authenticate:()=>'admin',aiAvailable:()=>true,docx:()=>Buffer.from('docx'),escritorio:async()=>({nome:'Escritório Modelo',responsavel:'Ana Modelo',registro:'OAB/MG 100.001'})};
   const comIA=f=>{const antes=process.env.LEX_AI_NO_CREDIT;if(s.ia==='disponivel')delete process.env.LEX_AI_NO_CREDIT;else process.env.LEX_AI_NO_CREDIT='1';return Promise.resolve(f()).finally(()=>{if(antes===undefined)delete process.env.LEX_AI_NO_CREDIT;else process.env.LEX_AI_NO_CREDIT=antes})};
-  return{engine,recuperar:()=>comIA(()=>R.recoverAndRunTasks(deps)),rota:(metodo,url,b)=>comIA(async()=>{let cod=200,txt='';await R.officeRoutes({method:metodo,url},{writeHead:c=>{cod=c},end:t=>{txt=String(t||'')}},{...deps,body:async()=>b});await new Promise(r=>setTimeout(r,30));return[cod,JSON.parse(txt)]})};
+  return{engine,recuperar:()=>comIA(()=>R.recoverAndRunTasks(deps)),rota:(metodo,url,b)=>comIA(async()=>{let cod=200,txt='',cab=null,bruto=null;await R.officeRoutes({method:metodo,url},{writeHead:(c,h)=>{cod=c;cab=h},end:t=>{bruto=t;txt=String(t||'')}},{...deps,body:async()=>b});await new Promise(r=>setTimeout(r,30));return[cod,cab?.['Content-Disposition']?(s.words.push({nome:cab['Content-Disposition'].match(/filename="([^"]+)/)[1],bytes:bruto}),{}):JSON.parse(txt)]})};
 }
 export const SENHA_CERTA='senha-de-mentira';
 function novoAcesso(){
@@ -65,7 +65,7 @@ export function novoServidor({diario=60}={}){
   // Ligação com os tribunais: o módulo de verdade, com um tribunal inventado do outro lado. Só o TJDFT vem liberado.
   let acesso=null;const oAcesso=()=>acesso||=novoAcesso();
   let pedidos=null;const osPedidos=()=>pedidos||=novosPedidos(s);
-  const s={recuperar:()=>osPedidos().recuperar(),ia:'disponivel',ped:[],falhar:new Set(),consultas:0,tratadas:[],canais:{whatsapp:{conectado:true},telegram:{conectado:false}}};
+  const s={recuperar:()=>osPedidos().recuperar(),ia:'disponivel',ped:[],falhar:new Set(),consultas:0,words:[],tratadas:[],canais:{whatsapp:{conectado:true},telegram:{conectado:false}}};
   const tarefas=()=>[{id:'r'.repeat(32),tipo:'contestacao',agente:'LEX Redação',processo_nome:processos[1].nome,status:'aguardando_revisao',criada_em:agora(200),iniciada_em:agora(190),atualizada_em:agora(120),tentativas:1,tem_documento:true}];
   const pend=()=>publicacoes.filter(p=>!s.tratadas.includes(p.djen_id));
   s.responder=(metodo,url,corpo)=>{
@@ -73,7 +73,7 @@ export function novoServidor({diario=60}={}){
     if([...s.falhar].some(x=>p.startsWith(x)))return[503,{error:'servidor em manutenção'}];
     if(metodo!=='OPTIONS'&&(p.startsWith('/api/escritorio/providencias')||p==='/api/escritorio/carteira/diario'||p==='/api/contatos'&&b.nome||p==='/api/escritorio/prazos/cunhar')&&oDiario().meu(p,b))return oDiario().responder(metodo,url,b);
     if(p==='/api/escritorio/pedidos')return osPedidos().rota(metodo,p+u.search,b);
-    if(pedidos&&/^\/api\/tarefas(\/(revisar|devolver|retomar))?$/.test(p)){const id=b.id||u.searchParams.get('id');return pedidos.engine.get(String(id)).then(t=>t?pedidos.rota(metodo,p+u.search,b):s.antiga(metodo,p,u,b),()=>s.antiga(metodo,p,u,b))}
+    if(pedidos&&/^\/api\/tarefas(\/(revisar|devolver|retomar|documento))?$/.test(p)){const id=b.id||u.searchParams.get('id');return pedidos.engine.get(String(id)).then(t=>t?pedidos.rota(metodo,p+u.search,b):s.antiga(metodo,p,u,b),()=>s.antiga(metodo,p,u,b))}
     return s.antiga(metodo,p,u,b);
   };
   s.antiga=(metodo,p,u,b)=>{

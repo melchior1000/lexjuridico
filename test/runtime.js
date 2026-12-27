@@ -14,6 +14,7 @@ function setup(extra = {}) {
     console: {log() {}, warn() {}, error() {}},
     requireSuccess, rowsFromResult, incomingWhatsappMessage:require("../lib/integration-status").incomingWhatsappMessage, EVO_INST:"LEX-JURIDICO",
     Buffer, URL, CRYPTO: crypto, AUTH_SECRET: 'isolated-test-secret', AUTH_IDLE_MS: 1800000,
+    LaudoDocx:require('../lib/laudo-docx'), _idLex:()=>({escritorio:''}),
     PERMS: {admin: {}, secretaria: {}}, SENHAS_WEB: {admin: '', secretaria: ''},
     global: {_tokensRevogados: new Set(), _sessaoAtividade: new Map()},
     corsHeaders: () => ({'Content-Type':'application/json'}), _corsOrigin: () => 'https://lexjuridico.vercel.app', _corsOriginHeader: () => ({'Access-Control-Allow-Origin':'https://lexjuridico.vercel.app'}),
