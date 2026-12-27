@@ -277,7 +277,7 @@ test('aviso que entra depois do resumo do dia sai na próxima janela (antes espe
   const manha=new Date('2026-10-13T11:00:00Z'),tarde=new Date('2026-10-13T15:00:00Z');
   await d.enqueue('Primeiro aviso','admin');await d.flush('admin',[],{now:manha});
   await d.enqueue('Aviso das 10h','admin');await d.flush('admin',[],{now:tarde});
-  assert.equal(sent.length,2);assert.match(sent[1],/Avisos desde o último resumo[\s\S]*Aviso das 10h/);assert.doesNotMatch(sent[1],/Primeiro aviso/);
+  assert.equal(sent.length,2);assert.match(sent[1],/Aviso das 10h/);assert.doesNotMatch(sent[1],/Primeiro aviso/);
   await d.flush('admin',[],{now:tarde});assert.equal(sent.length,2,'sem repetir');
   // Envio incerto não é repetido automaticamente.
   const r2=memRecords(),s2=[];

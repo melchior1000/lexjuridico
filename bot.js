@@ -858,7 +858,7 @@ const notificationDigest = new NotificationDigest(recordStore,(...args)=>envTele
 const aiAvailable=()=>!aiBloqueadaPorTeto()&&!!(IA_PROVIDER==='openai'?OPENAI_API_KEY:IA_PROVIDER==='google'?GOOGLE_API_KEY:AK);
 // Guarda do crédito da IA: recusa por falta de crédito liga sozinho o modo sem IA
 // (LEX_AI_NO_CREDIT), avisa o titular uma vez e, a cada 30 min, testa se o crédito voltou.
-const {createCreditGuard,mensagemSemIA}=require('./lib/ai-credit');
+const {createCreditGuard,mensagemSemIA,ajudaCompleta}=require('./lib/ai-credit');
 const creditGuard=createCreditGuard({
   notify:text=>avisarTitular(text),log:msg=>console.warn(msg),
   probe:async()=>{
@@ -1000,6 +1000,7 @@ const taskEngine=new TaskEngine({store:recordStore,processes:async()=>(await pro
   models:tipo=>require('./lib/office-models').current()?.paraTarefa(tipo)??null,
   documentos:p=>require('./lib/documentos-processo').listar(recordStore,p.id),
   conferirFonte:conferirCitacoesNoTribunal});
+const _resumoDoProcessoCnj=cnj=>require('./lib/carteira-diario').resumoDoProcesso({sbReq,records:recordStore,processStore},{cnj});
 const mesaTelegram=require('./lib/mesa-telegram').createMesa({
   records:recordStore,processStore,engine:taskEngine,log:m=>console.warn(m),
   iaLigada:()=>_iaLigada(),motivoSemIA:()=>process.env.LEX_AI_NO_CREDIT!=='1'&&!aiAvailable()?'a IA não está ligada neste servidor':null,aoErroIA:e=>creditGuard.registrarErro(e),
@@ -1020,6 +1021,7 @@ const mesaTelegram=require('./lib/mesa-telegram').createMesa({
   docx:(titulo,texto,tipo)=>_gerarDocxBufferPeca(titulo,texto,tipo),
   conferirPorta:entrada=>require('./lib/office-routes').assertTaskGate({processStore},entrada),
   rodarTarefa:(t,perfil,aviso)=>require('./lib/office-routes').runTaskThroughOffice({records:recordStore,engine:taskEngine,processStore,pje:pjeMonitor,oab:lexOab,onTaskResult:aviso,log:m=>console.warn('[LEX Core]',m)},t,perfil),
+  resumoProcesso:_resumoDoProcessoCnj,
   executar:(ctx,texto)=>executeNaturalOfficeCommand({records:recordStore,engine:taskEngine,processStore,pje:pjeMonitor,oab:lexOab,onTaskResult:(n,t)=>_entregarTarefa(n,t),log:m=>console.warn('[LEX Core]',m)},{text:texto,profile:ctx.perfil||'admin',request_id:CRYPTO.randomUUID()}),
   ordemPorVoz:(ctx,texto)=>processarMensagem({...ctx,tipoChat:'private'},{texto}),
   aoFocar:(ctx,p)=>{const m=getMem(ctx.chatId,ctx.threadId);m.casoAtual=p.nome||String(p.id);salvarMemoria(ctx.chatId,ctx.threadId);}
@@ -6102,10 +6104,8 @@ async function _executarCobrador(ctx) {
     const msg = _montarMensagemCobrador(candidatos);
     if(ctx) {
       await env(msg, ctx);
-    } else {
-      // Execução automática: envia pro admin
-      await envTelegramAgendado(msg, null, CHAT_ID);
     }
+    // Sozinho, não manda a lista: ficha sem atualização não é prazo. O resumo do dia diz só quantas são.
     _cobradorUltimaExecucao = Date.now();
     logAtividade('juridico', ctx?.chatId || CHAT_ID, 'cobrador_executado', candidatos.length+' processo(s)');
     return { rodou: true, candidatos: candidatos.length };
@@ -9361,6 +9361,7 @@ async function adapterTelegram(msg) {
   const encaminhada=!!(msg.forward_origin||msg.forward_from||msg.forward_from_chat||msg.forward_sender_name||msg.forward_date);
   if(!encaminhada && await telegramReception.ownerCommand(msg)) return;
   const ownerText=String(msg.text||'').trim();
+  if(!encaminhada && /^\/?(ajuda|help|menu|comandos|o que (voc[êe]|vc) (faz|sabe fazer))[!?. ]*$/i.test(ownerText)) return env(ajudaCompleta(),ctx);
   // Cumprimento, teste e o botão Iniciar são respondidos aqui, sem IA: é a prova de que o LEX está ouvindo.
   if(!encaminhada && /^(\/start(\s+\S*)?|oi+|olá|ola|bom dia|boa tarde|boa noite|opa|e a[ií]|teste|testando|t[áa] a[ií]|funciona(ndo)?|quem é vc|quem é você)[!?. ]*$/i.test(ownerText)) return env('Olá, '+_titularSaudacao()+'. Sou o '+_idLex().assistente+' e estou recebendo as suas mensagens. Mande um documento ou escreva o que precisa, por exemplo "prazos da semana".',ctx);
   if(!encaminhada && /^\/(resp|autorizo|pode|manda)(?:\s|$)/i.test(ownerText)) return env('Informe o destinatário e o texto exato. Telegram: /respondertg ID TEXTO. WhatsApp: /responder NUMERO TEXTO no seu WhatsApp privado.',ctx);
@@ -11533,6 +11534,7 @@ const server = http.createServer(async (req, res) => {
           const exec=await executeNaturalOfficeCommand({records:recordStore,engine:taskEngine,processStore,pje:pjeMonitor,oab:lexOab,onTaskResult:(n,t)=>_entregarTarefa(n,t),log:msg=>console.warn('[LEX Core]',msg)},
             {text:mensagem,processo_id:bodyAgv?.processo_id||null,profile:pfAgv,request_id:CRYPTO.randomUUID()}).catch(e=>({handled:true,message:'Não concluí a ordem: '+e.message}));
           if(exec?.handled&&exec.message)texto=exec.message;
+          else texto=await require('./lib/busca-conversa').responderTexto(mensagem,(await processStore.read()).processes,{resumoProcesso:_resumoDoProcessoCnj}).catch(()=>null)||texto;
         }
         res.writeHead(200,corsHeaders(req));
         res.end(JSON.stringify({ok:true,texto,proposta:null,propostas:[],processo_id:bodyAgv?.processo_id||null,modelo:null,ferramentas:[],sem_ia:true,aviso:require('./lib/lex-aviso').AVISO}));
@@ -13631,6 +13633,7 @@ async function _motorProativoLex() {
   
   const alertas = [];
   const acoes = [];
+  const prazosPerto = []; // só isto vai para a conversa do titular; o resto fica no painel
   
   for(const p of processos) {
     if(FichaDiario.soDoDiario(p)) continue; // quem cuida é a tela O que fazer
@@ -13678,8 +13681,9 @@ async function _motorProativoLex() {
       try {
         const parts = p.prazo.includes('/') ? p.prazo.split('/').reverse().join('-') : p.prazo;
         const dprazo = Math.ceil((new Date(parts) - agora) / (1000*60*60*24));
-        if(dprazo >= 0 && dprazo <= 2 && st !== 'CONCLUIDO' && st !== 'ENTREGUE') {
+        if(dprazo >= -3 && dprazo <= 3 && !/CONCLU|ENTREGUE|ARQUIV|GANHO|PERDIDO/.test(st)) {
           alertas.push(`⏰ *${nome}* — PRAZO em ${dprazo===0?'HOJE':dprazo+'d'}! ${setor}`);
+          prazosPerto.push({dias:dprazo,texto:nome+': '+(dprazo<0?'venceu há '+(-dprazo)+(dprazo===-1?' dia':' dias')+', confira se foi cumprido':dprazo===0?'vence hoje':dprazo===1?'vence amanhã':'vence em '+dprazo+' dias')+' ('+parts.split('-').reverse().join('/')+')'});
         }
       } catch(e) {}
     }
@@ -13694,24 +13698,13 @@ async function _motorProativoLex() {
     const ativos = processos.filter(p=>p.status==='ATIVO').length;
     const parados = processos.filter(p=>(p.dias_parado||0) >= 5).length;
     
-    let msg = `🤖 *LEX — RELATÓRIO PROATIVO*\n`;
-    msg += `📊 ${totalProcs} processos | 🔴 ${urgentes} urgentes | 🔵 ${ativos} ativos | ⚠️ ${parados} parados\n\n`;
-    
-    if(acoes.length) {
-      msg += `*AÇÕES EXECUTADAS:*\n${acoes.join('\n')}\n\n`;
-    }
-    
-    msg += `*ALERTAS (${alertas.length}):*\n${alertas.slice(0,10).join('\n')}\n`;
-    
-    if(alertas.length > 10) msg += `\n... e mais ${alertas.length-10} alertas.`;
-    
-    msg += `\n\n💡 _Lex está monitorando. Próxima verificação em 6h._`;
-    
     // Enviar pro titular via Telegram
     try {
-      const queued = await envTelegramAgendado(msg, null, CHAT_ID);
-      if(queued?.enfileirado) console.log('[LEX MOTOR] Relatório enfileirado para Telegram.');
-      else console.warn('[LEX MOTOR] Relatório não enfileirado para Telegram.');
+      // Ficha parada não é urgência e não vira mensagem. Prazo anotado perto do vencimento, sim, uma linha cada.
+      if(prazosPerto.length) {
+        const queued = await envTelegramAgendado('Prazo anotado na ficha, sem confirmação oficial:\n'+prazosPerto.sort((a,b)=>a.dias-b.dias).slice(0,10).map(x=>'- '+x.texto).join('\n'), null, CHAT_ID);
+        if(!queued?.enfileirado) console.warn('[LEX MOTOR] Aviso de prazo não enfileirado para Telegram.');
+      }
     } catch(e) { console.warn('[LEX MOTOR] Falha ao enfileirar relatório:', e.message); }
     
     // Notificar painel via SSE
@@ -14492,12 +14485,7 @@ async function bootInicio() {
   creditGuard.start();
   if(keepAwake.ativo)console.log('[LEX] Manter acordado: visita ao próprio /health a cada 10 min.');
 
-  const urg = getPrazos(3).filter(a=>a.dias<=3);
-  if(urg.length) {
-    const avisos = urg.map(a=>(a.dias<0?'🔴 VENCIDO: ':a.dias===0?'🚨 HOJE: ':'⚠️ '+a.dias+'d: ')+a.nome).join('\n');
-    try { await envTelegramAgendado('Sistema ativo. '+processos.length+' processos.\n\n'+avisos); }
-    catch(e) { console.warn('[Telegram] Falha ao enfileirar aviso de boot:', e.message); }
-  }
+  // Reiniciar não é notícia: o prazo perto do vencimento sai pelo motor, das 7h às 21h, uma vez por dia.
 }
 bootInicio();
 

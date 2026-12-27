@@ -122,7 +122,7 @@ test('resumo não transforma prazo ou urgência manual em alerta e respeita limi
   const list=digestItems([{...caseA,prazo:'09/09/2026',atualizado_em:'2026-09-09'}],now);
   assert.equal(list.length,0,'sem legal truth e leitura oficial não há alerta de prazo/urgência');
   const stale=digestItems([{...caseA,prazo:'09/09/2026',atualizado_em:'2026-08-01'}],now);
-  assert.equal(stale.length,1);assert.match(stale[0].text,/dados a conferir/);assert.doesNotMatch(stale[0].text,/Caso bancário Alfa|prazo hoje|urgente/);
+  assert.equal(stale.length,1);assert.equal(stale[0].prazo,false);assert.match(formatDigest(stale),/1 ficha está há mais de dez dias[^\n]*não é prazo/);assert.match(stale[0].text,/dados a conferir/);assert.doesNotMatch(stale[0].text,/Caso bancário Alfa|prazo hoje|urgente/);
   assert.ok(formatDigest(Array.from({length:200},(_,i)=>({text:'Caso '+i+' — '+'x'.repeat(600)}))).length<=4096);
 });
 test('motor persiste ordem, valida instrumento, gera entrega e recupera o resultado após reinício',async()=>{
