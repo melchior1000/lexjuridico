@@ -14,11 +14,12 @@ const IDEIAS={
   outro:['Resuma estes documentos e diga o que eles provam','Compare os documentos e aponte o que não bate','Prepare uma petição com base nestes documentos']
 };
 const STATUS={rascunho:['Ainda não mandado','espera'],na_fila:['Na fila','anda'],executando:['O LEX está fazendo','anda'],aguardando_ia:['Esperando a IA','espera'],aguardando_dados:['Falta informação sua','voce'],aguardando_documento_nitido:['Falta documento legível','voce'],aguardando_configuracao:['A IA não está ligada','espera'],aguardando_revisao:['Pronto para você conferir','pronto'],concluida:['Concluído','pronto'],falhou:['Parou por um erro','voce']};
+const CAPAS=[['azul','Capa azul','Laudo e parecer'],['verde','Capa verde','Filetes dourados'],['sem','Sem capa','Petição e recurso']];
 const POSTA='/api/escritorio/pedidos';
 const mandar=(acao,corpo={},ms=45000)=>lexApi(POSTA,{method:'POST',timeoutMs:ms,body:JSON.stringify({acao,...corpo})});
 let R=null,F=[],relogio=null,guardar=null,salvando=null,aberto=null,subindo=false,vez=0;
 // R: rascunho na tela {id,tipo,instrucao,cliente,processo_id,processo_nome,dados}. F: arquivos ainda subindo ou que não entraram.
-const novo=(tipo,o={})=>({id:null,tipo:TIPOS.some(t=>t[0]===tipo)?tipo:'pericia_bancaria',instrucao:'',cliente:'',processo_id:null,processo_nome:null,dados:null,...o});
+const novo=(tipo,o={})=>({id:null,tipo:TIPOS.some(t=>t[0]===tipo)?tipo:'pericia_bancaria',instrucao:'',cliente:'',processo_id:null,processo_nome:null,capa:null,dados:null,...o});
 
 function tela(titulo,corpo,rota,cabeca=''){
   const host=document.getElementById('content');if(!host)return null;document.body.classList.add('lex-commercial');clearTimeout(relogio);
@@ -41,6 +42,7 @@ function faltaHtml(l,{mexer=true}={}){
   return'<h3>O que este trabalho pede</h3><ul class="lex-pd-lista">'+l.lista.map(d=>'<li class="'+(d.tem?'ok':d.dispensado?'fora':d.essencial?'falta':'bom')+'"><span><b>'+esc(d.nome)+'</b><small>'+(d.tem?'Recebido':d.dispensado?'Você disse que não tem. Sigo sem ele':(d.essencial?'Preciso dele para ':'Ajuda a ')+esc(d.para))+'</small></span>'
     +(d.tem||!mexer?'':'<button type="button" class="lex-btn" data-pd="'+(d.dispensado?'tenho':'nao-tenho')+'" data-doc="'+esc(d.id)+'">'+(d.dispensado?'Vou juntar':'Não tenho')+'</button>')+'</li>').join('')+'</ul>';
 }
+const LEVAR='<div class="lex-st-atalhos"><button type="button" class="lex-btn" data-pd="levantamento">Baixar este levantamento em Word</button></div>';
 function levantamentoHtml(l){
   if(!l?.documentos?.some(d=>d.achados.length||d.contas.length||d.avisos.length))return'';
   return'<div class="lex-pd-lev">'+l.documentos.filter(d=>d.achados.length||d.contas.length||d.avisos.length).map(d=>'<article><h3>'+esc(d.nome)+'</h3>'
@@ -73,7 +75,10 @@ async function receber(arquivos){
 }
 // O rascunho nasce no servidor no primeiro documento ou no envio, uma vez só.
 function garantir(d){return d.id?Promise.resolve(d.id):d.criando||=mandar('criar',corpo(d)).then(r=>{d.id=r.pedido.id;d.dados=r;return d.id}).finally(()=>{d.criando=null})}
-const corpo=d=>({tipo:d.tipo,instrucao:d.instrucao,cliente:d.processo_id?'':d.cliente,processo_id:d.processo_id||null});
+const corpo=d=>({tipo:d.tipo,instrucao:d.instrucao,cliente:d.processo_id?'':d.cliente,processo_id:d.processo_id||null,capa:d.capa||null});
+const tituloEscrito=()=>{const n=$('#lex-pd-titulo')?.value.trim();return n===undefined||n===aberto.pedido.capa.titulo?null:{capa_titulo:n}};
+const capaDoRascunho=()=>R.capa||(R.tipo==='outro'?'sem':'azul');
+const capasHtml=cor=>'<div class="lex-pd-capas" role="radiogroup" aria-label="Capa do documento">'+CAPAS.map(([k,n,d])=>'<button type="button" role="radio" aria-checked="'+(k===cor)+'" data-pd="capa" data-c="'+k+'"><i class="'+k+'" aria-hidden="true"></i><span><b>'+n+'</b><small>'+d+'</small></span></button>').join('')+'</div>';
 function agendar(){clearTimeout(guardar);const d=R;guardar=setTimeout(()=>{if(d?.id)salvando=mandar('salvar',{id:d.id,...corpo(d)}).then(r=>{d.dados=r}).catch(()=>{})},900)}
 
 function pintarDocs(){
@@ -82,7 +87,7 @@ function pintarDocs(){
   c.innerHTML=(p?.docs?.length||F.length?'<ul class="lex-pd-docs">'+(p?.docs||[]).map(d=>docHtml(d)).join('')+filaHtml()+'</ul>':'');
   const b=$('[data-pd="juntar"]');if(b)b.textContent=p?.docs?.length||F.length?'Juntar mais documentos':'Juntar documentos';
   const f=$('[data-pd-falta]');if(f)f.innerHTML=p?.docs?.length?faltaHtml(l):'';
-  const v=$('[data-pd-lev]');if(v){const h=levantamentoHtml(l);v.innerHTML=h?'<section class="lex-secao"><header><h2>O que já dá para ver</h2></header><p class="lex-sheet-lead">Conta feita pelo programa, com o que está escrito nos documentos. Não depende da IA.</p>'+h+'</section>':''}
+  const v=$('[data-pd-lev]');if(v){const h=levantamentoHtml(l);v.innerHTML=h?'<section class="lex-secao"><header><h2>O que já dá para ver</h2></header><p class="lex-sheet-lead">Conta feita pelo programa, com o que está escrito nos documentos. Não depende da IA.</p>'+LEVAR+h+'</section>':''}
   const ia=$('[data-pd-ia]');if(ia)ia.innerHTML=R.dados&&!R.dados.ia?'<div class="lex-pub-estado falta"><span>A IA está parada agora. Pode mandar: o pedido fica guardado e a análise começa sozinha quando ela voltar.</span></div>':'';
 }
 
@@ -101,6 +106,7 @@ function pintarNovo(){
     +'<section class="lex-secao"><header><h2>Documentos</h2></header><div class="lex-pd-area" data-pd-area><button type="button" class="lex-btn principal" data-pd="juntar">Juntar documentos</button><p>Pode escolher vários de uma vez: PDF, Word, planilha ou foto.</p></div><div data-pd-docs aria-live="polite"></div><div data-pd-falta></div></section>'
     +'<section class="lex-secao"><header><h2>O que o LEX deve fazer</h2></header><textarea id="lex-pd-texto" rows="4" maxlength="12000" placeholder="Escreva com as suas palavras" aria-label="O que o LEX deve fazer">'+esc(R.instrucao)+'</textarea><div class="lex-st-pedir" data-pd-ideias></div></section>'
     +'<section class="lex-secao"><header><h2>De quem é</h2></header><div data-pd-quem></div></section>'
+    +'<section class="lex-secao"><header><h2>Capa do documento</h2></header><div data-pd-capas>'+capasHtml(capaDoRascunho())+'</div></section>'
     +'<div data-pd-ia></div><p class="lex-sheet-msg" data-pd-msg role="status"></p><button type="button" class="lex-btn principal lex-pd-mandar" data-pd="mandar">Mandar ao LEX</button><div class="lex-st-atalhos lex-pd-fim"><button type="button" class="lex-btn" data-pd="meus">Meus pedidos</button><button type="button" class="lex-btn" data-pd="descartar">Descartar este</button></div><div data-pd-lev></div>','pedidos','<p>Junte os documentos, diga o que quer e mande. Com ou sem processo.</p>');
   if(!t)return;ideias();quem();pintarDocs();
   $('#lex-pd-texto',t).addEventListener('input',e=>{R.instrucao=e.target.value;limparAviso();agendar()});
@@ -137,7 +143,7 @@ window.lexVerPedido=async function(id,pronto){
   try{const d=await lexApi(POSTA+'?id='+encodeURIComponent(alvo));if(minha!==vez||!t.isConnected)return;if(!d.tarefa)return continuarRascunho(d);aberto=d;pintarAberto()}
   catch(e){const c=$('[data-pd-corpo]',t);if(c)c.innerHTML=falhou(e,'abrir')}
 };
-function continuarRascunho(d){const p=d.pedido;R=novo(p.tipo,{id:p.id,instrucao:p.instrucao,cliente:p.cliente,processo_id:p.processo_id,processo_nome:p.processo_nome,dados:d});F=[];aberto=null;pintarNovo()}
+function continuarRascunho(d){const p=d.pedido;R=novo(p.tipo,{id:p.id,instrucao:p.instrucao,cliente:p.cliente,processo_id:p.processo_id,processo_nome:p.processo_nome,capa:p.capa?.escolhida||null,dados:d});F=[];aberto=null;pintarNovo()}
 function passos(d){
   const p=d.pedido,t=d.tarefa,s=t.status,l=d.levantamento,lidos=p.docs.filter(x=>x.lido).length,li=l.documentos.reduce((n,x)=>n+x.contas.length,0),fim=['aguardando_revisao','concluida'].includes(s);
   const analise={na_fila:['anda','Na fila. Começa em instantes'],executando:['anda','O LEX está trabalhando agora'],aguardando_ia:['espera','Na fila: começa sozinha quando a IA voltar'],aguardando_configuracao:['espera','A IA não está ligada no servidor'],falhou:['voce','Parou por um erro'],aguardando_dados:['voce','Parou: falta informação sua'],aguardando_documento_nitido:['voce','Parou: falta documento legível']}[s]||['ok','Pronta'+(t.atualizada_em?' em '+quando(t.atualizada_em):'')];
@@ -150,7 +156,7 @@ function acaoHtml(d){
   if(['aguardando_dados','aguardando_documento_nitido','falhou'].includes(s))return'<section class="lex-secao lex-pd-voce"><header><h2>Falta você</h2></header><p>'+esc(t.pendencia||'Preciso de mais um dado para continuar.')+'</p>'+(t.faltantes.length?'<ul>'+t.faltantes.map(f=>'<li>'+esc(f)+'</li>').join('')+'</ul>':'')
     +'<textarea id="lex-pd-mais" rows="3" maxlength="4000" placeholder="Escreva o que falta, se for uma informação" aria-label="Resposta ao LEX"></textarea><div class="lex-st-atalhos"><button type="button" class="lex-btn" data-pd="juntar">Juntar documento</button><button type="button" class="lex-btn principal" data-pd="continuar">'+(s==='falhou'?'Tentar de novo':'Continuar')+'</button>'+(s==='falhou'?'':'<button type="button" class="lex-btn" data-pd="seguir">Seguir só com o que há</button>')+'</div></section>';
   if(s==='aguardando_revisao'||s==='concluida')return'<section class="lex-secao lex-pd-voce"><header><h2>'+(s==='concluida'?'Entrega conferida':'Pronto para você conferir')+'</h2></header>'+(t.pendencia&&s!=='concluida'?'<p>'+esc(t.pendencia)+'</p>':'')
-    +'<div class="lex-pd-entrega" tabindex="0">'+esc(t.resultado||'')+'</div><div class="lex-st-atalhos"><button type="button" class="lex-btn" data-pd="word">Baixar em Word</button>'+(s==='concluida'?'':'<button type="button" class="lex-btn principal" data-pd="aprovar">Conferi e aprovo</button><button type="button" class="lex-btn" data-pd="corrigir">Pedir correção</button>')+'</div></section>';
+    +'<div class="lex-pd-entrega" tabindex="0">'+esc(t.resultado||'')+'</div><h3>Capa do Word</h3>'+capasHtml(d.pedido.capa.cor)+(d.pedido.capa.cor==='sem'?'':'<label class="lex-pd-titulo">Título da capa<input id="lex-pd-titulo" type="text" maxlength="140" autocomplete="off" value="'+esc(d.pedido.capa.titulo)+'"></label>')+'<div class="lex-st-atalhos"><button type="button" class="lex-btn" data-pd="word">Baixar em Word</button>'+(s==='concluida'?'':'<button type="button" class="lex-btn principal" data-pd="aprovar">Conferi e aprovo</button><button type="button" class="lex-btn" data-pd="corrigir">Pedir correção</button>')+'</div></section>';
   return'';
 }
 function pintarAberto(){
@@ -158,7 +164,7 @@ function pintarAberto(){
   const h=$('.lex-pedido h1');if(h)h.textContent=p.titulo;
   c.innerHTML='<p class="lex-pd-estado '+(STATUS[s]?.[1]||'')+'" role="status">'+esc(STATUS[s]?.[0]||s)+'</p>'+acaoHtml(d)
     +'<ol class="lex-pd-passos">'+passos(d).map(([k,t,x])=>'<li class="'+k+'"><i></i><span><b>'+esc(t)+'</b><small>'+esc(x)+'</small></span></li>').join('')+'</ol>'
-    +(levantamentoHtml(d.levantamento)?'<section class="lex-secao"><header><h2>Levantamento sem IA</h2></header><p class="lex-sheet-lead">Só o que está escrito nos documentos, com a conta à mostra.</p>'+levantamentoHtml(d.levantamento)+'</section>':'')
+    +(levantamentoHtml(d.levantamento)?'<section class="lex-secao"><header><h2>Levantamento sem IA</h2></header><p class="lex-sheet-lead">Só o que está escrito nos documentos, com a conta à mostra.</p>'+LEVAR+levantamentoHtml(d.levantamento)+'</section>':'')
     +'<section class="lex-secao"><header><h2>Documentos</h2></header><div data-pd-abertos></div>'+(mexe?'<div class="lex-st-atalhos"><button type="button" class="lex-btn" data-pd="juntar">Juntar mais documentos</button></div>':'')+faltaHtml(d.levantamento,{mexer:false})+'</section>'
     +'<section class="lex-secao"><header><h2>O que você pediu</h2></header><p class="lex-pd-ordem">'+esc(p.instrucao)+(p.complemento?'\n\n'+esc(p.complemento):'')+'</p>'+(p.processo_id?'<div class="lex-st-atalhos"><button type="button" class="lex-btn" data-pd="ficha">Abrir a ficha do processo</button></div>':'')+'</section>'
     +'<div class="lex-st-atalhos lex-pd-fim"><button type="button" class="lex-btn" data-pd="meus">Meus pedidos</button><button type="button" class="lex-btn" data-pd="novo">Novo pedido</button></div><p class="lex-sheet-lead">Nada é protocolado nem enviado sem você.</p>';
@@ -199,7 +205,11 @@ function escolherArquivos(){
 }
 document.addEventListener('click',e=>{
   const b=e.target.closest?.('[data-pd]');if(!b)return;const a=b.dataset.pd,sha=b.dataset.sha;
-  if(a==='tipo'){if(R.tipo===b.dataset.t)return;R.tipo=b.dataset.t;document.querySelectorAll('[data-pd="tipo"]').forEach(x=>x.setAttribute('aria-checked',String(x===b)));ideias();if(R.id){const d=R;clearTimeout(guardar);salvando=mandar('salvar',{id:R.id,...corpo(R)}).then(r=>{d.dados=r;if(R===d)pintarDocs()}).catch(x=>window.toast?.(x.message,'erro'))}}
+  if(a==='tipo'){if(R.tipo===b.dataset.t)return;R.tipo=b.dataset.t;document.querySelectorAll('[data-pd="tipo"]').forEach(x=>x.setAttribute('aria-checked',String(x===b)));ideias();const cp=$('[data-pd-capas]');if(cp)cp.innerHTML=capasHtml(capaDoRascunho());if(R.id){const d=R;clearTimeout(guardar);salvando=mandar('salvar',{id:R.id,...corpo(R)}).then(r=>{d.dados=r;if(R===d)pintarDocs()}).catch(x=>window.toast?.(x.message,'erro'))}}
+  else if(a==='capa'){
+    if(!aberto){R.capa=b.dataset.c;b.parentElement.querySelectorAll('button').forEach(x=>x.setAttribute('aria-checked',String(x===b)));agendar();return}
+    if(aberto.pedido.capa.cor!==b.dataset.c)fazer(b,()=>mandar('capa',{id:aberto.pedido.id,capa:b.dataset.c,...tituloEscrito()}),r=>{aberto=r;const y=scrollY;pintarAberto();scrollTo(0,y)})}
+  else if(a==='levantamento')fazer(b,async()=>{if(!aberto){clearTimeout(guardar);await salvando;R.dados=await mandar('salvar',{id:R.id,...corpo(R)})}const p=(aberto||R.dados).pedido;await lexBaixarWord(POSTA+'?documento=levantamento&id='+encodeURIComponent(p.id),'Levantamento_de_documentos.docx')});
   else if(a==='juntar')escolherArquivos();
   else if(a==='soltar'){F.splice(Number(b.dataset.i),1);pintarDocs()}
   else if(a==='tirar')fazer(b,()=>mandar('retirar',{id:(aberto?.pedido||R).id,sha}),r=>{if(aberto){aberto=r;pintarAberto()}else{R.dados=r;pintarDocs()}});
@@ -216,7 +226,7 @@ document.addEventListener('click',e=>{
   else if(a==='abrir')window.lexVerPedido($('.lex-pedido')?.dataset.pedido);
   else if(a==='ficha')window.lexOpenProc?.(aberto.pedido.processo_id);
   else if(a==='continuar'||a==='seguir')fazer(b,()=>mandar('continuar',{id:aberto.pedido.id,complemento:$('#lex-pd-mais')?.value||'',...(a==='seguir'?{seguir:true}:{})}),r=>{aberto=r;pintarAberto()});
-  else if(a==='word')lexDownloadTask(aberto.tarefa.id);
+  else if(a==='word')fazer(b,async()=>{const n=tituloEscrito();if(n)aberto=await mandar('capa',{id:aberto.pedido.id,...n});await lexDownloadTask(aberto.tarefa.id,aberto.pedido.capa.arquivo)});
   else if(a==='aprovar')fazer(b,()=>lexApi('/api/tarefas/revisar',{method:'POST',body:JSON.stringify({id:aberto.tarefa.id,sha256:aberto.tarefa.sha256})}),()=>recarregar().catch(()=>{}));
   else if(a==='corrigir')corrigir();
 });

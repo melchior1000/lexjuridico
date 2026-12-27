@@ -168,11 +168,12 @@ async function lexSubmitTask() {
     lexWorkTimer=setTimeout(lexPollTasks,1000);
   }catch(e){out.textContent=e.message;}finally{btn.disabled=false;}
 }
-async function lexDownloadTask(id) {
+const lexDownloadTask=(id,nome)=>lexBaixarWord('/api/tarefas/documento?id='+encodeURIComponent(id),nome||'LEX_minuta_'+id.slice(0,8)+'.docx');
+async function lexBaixarWord(caminho,nome) {
   try{
-    const r=await fetchComTimeout(SERVIDOR+'/api/tarefas/documento?id='+encodeURIComponent(id),{headers:{Authorization:'Bearer '+getAuthToken()}},30000);
+    const r=await fetchComTimeout(SERVIDOR+caminho,{headers:{Authorization:'Bearer '+getAuthToken()}},30000);
     if(!r.ok) throw new Error('Documento ainda não disponível.');
-    const url=URL.createObjectURL(await r.blob());const a=document.createElement('a');a.href=url;a.download='LEX_minuta_'+id.slice(0,8)+'.docx';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
+    const url=URL.createObjectURL(await r.blob());const a=document.createElement('a');a.href=url;a.download=nome;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
   }catch(e){toast(e.message,'erro');}
 }
 async function lexRetryTask(id){try{await lexApi('/api/tarefas/retomar',{method:'POST',body:JSON.stringify({id})});return lexAfterTaskAction(id);}catch(e){toast(e.message,'erro');}}

@@ -106,3 +106,14 @@ test('muitos documentos: cada um tem a sua parte do espaço e o corte é avisado
   const {fontes}=require('../lib/pedidos'),docs=[{nome:'curto',texto:'a'.repeat(1000)},...Array.from({length:4},(_,i)=>({nome:'g'+i,texto:'b'.repeat(200000)}))],f=fontes({documentos:docs,levantamento_texto:'x'});
   assert.deepEqual(f.map(x=>x.id),['D1','D2','D3','D4','D5','C9']);assert.equal(f[0].cortado,false);assert.ok(f.slice(1,5).every(x=>x.cortado&&x.texto.length>50000));assert.ok(f.reduce((n,x)=>n+x.texto.length,0)<=240001);
 });
+test('capa: escolhida no pedido ou depois de pronto; o levantamento sai em Word sem IA',async()=>{
+  const JSZip=require('jszip'),xml=async b=>(await JSZip.loadAsync(b)).file('word/document.xml').async('string');
+  const m=monta({ligada:true}),bruta=async url=>{let cab,b;await R.officeRoutes({method:'GET',url},{writeHead:(c,h)=>{cab={c,...h}},end:x=>{b=x}},{...m.deps,authenticate:()=>'admin',escritorio:async()=>({nome:'Escritório Modelo'})});return{cab,b}};
+  let v=(await m.posta({acao:'criar',tipo:'outro'})).j;assert.equal(v.pedido.capa.cor,'sem');const id=v.pedido.id;
+  assert.equal((await bruta('/api/escritorio/pedidos?documento=levantamento&id='+id)).cab.c,422);
+  v=(await m.posta({acao:'salvar',id,tipo:'pericia_bancaria',cliente:'Pessoa Inventada'})).j;assert.equal(v.pedido.capa.cor,'azul');v=(await m.posta({acao:'salvar',id,capa:'verde'})).j;assert.equal(v.pedido.capa.escolhida,'verde');
+  await juntar(m,id,'contrato.txt',CONTRATO);const l=await bruta('/api/escritorio/pedidos?documento=levantamento&id='+id),lx=await xml(l.b);assert.match(l.cab['Content-Disposition'],/Levantamento_Pessoa_Inventada\.docx/);assert.match(lx,/0F3D2E/);assert.match(lx,/1\.663,44/);assert.match(lx,/Não é o laudo/);
+  await m.posta({acao:'mandar',id,instrucao:'Confira a parcela'});const f=await m.ate(id,'aguardando_revisao'),w=await bruta('/api/tarefas/documento?id='+f.tarefa.id);assert.match(w.cab['Content-Disposition'],/Laudo_Pericial_Contabil_Pessoa_Inventada\.docx/);assert.match(await xml(w.b),/0F3D2E/);
+  v=(await m.posta({acao:'capa',id,capa:'azul',capa_titulo:'Parecer Técnico'})).j;assert.deepEqual([v.pedido.capa.cor,v.pedido.capa.titulo,v.pedido.capa.arquivo,v.tarefa.status],['azul','Parecer Técnico','Parecer_Tecnico_Pessoa_Inventada.docx','aguardando_revisao']);assert.match(await xml((await bruta('/api/tarefas/documento?id='+f.tarefa.id)).b),/0B2545/);
+  v=(await m.posta({acao:'capa',id,capa:'roxa',capa_titulo:''})).j;assert.deepEqual([v.pedido.capa.cor,v.pedido.capa.titulo],['azul','Laudo Pericial Contábil']);
+});
