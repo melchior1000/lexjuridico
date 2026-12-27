@@ -87,9 +87,10 @@ function vigiar(){
 }
 const achar=k=>Object.values(D?.grupos||{}).flat().find(x=>x.k===k);
 function tirar(ks){for(const g of Object.keys(D.grupos))D.grupos[g]=D.grupos[g].filter(x=>!ks.has(x.k))}
-function avisar(texto,desfazer){
+// Com uma folha aberta, o aviso entra na folha: atrás dela o "Desfazer" não dava para tocar.
+function avisar(texto,desfazer,folha){
   $('.lex-fz-barra')?.remove();const b=document.createElement('div');b.className='lex-fz-barra';b.setAttribute('role','status');b.dataset.desfazer='1';
-  b.innerHTML='<span>'+esc(texto)+'</span>'+(desfazer?'<button type="button" class="lex-btn" data-desfazer>Desfazer</button>':'');document.body.appendChild(b);
+  b.innerHTML='<span>'+esc(texto)+'</span>'+(desfazer?'<button type="button" class="lex-btn" data-desfazer>Desfazer</button>':'');(folha?.isConnected?folha:document.body).appendChild(b);
   b.querySelector('[data-desfazer]')?.addEventListener('click',async e=>{e.target.disabled=true;try{await desfazer();b.remove()}catch(err){b.querySelector('span').textContent=err?.message||'Não consegui desfazer.';e.target.disabled=false}});
   clearTimeout(ultima);ultima=setTimeout(()=>{if(b.dataset.desfazer)b.remove()},12000);
 }
@@ -332,7 +333,7 @@ function folhaNomes(){
     try{
       let criados=0;for(let i=0;i<cnjs.length;i+=200)criados+=Number((await enviar(cnjs.slice(i,i+200),a)).criados||0);
       await ler(true);if($('#lex-fz-lista'))desenhar();if($('#lex-cl-lista'))clDesenhar();mostrar();
-      avisar(a==='nosso'?n(criados,'ficha criada','fichas criadas')+'.':n(cnjs.length,'processo saiu da lista','processos saíram da lista')+'.',a==='nao'?async()=>{for(let i=0;i<cnjs.length;i+=200)await enviar(cnjs.slice(i,i+200),'voltar');await ler(true);if($('#lex-fz-lista'))desenhar();if($('#lex-cl-lista'))clDesenhar();mostrar()}:null);
+      avisar(a==='nosso'?n(criados,'ficha criada','fichas criadas')+'.':n(cnjs.length,'processo saiu da lista','processos saíram da lista')+'.',a==='nao'?async()=>{for(let i=0;i<cnjs.length;i+=200)await enviar(cnjs.slice(i,i+200),'voltar');await ler(true);if($('#lex-fz-lista'))desenhar();if($('#lex-cl-lista'))clDesenhar();mostrar()}:null,s.el);
       if(a==='nosso'&&typeof verificarESincronizar==='function')Promise.resolve(verificarESincronizar()).catch(()=>{});
     }catch(err){mostrar();const m=s.body.querySelector('.lex-sheet-msg');if(m){m.className='lex-sheet-msg lex-sheet-err';m.textContent=(err?.message||'O servidor não confirmou')+'. Nada mudou.'}}
   });
