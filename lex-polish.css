@@ -44,7 +44,7 @@ body.lex-commercial #content.lex-legacy-framed .fi,body.lex-commercial #content.
 body.lex-commercial #content.lex-legacy-framed button{min-height:38px}
 
 /* Carteira por cliente: urgência no topo, clientes recolhidos, linhas de uma linha. */
-body.lex-commercial .lex-list-summary .link{border:0;background:none;padding:0;color:var(--realce);font:inherit;text-decoration:underline;cursor:pointer}
+body.lex-commercial .lex-list-summary .link,body.lex-commercial .lex-pub-prazo .link{border:0;background:none;padding:0;color:var(--realce);font:inherit;text-decoration:underline;cursor:pointer}
 body.lex-commercial #lex-proc-list{display:block!important;border-top:0!important}
 body.lex-commercial .lex-proc-group{border:1px solid var(--line);border-radius:12px;background:var(--card);margin:0 0 8px;overflow:hidden}
 body.lex-commercial .lex-proc-group.hot{border-left:4px solid var(--perigo)}

@@ -205,6 +205,18 @@ window.lexOab=async function(){
     +'<button class="lex-oab-sec" onclick="lexAskLex(\'teste o PJe\')">Testar o PJe</button></section>';
   shell('Diário e PJe',body,'mais');
 };
+// Outra inscrição do mesmo advogado (suplementar): entra na leitura junto com as que já estão ligadas.
+window.lexLigarInscricao=async function(oab){
+  if(!/^\d{3,7}\/[A-Z]{2}$/.test(String(oab||'')))return;
+  if(!window.confirm('Ligar a OAB '+oab+'? O LEX passa a ler o Diário dela também.'))return;
+  const avisar=(t,k)=>typeof window.toast==='function'?window.toast(t,k):window.alert(t);
+  try{
+    const atuais=((await lexApi('/api/escritorio/oab')).oabs||[]).map(o=>o.oab+'/'+o.uf);
+    if(!atuais.length)throw new Error('não consegui ler as OABs já ligadas');
+    const d=await lexApi('/api/escritorio/oab',{method:'POST',body:JSON.stringify({oab:[...new Set([...atuais,oab])].join(', ')}),timeoutMs:120000});
+    avisar(d.mensagem||'OAB ligada.','ok');window.lexPublicacoes();
+  }catch(e){avisar('Não liguei: '+(e?.message||'erro'),'erro')}
+};
 window.lexOabSave=async function(){
   const input=$('#lex-oab-in'),out=$('#lex-oab-out'),btn=$('.lex-oab-go');const v=String(input?.value||'').trim();
   if(!v){if(out)out.textContent='Digite a OAB, por exemplo 123456/MG.';return}
@@ -343,7 +355,7 @@ function diarioCard(i){
     :'<button onclick="lexDiarioConfirmar(\''+id+'\')">Confirmar prazo</button>'+conta+'<button class="ghost" onclick="lexDiarioTratar(\''+id+'\',\'sem_prazo\')">Sem prazo para nós</button>';
   const texto=String(i.texto||''),trecho=i.trecho||texto.slice(0,220)+(texto.length>220?'…':'');
   return'<article class="lex-diario-item'+(i.urgente&&aTratar?' urgente':'')+'"><div class="lex-pub-quem"><b>'+esc(quem)+'</b><small>'+esc(linha)+'</small><small>'+esc(i.tipo)+' · disponibilizada em '+diarioData(i.disponibilizada_em)+(i.publicada_em?' · publicada em '+diarioData(i.publicada_em):'')+'</small></div>'
-    +(i.achada_pelo_nome?'<p class="lex-pub-prazo">Achada pelo nome do advogado, sem a OAB. Confira se não é de homônimo.</p>':'')
+    +(i.achada_pelo_nome?'<p class="lex-pub-prazo">'+(i.inscricao_achada?'Achada pelo nome do advogado, com a OAB '+esc(i.inscricao_achada)+'. Pode ser outra inscrição dele ou um homônimo.'+(aTratar?' <button type="button" class="link" onclick="lexLigarInscricao(\''+esc(i.inscricao_achada)+'\')">Esta OAB é dele</button>':''):'Achada pelo nome do advogado, sem a OAB. Confira se não é de homônimo.')+'</p>':'')
     +(orfa&&aTratar?'<p class="lex-pub-prazo">Este processo não está no LEX.</p>':naoLigada&&aTratar?'<p class="lex-pub-prazo">O LEX não conseguiu ligar ao processo. Confira e anote o prazo.</p>':'')
     +alerta
     +(trecho?'<p class="lex-pub-texto">'+esc(trecho)+'</p>':'')
@@ -376,7 +388,7 @@ function pubAdvogados(i){
 }
 function pubGrupos(lista){
   const mapa=new Map();
-  for(const i of lista)for(const nome of pubPor==='cliente'?[pubCliente(i)]:pubPor==='advogado'?pubAdvogados(i):[i.oab?'OAB '+i.oab:'Sem OAB na publicação']){
+  for(const i of lista)for(const nome of pubPor==='cliente'?[pubCliente(i)]:pubPor==='advogado'?pubAdvogados(i):[i.oab?'OAB '+i.oab:i.inscricao_achada?'OAB '+i.inscricao_achada+', achada pelo nome':'Sem OAB na publicação']){
     const k=simples(nome);if(!mapa.has(k))mapa.set(k,{nome,itens:[]});mapa.get(k).itens.push(i);
   }
   return[...mapa.values()].sort((a,b)=>b.itens.filter(i=>i.urgente).length-a.itens.filter(i=>i.urgente).length||a.nome.localeCompare(b.nome,'pt-BR'));
