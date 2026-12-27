@@ -89,10 +89,11 @@ function vigia({entrega=true}={}){
 }
 test('leu às 6h e parou: avisa depois de três horas, uma vez, e avisa quando volta; nova parada no mesmo dia avisa de novo',async()=>{
   const c=vigia();await c.passar(0);c.e.falhar=true;
-  for(let i=0;i<5;i++)await c.passar(0.5);assert.equal(c.saiu.length,0);
-  await c.passar(0.5);await c.passar(1);assert.equal(c.saiu.length,1);assert.match(c.saiu[0],/parei de conseguir ler o Diário[\s\S]*às 06:00[\s\S]*401/);
-  c.e.falhar=false;await c.passar(0.5);assert.equal(c.saiu.length,2);assert.match(c.saiu[1],/voltei a ler/);
-  c.e.falhar=true;await c.passar(3);assert.equal(c.saiu.length,3);
+  await c.passar(0.5);await c.passar(0.5);assert.equal(c.saiu.length,0);
+  for(let i=0;i<3;i++)await c.passar(0.5);assert.equal(c.saiu.length,1);assert.match(c.saiu[0],/está incompleta[\s\S]*401[\s\S]*às 06:00/);
+  await c.passar(0.5);await c.passar(1);assert.equal(c.saiu.length,2);assert.match(c.saiu[1],/parei de conseguir ler o Diário[\s\S]*às 06:00[\s\S]*401/);
+  c.e.falhar=false;await c.passar(0.5);assert.equal(c.saiu.length,3);assert.match(c.saiu[2],/voltei a ler/);
+  c.e.falhar=true;await c.passar(3);assert.equal(c.saiu.length,4);
 });
 test('alarme que nenhum canal entregou volta a sair na rodada seguinte',async()=>{
   const c=vigia({entrega:false});c.e.falhar=true;await c.passar(2);await c.passar(0.5);assert.equal(c.saiu.length,0);

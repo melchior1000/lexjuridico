@@ -902,6 +902,11 @@ const lexOab={
   async set(oabs){
     const list=(Array.isArray(oabs)?oabs:[]).filter(o=>o&&/^\d{3,7}$/.test(String(o.oab))&&/^[A-Z]{2}$/.test(String(o.uf)));
     if(!list.length)throw Object.assign(new Error('OAB inválida. Exemplo: 123456/MG'),{status:400});
+    // Lista fixa no servidor (DJEN_OABS) manda na leitura. Antes a tela dizia "ligada" para a OAB digitada e lia a outra.
+    if(process.env.DJEN_OABS){
+      const nome=xs=>[...new Set(xs.map(o=>Number(o.oab)+'/'+String(o.uf).toUpperCase()))].sort().join(', '),ativas=nome(require('./lib/djen-monitor').parseOabs());
+      if(ativas!==nome(list))throw Object.assign(new Error('Nada mudou: a OAB lida no Diário está fixa no servidor ('+ativas+'). Peça ao administrador para trocar lá.'),{status:409});
+    }
     const nextPje={..._configRuntime.pje,ativo:true,oab_numero:list[0].oab+'/'+list[0].uf,oabs:list.map(o=>o.oab+'/'+o.uf),atualizado_em:new Date().toISOString()};
     await _salvarConfigPersistida('pje',nextPje);
     _configRuntime.pje=nextPje;
