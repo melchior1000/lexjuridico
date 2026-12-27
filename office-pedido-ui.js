@@ -157,7 +157,7 @@ const docVisto=d=>'<li class="'+(d.obs.length?'olhar':'ok')+'"><span><b>'+esc(d.
 function enviouTodos(){
   const s=window.lexSheet?.('Enviou todos?');if(!s)return comecar();const v=R.dados.varredura,l=R.dados.levantamento,falta=l.travam;
   s.body.innerHTML='<div class="lex-pedido lex-pd-visto"><p class="lex-sheet-lead">'+(v.total===1?'Conferi 1 documento.':'Conferi '+v.total+' documentos, um por um.')+'</p>'
-    +(falta.length?'<div class="lex-pub-estado falta"><span>Falta: '+esc(falta.map(d=>d.nome.toLowerCase()).join(' e '))+'. Preciso para '+esc(falta.map(d=>d.para).join(' e '))+'.</span></div>':'')
+    +(falta.length?'<div class="lex-pub-estado falta"><span>Falta: '+esc(falta.map(d=>d.nome.toLowerCase()).join(' e '))+'. Serve para '+esc(falta.map(d=>d.para).join(' e '))+'.</span></div>':'')
     +v.avisos.map(a=>'<div class="lex-pub-estado falta"><span>'+esc(a)+'</span></div>').join('')
     +v.processos.map(p=>'<div class="lex-pd-quem"><span><b>Cita um processo da carteira</b><small>'+esc(p.numero+' · '+p.nome)+'</small></span><button type="button" class="lex-btn" data-v="ligar" data-id="'+esc(p.id)+'">É deste</button></div>').join('')
     +'<ul class="lex-pd-docs">'+v.documentos.map(docVisto).join('')+F.map(f=>'<li class="erro"><span><b>'+esc(f.nome)+'</b><small>Não entrou. '+esc(f.erro||'')+'</small></span></li>').join('')+'</ul></div>'
