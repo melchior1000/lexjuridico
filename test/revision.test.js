@@ -203,5 +203,5 @@ test('andamento atualizado hoje não oculta um prazo ainda pendente',async()=>{
     _sseNotificar:()=>{},_bumpProcessos:()=>{}
   });
   await context._motorProativoLex();
-  assert.match(report,/PRAZO em HOJE/);
+  assert.match(report,/Caso de teste: vence hoje \(08\/09\/2026\)/);assert.doesNotMatch(report,/URGENTE|parado|\*/);
 });

@@ -47,13 +47,27 @@ function gerar(total,hoje){
   }
   return rows;
 }
+// Um caso do próprio escritório, com as fichas como as pessoas anotam: número pela metade, dois processos
+// numa linha, número antigo do tribunal e nenhum número. O Diário traz dois dos processos.
+const mascara=c=>c.replace(/(\d{7})(\d\d)(\d{4})(\d)(\d\d)(\d{4})/,'$1-$2.$3.$4.$5.$6');
+function casoInventado(hoje){
+  const A=cnj(3000101,'2024','8130001'),B=cnj(3000202,'2024','8130001'),C=cnj(3000303,'2025','8130001'),D=cnj(3000404,'2025','8130000'),x=c=>mascara(c).replace(/-\d\d\./,'-xx.');
+  const ficha=(id,nome,numero)=>({id,nome:'Madeireira Modelo — '+nome,grupo:'Madeireira Modelo',numero,partes:'Ana Modelo vs. Madeireira Modelo / Beto',tribunal:'Vara Cível de Cidade Exemplo',status:'ATIVO',tipo:'judicial'});
+  const linha=(id,c,dias,texto,classe)=>({djen_id:String(id),status:'orfa',cnj:c,tribunal:'TJMG',tipo:'Intimação',data_disponibilizacao:util(mais(hoje,-dias)),data_publicacao:null,processo_id:null,prazo_cunhado:false,prazo_sugestao:null,texto,classe,orgao:'2ª Vara Cível de Cidade Exemplo',link:null,motivo_cancelamento:null,numero_oab:'100001',uf_oab:'MG',
+    advogados:[{advogado:{nome:'ANA MODELO',numero_oab:'100001',uf_oab:'MG'}}],destinatarios:[{nome:'ANA MODELO',polo:'A'},{nome:'MADEIREIRA MODELO LTDA',polo:'P'}]});
+  const S=cnj(3000505,'2025','8130001'),sigilo={...linha(910003,S,6,'Processo sob sigilo, conforme legislação aplicável. Para mais informações, consulte os autos por meio do Sistema PJe.','PROCEDIMENTO COMUM CÍVEL'),destinatarios:[{nome:'B. M. D. S.',polo:'A'}]};
+  return{numeros:{A,B,C,D,S},fichas:[{id:9100,nome:'Segredo de justiça · nome a informar',cliente:null,segredo:true,nome_no_diario:'B. M. D. S.',origem_cadastro:'diario',numero:mascara(S),tribunal:'TJMG',vara:'2ª Vara Cível de Cidade Exemplo',status:'ATIVO',tipo:'judicial'},ficha(9001,'Obrigação de Fazer',mascara(A)),ficha(9002,'Monitória + Execução',x(B)+' / '+x(C)),ficha(9003,'Recursos','AI '+mascara(D)+' / Ap 1.0000.25.000001-0/001'),ficha(9004,'Representação','Em apuração')],
+    rows:[linha(910001,A,9,'DESPACHO Manifestem-se as partes sobre o laudo, no prazo de 15 (quinze) dias.','PROCEDIMENTO COMUM CÍVEL'),linha(910002,B,25,'Recorrente(s) - ANA MODELO; Recorrido(a)(s) - MADEIREIRA MODELO LTDA; Remessa para ciência do despacho/decisão','RECURSO ESPECIAL'),sigilo]};
+}
 const PREFIXOS=['/api/escritorio/providencias','/api/escritorio/carteira/diario'];
-function novoDiario({total=60,hoje,processos=[],leitura}){
-  const rows=gerar(total,hoje),reg=new Map(),dono={ps:structuredClone(processos)};
+function novoDiario({total=60,hoje,processos=[],leitura,caso=false,sigilo=false}){
+  const rows=gerar(total,hoje),reg=new Map(),dono={ps:structuredClone(processos)},inventado=caso?casoInventado(hoje):null;
+  if(inventado&&!sigilo){inventado.fichas=inventado.fichas.filter(f=>!f.segredo);inventado.rows=inventado.rows.filter(r=>r.djen_id!=='910003')}
+  if(inventado){rows.push(...inventado.rows);dono.ps.push(...inventado.fichas)}
   const filtra=q=>{let l=rows;for(const [k,v] of Object.entries(q||{})){const s=String(v);if(['select','or','order','limit','offset'].includes(k))continue;
-    if(s.startsWith('gte.'))l=l.filter(r=>r[k]>=s.slice(4));else if(s.startsWith('eq.'))l=l.filter(r=>String(r[k])===s.slice(3));else if(s.startsWith('in.(')){const z=new Set(s.slice(4,-1).split(','));l=l.filter(r=>z.has(String(r[k])))}else if(s==='not.is.true')l=l.filter(r=>r[k]!==true)}
+    if(s.startsWith('gte.'))l=l.filter(r=>r[k]>=s.slice(4));else if(s.startsWith('lt.'))l=l.filter(r=>r[k]<s.slice(3));else if(s.startsWith('gt.'))l=l.filter(r=>r[k]>s.slice(3));else if(s.startsWith('eq.'))l=l.filter(r=>String(r[k])===s.slice(3));else if(s.startsWith('in.(')){const z=new Set(s.slice(4,-1).split(','));l=l.filter(r=>z.has(String(r[k])))}else if(s==='not.is.true')l=l.filter(r=>r[k]!==true)}
     return q?.or?l.filter(r=>r.status!=='casada'||r.prazo_cunhado!==true):l};
-  const sbReq=async(m,t,b,q)=>{const l=filtra(q);if(m==='PATCH'){for(const r of l)Object.assign(r,b);return{ok:true,status:200,body:l}}const de=Number(q?.offset)||0;return{ok:true,status:200,body:l.slice(de,de+(Number(q?.limit)||1e9)).map(r=>({...r}))}};
+  const sbReq=async(m,t,b,q)=>{if(m==='POST'){const tem=new Set(rows.map(r=>r.djen_id)),novas=[].concat(b).filter(r=>!tem.has(r.djen_id)).map(r=>({prazo_cunhado:false,prazo_sugestao:null,processo_id:null,...r,destinatarios:r.payload?.destinatarios,advogados:r.payload?.destinatarioadvogados,classe:r.payload?.nomeClasse,orgao:r.payload?.nomeOrgao}));rows.push(...novas);return{ok:true,status:201,body:novas}}const l=filtra(q);if(/desc/.test(q?.order||''))l.sort((x,y)=>String(y.data_disponibilizacao).localeCompare(String(x.data_disponibilizacao)));if(m==='PATCH'){for(const r of l)Object.assign(r,b);return{ok:true,status:200,body:l}}const de=Number(q?.offset)||0;return{ok:true,status:200,body:l.slice(de,de+(Number(q?.limit)||1e9)).map(r=>({...r}))}};
   const records={request:sbReq,async read(k){return reg.has(k)?{value:reg.get(k)}:null},async change(k,f){const v=f(reg.get(k));if(v!==undefined)reg.set(k,v);return reg.get(k)},async list(){return[]}};
   const processStore={async read(){return{version:1,processes:structuredClone(dono.ps)}},async mutate(f){const c=structuredClone(dono.ps),value=await f(c);dono.ps=c;return{value,processes:c}}};
   const deps={sbReq,records,processStore},perfil='admin';
@@ -67,7 +81,7 @@ function novoDiario({total=60,hoje,processos=[],leitura}){
       if(p.endsWith('/providencias/desfazer'))return[200,await Tratamento.reabrirLote(deps,{ids:b.ids,perfil,now})];
       if(p.endsWith('/providencias/dia'))return[200,await Tratamento.anotarDia(deps,{ids:b.ids,data:b.data,hora:b.hora,local:b.local,perfil,now})];
       if(p.endsWith('/providencias/avisado'))return[200,await Tratamento.marcarAvisado(deps,{ids:b.ids,desfazer:b.desfazer===true,perfil,now})];
-      if(p==='/api/escritorio/carteira/diario')return[200,b.acao==='desfazer'?await Carteira.desfazerFichas(deps,{perfil,now}):await Carteira.criarFichas(deps,{cnjs:b.cnjs||null,perfil,now})];
+      if(p==='/api/escritorio/carteira/diario')return[200,b.acao==='desfazer'?await Carteira.desfazerFichas(deps,{perfil,now}):b.acao==='nome'?await Carteira.informarNome(deps,{cnj:b.cnj,nome:b.nome,perfil,now}):await Carteira.criarFichas(deps,{cnjs:b.cnjs||null,perfil,now})];
       if(p==='/api/contatos'&&metodo==='POST')return[200,{ok:true,contatos:await Contatos.salvar(records,b,{por:perfil})}];
       if(p==='/api/escritorio/prazos/cunhar'){const r=rows.find(x=>x.djen_id===String(b.djen_id));if(r)r.prazo_cunhado=true,r.status='casada';return[200,{ok:true}]}
       return[404,{error:'Rota não encontrada'}];
@@ -75,6 +89,6 @@ function novoDiario({total=60,hoje,processos=[],leitura}){
   }
   // Confirmadas e tratadas saem da conta, como no servidor.
   const pendentes=()=>rows.filter(r=>r.prazo_cunhado!==true&&!reg.get(Tratamento.KEY)?.itens?.[r.djen_id]).length;
-  return{responder,deps,rows,pendentes,meu:(p,b)=>PREFIXOS.some(x=>p===x||p.startsWith(x+'/'))||(p==='/api/contatos'&&!!b?.nome)||(p==='/api/escritorio/prazos/cunhar'&&rows.some(r=>r.djen_id===String(b?.djen_id)))};
+  return{responder,deps,rows,reg,inventado,pendentes,meu:(p,b)=>PREFIXOS.some(x=>p===x||p.startsWith(x+'/'))||(p==='/api/contatos'&&!!b?.nome)||(p==='/api/escritorio/prazos/cunhar'&&rows.some(r=>r.djen_id===String(b?.djen_id)))};
 }
-module.exports={novoDiario,gerar};
+module.exports={novoDiario,gerar,cnj,mascara};

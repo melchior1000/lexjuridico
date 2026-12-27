@@ -85,7 +85,8 @@ test('start agenda uma sonda por intervalo e não segura o processo',()=>{
 test('mensagem sem IA diz a verdade e lista o que funciona',()=>{
   const t=mensagemSemIA();
   assert.match(t,/sem crédito/i);
-  assert.match(t,/prazos/i);assert.match(t,/intimação nova/i);assert.match(t,/como está o processo/i);assert.match(t,/precisa de mim/i);
+  assert.match(t,/prazos/i);assert.match(t,/intimação nova/i);assert.match(t,/só o nome ou o número/i);assert.ok(t.length<420,'cabe na tela do celular');
+  const {ajudaCompleta}=require('../lib/ai-credit');assert.match(ajudaCompleta({}),/precisa de mim/i);assert.doesNotMatch(ajudaCompleta({}),/crédito/);assert.match(ajudaCompleta({LEX_AI_NO_CREDIT:'1'}),/crédito/);
   assert.match(t,/eu aviso/i);
 });
 

@@ -361,8 +361,11 @@ function pubEstado(l){
   if(!oabs.length)return{ok:false,texto:'Nenhuma OAB ligada. O LEX não está lendo o Diário.',botao:'Ligar OAB'};
   const nunca=oabs.filter(o=>!o.ultima),atras=oabs.filter(o=>o.ultima&&!o.lida_hoje);
   if(nunca.length)return{ok:false,texto:'O Diário ainda não foi lido para a OAB '+nunca.map(o=>o.oab).join(', ')+'.',botao:'Ver a ligação'};
+  // Antes das 7h a primeira leitura do dia ainda não saiu: isso não é falha. A busca pela OAB está ligada.
+  const RITMO='O LEX lê o Diário de hora em hora, das 6h às 22h.',agora=new Date(),diaSP=d=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo'}).format(d),horaSP=Number(new Intl.DateTimeFormat('en-US',{timeZone:'America/Sao_Paulo',hour:'2-digit',hourCycle:'h23'}).format(agora));
+  if(atras.length&&horaSP<7&&atras.every(o=>diaSP(new Date(o.ultima))===diaSP(new Date(agora.getTime()-864e5))))return{ok:true,texto:'Busca pela OAB '+oabs.map(o=>o.oab).join(', ')+' ligada. '+RITMO+' Última leitura: '+pubHora(atras[0].ultima)+'.'};
   if(atras.length)return{ok:false,texto:'O Diário ainda não foi lido hoje para a OAB '+atras.map(o=>o.oab).join(', ')+'. Última leitura: '+pubHora(atras[0].ultima)+'.',botao:'Ver a ligação'};
-  return{ok:true,texto:'Diário lido hoje, '+pubHora(oabs.map(o=>o.ultima).sort()[0]).replace(/^.* às /,'às ')+', para a OAB '+oabs.map(o=>o.oab).join(', ')+'.'};
+  return{ok:true,texto:'Diário lido hoje, '+pubHora(oabs.map(o=>o.ultima).sort()[0]).replace(/^.* às /,'às ')+', para a OAB '+oabs.map(o=>o.oab).join(', ')+'. '+RITMO};
 }
 function pubCliente(i){const p=i.processo_id!=null?procs().find(x=>String(x.id)===String(i.processo_id)):null;return(p&&procClient(p))||(i.processo?String(i.processo).split(PROC_SEP)[0].trim():'')||'Processo não cadastrado'}
 // Advogado: o nome que o próprio Diário trouxe para a OAB; sem ele, o da equipe do escritório.
@@ -648,6 +651,7 @@ async function conferirCanaisDaTela(){
   if(minha&&abrir&&channelDesk.channel!=='whatsapp'){
     const quando=channelWhen(t.ultima_mensagem_em);
     minha.innerHTML='<div class="lex-pub-estado"><span>A sua conversa com o LEX é com @'+esc(t.bot)+', no Telegram. '+(t.lendo===false?'A leitura está parada agora.':quando?'Última mensagem sua: '+esc(quando)+'.':'Ainda não recebi mensagem sua.')+'</span><a class="lex-btn" href="'+esc(abrir)+'" target="_blank" rel="noopener">Abrir no Telegram</a></div>';
+    minha.querySelector('a').onclick=ev=>window.lexAbrirTelegram?window.lexAbrirTelegram(ev,t.bot):true;
   }
   const aviso=$('#lex-canal-aviso');if(!aviso||!fora.length)return;
   let admin=false;try{admin=typeof window.podeConfig==='function'&&!!window.podeConfig()}catch{}

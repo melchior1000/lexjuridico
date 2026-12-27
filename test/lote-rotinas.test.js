@@ -138,7 +138,7 @@ test('2. aviso avulso recusado depois do resumo é tentado de novo na janela seg
   recusar=false;
   await d.flush('CHAT',[],{now:new Date('2026-12-23T19:50:00Z')});
   assert.equal(enviados.length,2);
-  assert.match(enviados[1],/Avisos desde o último resumo[\s\S]*Aviso das 10h/);
+  assert.match(enviados[1],/^Aviso das 10h/);
 });
 
 test('2. envTelegram distingue recusa certa (HTTP do Telegram) de resultado incerto (rede/tempo) e o resumo usa isso',async()=>{
