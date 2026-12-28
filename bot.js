@@ -993,7 +993,7 @@ async function avisarTitular(text){
   return ok;
 }
 // Cada canal configurado tem o seu controle de entrega: falha num não se perde no outro.
-const djenAlerts=require('./lib/djen-alerts').createDjenAlerts({sbReq,records:recordStore,processStore,log:msg=>console.warn(msg),
+const djenAlerts=require('./lib/djen-alerts').createDjenAlerts({individual:process.env.LEX_DJEN_INDIVIDUAL!=='0',sbReq,records:recordStore,processStore,log:msg=>console.warn(msg),
   canais:()=>({
     ...(CHAT_ID?{telegram:(text,quais)=>mesaTelegram.publicacoes.avisar(_ctxTitular(),text,quais,t=>envTelegram(t,null,CHAT_ID))}:{}),
     ...(process.env.LEX_OPERATOR_WHATSAPP?{whatsapp:text=>envWhatsApp(text,process.env.LEX_OPERATOR_WHATSAPP)}:{})
