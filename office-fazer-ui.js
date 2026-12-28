@@ -37,12 +37,20 @@ function acaoPrincipal(x){
   if(x.grupo==='tribunal'||x.grupo==='ciencia')return['feito','Li'];
   return['ler','Ver o resumo'];
 }
+function explicar(l){
+  if(!l)return '';
+  const partes=[l.resumo,l.destino&&'Destinatário indicado — '+l.destino,l.prazo&&'Prazo no trecho — '+l.prazo,
+    l.outras&&'Há outros trechos relevantes. Leia a íntegra.',l.atraso>1&&'Entrada no LEX '+l.atraso+' dias após a disponibilização. Confira nos autos.'];
+  return '<div class="lex-fz-resumo"><b>Leitura preliminar</b>'+partes.filter(Boolean).map(t=>'<p>'+esc(t)+'</p>').join('')+
+    (l.fonte?'<details><summary>Trecho da publicação</summary><p>'+esc(l.fonte)+'</p></details>':'')+'</div>';
+}
 function cartao(x){
   const [ac,rot]=acaoPrincipal(x),k=esc(x.k),avisos=[x.outro_passou&&'Outro prazo do mesmo texto era '+br(x.outro_passou)+': confira se foi cumprido',x.varios&&!x.outro_passou&&'Há mais de um prazo no texto',x.outra_parte&&'O prazo parece ser da outra parte',x.ids.length>1&&n(x.ids.length,'publicação','publicações')+' neste processo'].filter(Boolean);
   const quando=tituloDaData(x);
   return'<article class="lex-fz'+(x.passou?' passou':'')+'" data-k="'+k+'">'
     +(escolhendo?'<label class="lex-fz-marca"><input type="checkbox" data-fz="marcar"'+(marcados.has(x.k)?' checked':'')+' aria-label="Escolher '+esc(x.cliente||x.numero)+'"></label>':'')
     +'<div class="lex-fz-corpo"><button type="button" class="lex-fz-ler" data-fz="ler"><b>'+esc(x.caso||x.cliente||'Cliente a identificar')+(x.proprio?' <i>caso do escritório</i>':'')+'</b><span>'+esc(x.titulo)+'</span><small>'+esc([quando,x.tribunal,x.numero].filter(Boolean).join(' · '))+'</small></button>'
+     +explicar(x.leitura)
     +'<p class="lex-fz-passo">'+esc(x.passo)+'.</p>'
     +(avisos.length?'<p class="lex-fz-nota">'+esc(avisos.join('. '))+'.</p>':'')+(x.avisado?'<p class="lex-fz-nota ok">Cliente avisado em '+esc(br(String(x.avisado).slice(0,10)))+'.</p>':'')
     +(escolhendo?'':'<div class="lex-diario-acoes"><button type="button" data-fz="'+ac+'">'+rot+'</button>'+(ac==='dia'&&x.link?'<button type="button" class="ghost" data-fz="tribunal">Abrir no tribunal</button>':'')+(ac==='ler'?'':'<button type="button" class="ghost" data-fz="ler">Ver o resumo</button>')+(x.anotado?'<button type="button" class="ghost" data-fz="dia">Mudar o dia</button>':'')+(x.grupo!=='tribunal'&&x.grupo!=='ciencia'&&ac!=='feito'?'<button type="button" class="ghost" data-fz="feito">Já resolvi</button>':'')+'</div>')+'</div></article>';
@@ -154,7 +162,7 @@ async function folhaLer(x){
     let r;try{r=await api('/api/escritorio/providencias/ler?id='+encodeURIComponent(x.ids[i]))}catch(err){s.body.innerHTML='<p class="lex-sheet-err">'+esc(err?.message||'Não consegui abrir')+'</p>';return}
     if(!s.body.isConnected)return;const p=r.item,v=r.providencia,prazo=(v.data&&['prazo','recurso'].includes(v.data_tipo));
     s.body.innerHTML='<div class="lex-diario-folha"><section class="lex-diario-texto" aria-label="Texto da publicação"><b>'+esc(p.cnj_formatado||'')+'</b><small>'+esc([p.tribunal,p.vara,p.classe].filter(Boolean).join(' · '))+'</small><small>'+esc(p.tipo)+', disponibilizada em '+esc(p.disponibilizada_em?br(p.disponibilizada_em):'')+(p.publicada_em?', publicada em '+esc(br(p.publicada_em)):'')+'</small><p>'+esc(p.texto||'O Diário não trouxe o texto.')+'</p></section>'
-      +'<section class="lex-diario-decisao"><div class="lex-fz-resumo"><b>'+esc(v.titulo)+'</b><span>'+esc(v.passo)+'.</span>'+(v.data?'<span>'+esc(tituloDaData({...v,data:v.data}))+'</span>':'')+'<small>Leitura automática, por regra. Confira no texto.</small></div>'
+      +'<section class="lex-diario-decisao">'+explicar(p.leitura)+'<div class="lex-fz-resumo"><b>'+esc(v.titulo)+'</b><span>'+esc(v.passo)+'.</span>'+(v.data?'<span>'+esc(tituloDaData({...v,data:v.data}))+'</span>':'')+'<small>Leitura automática, por regra. Confira no texto.</small></div>'
       +(x.ids.length>1?'<div class="lex-diario-acoes"><button type="button" class="ghost" data-l="outra">Outra publicação deste processo ('+(i+1)+' de '+x.ids.length+')</button></div>':'')
       +(!x.soLer&&(prazo||p.prazo_proposto||v.grupo!=='ciencia')?'<button type="button" class="lex-sheet-main" data-l="prazo">Confirmar prazo</button>':'')
       +'<div class="lex-diario-acoes">'+(p.link?'<button type="button" class="ghost" data-l="tribunal">Abrir no tribunal</button>':'')+(x.mensagem?'<button type="button" class="ghost" data-l="avisar">Avisar cliente</button>':'')+(x.soLer?'':'<button type="button" class="ghost" data-l="feito">Já resolvi</button><button type="button" class="ghost" data-l="aviso">Nada a fazer</button>')+'<button type="button" class="ghost" data-l="copiar">Copiar o número</button></div><p class="lex-sheet-msg" role="status"></p></section></div>';
