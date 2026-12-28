@@ -6,9 +6,11 @@ import {tmpdir} from 'node:os';
 import {join,extname,normalize} from 'node:path';
 const espera=ms=>new Promise(r=>setTimeout(r,ms));
 const TIPOS={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.woff2':'font/woff2','.png':'image/png','.svg':'image/svg+xml','.json':'application/json'};
-export function servir(pasta){return new Promise(ok=>{const s=createServer((q,r)=>{const p=normalize(decodeURIComponent(new URL(q.url,'http://x').pathname)).replace(/^([/\\])+/,'')||'index.html',f=join(pasta,p);
+// trocas: o que o site passa a responder no meio do teste, como uma versão nova publicada.
+export function servir(pasta){return new Promise(ok=>{const trocas=new Map(),s=createServer((q,r)=>{const p=normalize(decodeURIComponent(new URL(q.url,'http://x').pathname)).replace(/^([/\\])+/,'')||'index.html',f=join(pasta,p);
+  if(trocas.has(p)){r.writeHead(200,{'Content-Type':TIPOS[extname(p)]||'application/octet-stream','Cache-Control':'no-store'});return r.end(trocas.get(p))}
   if(p.includes('..')||!existsSync(f)||!statSync(f).isFile()){r.writeHead(404);return r.end()}
-  r.writeHead(200,{'Content-Type':TIPOS[extname(f)]||'application/octet-stream','Cache-Control':'no-store'});r.end(readFileSync(f))});s.listen(0,'127.0.0.1',()=>ok({url:'http://127.0.0.1:'+s.address().port,fechar:()=>s.close()}))})}
+  r.writeHead(200,{'Content-Type':TIPOS[extname(f)]||'application/octet-stream','Cache-Control':'no-store'});r.end(readFileSync(f))});s.listen(0,'127.0.0.1',()=>ok({url:'http://127.0.0.1:'+s.address().port,trocas,fechar:()=>s.close()}))})}
 export async function abrirChrome(){
   const bin=process.env.CHROME||'google-chrome',dir=mkdtempSync(join(tmpdir(),'lex-chrome-'));
   const proc=spawn(bin,['--headless=new','--remote-debugging-port=0','--user-data-dir='+dir,'--no-first-run','--no-default-browser-check','--disable-extensions','--hide-scrollbars','--force-color-profile=srgb','--disable-dev-shm-usage','about:blank'],{stdio:['ignore','ignore','pipe']});
