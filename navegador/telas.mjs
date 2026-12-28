@@ -140,7 +140,9 @@ async function caminhos(aparelho,modo){
       // O site de teste segue com a versão antiga: a tela avisa e não fica recarregando sem parar.
       await p.js('window._velha=2');await p.ver('Saiu uma versão nova do LEX',9000);await p.espera(1500);exigir(await p.js('window._velha===2'),'não entra em círculo');
     }finally{site.trocas.delete('versao.json')}
-    await p.js('sessionStorage.removeItem("lex_versao_tentada");location.reload()');await p.ate('!window._velha&&document.readyState==="complete"&&!!document.querySelector("#lex-channel-console")',15000,'voltar ao normal');await p.espera(1800);exigir(!await p.js('!!document.querySelector("#lex-versao-nova")'),'sem aviso quando está em dia');await p.ver('Saiu alguma decisão')});
+    // Publicação terminada: o botão busca a cópia nova, sem pedir a senha, e o aviso some.
+    await p.js('window._velha=3');await p.tocar('#lex-versao-nova button','Atualizar');await p.ate('!window._velha&&document.readyState==="complete"&&!!document.querySelector("#lex-channel-console")',15000,'voltar pelo botão');await p.espera(1800);exigir(!await p.js('!!document.querySelector("#lex-versao-nova")||/versao=/.test(location.search)'),'sem aviso e com o endereço limpo quando está em dia');
+    await p.ver('Saiu alguma decisão')});
   await p.espera(200);await foto('6-conversas');await medir(p,onde,'Conversas');
   await passo('abrir uma conversa',async()=>{await p.js('lexSelectChannelContact("whatsapp","5500000000001")');await p.ver('mesmo processo?'.replace('mesmo','meu'));exigir(!srv.ped.some(x=>/mensagens\/enviar|recepcao\/comando/.test(x[1])&&x[0]==='POST'),'nenhuma mensagem enviada')});
   await p.espera(200);await foto('7-conversa-aberta');await medir(p,onde,'conversa aberta');
