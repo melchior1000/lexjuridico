@@ -66,3 +66,9 @@ test('um lote antigo não ocupa as vagas das publicações novas',async()=>{
  await fila({records,agora,sbReq:vazio,resgate,rows:[{djen_id:'999',status:'casada',texto:'Texto normal'}],desde:'2026-12-17',enviar:async(_,q)=>{vistos.push(q.ids[0]);return true}});
  assert.ok(vistos.includes('999'));assert.equal(vistos.length,12);
 });
+test('migração preserva recibo próprio do fluxo anterior e entrega o que só teve resumo',async()=>{
+ const records=banco(),vistos=[];
+ records.dados.set('lex_avisos_publicacao',{itens:{1:{propria:agora.toISOString()},2:{avisada:agora.toISOString()}}});
+ await fila({records,agora,sbReq:vazio,resgate:[{id:'1'},{id:'2'}],rows:[],desde:'2026-12-17',enviar:async(_,q)=>{vistos.push(q.ids[0]);return true}});
+ assert.deepEqual(vistos,['2']);
+});
