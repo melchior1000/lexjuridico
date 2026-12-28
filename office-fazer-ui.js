@@ -42,7 +42,7 @@ function explicar(l){
   const partes=[l.resumo,l.destino&&'Destinatário indicado — '+l.destino,l.prazo&&'Prazo no trecho — '+l.prazo,
     l.outras&&'Há outros trechos relevantes. Leia a íntegra.',l.atraso>1&&'Entrada no LEX '+l.atraso+' dias após a disponibilização. Confira nos autos.'];
   return '<div class="lex-fz-resumo"><b>Leitura preliminar</b>'+partes.filter(Boolean).map(t=>'<p>'+esc(t)+'</p>').join('')+
-    (l.fonte?'<details><summary>Trecho da publicação</summary><p>'+esc(l.fonte)+'</p></details>':'')+'</div>';
+    (l.fonte?'<details><summary style="min-height:48px;line-height:48px;cursor:pointer">Trecho da publicação</summary><p>'+esc(l.fonte)+'</p></details>':'')+'</div>';
 }
 function cartao(x){
   const [ac,rot]=acaoPrincipal(x),k=esc(x.k),avisos=[x.outro_passou&&'Outro prazo do mesmo texto era '+br(x.outro_passou)+': confira se foi cumprido',x.varios&&!x.outro_passou&&'Há mais de um prazo no texto',x.outra_parte&&'O prazo parece ser da outra parte',x.ids.length>1&&n(x.ids.length,'publicação','publicações')+' neste processo'].filter(Boolean);
