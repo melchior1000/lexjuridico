@@ -9669,7 +9669,7 @@ function corsHeaders(req) {
 // Rate limit no login — max 5 tentativas por IP em 15min
 if(!global._loginAttempts) global._loginAttempts = new Map();
 // Cinco senhas erradas por aparelho em 15 min. Entrada certa zera a conta: antes ela também gastava tentativa.
-function _checkLoginRate(ip) {
+function _checkLoginRate(ip, maximo = 5) {
   const now = Date.now();
   const key = String(ip||'unknown');
   const entry = global._loginAttempts.get(key) || { count:0, first:now };
@@ -9683,7 +9683,7 @@ function _checkLoginRate(ip) {
       if(now - v.first > 15*60*1000) global._loginAttempts.delete(k);
     }
   }
-  return entry.count <= 5;
+  return entry.count <= maximo;
 }
 if(!global._tokensRevogados) global._tokensRevogados = new Set();
 if(!global._sessaoAtividade) global._sessaoAtividade = new Map();
@@ -10049,6 +10049,19 @@ function conferirSenhaLex(informada, armazenada) {
 // x-forwarded-for pode ser forjado pelo cliente. Só a posição gravada pelo
 // último proxy confiável (Render = 1 salto) identifica o IP para o rate limit.
 function _loginCertoLex(ip) { global._loginAttempts?.delete(String(ip||'unknown')); }
+// Pelo repasse (vercel.json: /servidor/api) o servidor só vê o endereço da Vercel; o da pessoa vem num cabeçalho
+// que qualquer um pode escrever. Ele separa um aparelho do outro, e um teto somado para todo o repasse impede
+// que trocar esse valor dê tentativas sem fim. O caminho direto não depende desse teto.
+function _podeTentarEntrarLex(req) {
+  const h = req.headers || {}, env = (typeof process !== 'undefined' && process.env) || {};
+  const dito = env.RENDER && (h['x-vercel-id'] || h['x-vercel-forwarded-for']) ? String(h['x-vercel-forwarded-for'] || h['x-forwarded-for'] || '').split(',')[0].trim().slice(0, 45) : '';
+  const chave = dito ? 'repasse:' + dito : ipClienteLex(req);
+  const pode = _checkLoginRate(chave) && (!dito || _checkLoginRate('repasse', 30));
+  return { pode, acertou() {
+    _loginCertoLex(chave);
+    const total = dito && global._loginAttempts?.get('repasse'); if(total && total.count > 0) total.count--;
+  } };
+}
 // Por que a entrada foi recusada, sem e-mail, senha nem endereço de quem tentou.
 function _loginRecusadoLex(motivo) { console.log('[acesso] entrada recusada:', motivo); }
 function ipClienteLex(req) {
@@ -10969,8 +10982,8 @@ const server = http.createServer(async (req, res) => {
   // ── AUTH ──
   if(url==='/api/login' && req.method==='POST') {
     try {
-      const clientIp = ipClienteLex(req);
-      if(!_checkLoginRate(clientIp)) {
+      const tentativa = _podeTentarEntrarLex(req);
+      if(!tentativa.pode) {
         _loginRecusadoLex('muitas tentativas');
         res.writeHead(429, corsHeaders(req));
         res.end(JSON.stringify({error:'Muitas tentativas. Aguarde 15 minutos.'}));
@@ -10984,7 +10997,7 @@ const server = http.createServer(async (req, res) => {
         if(ehAdminEmail) {
           const senhaAdm = typeof b.senha === 'string' && b.senha ? await obterSenhaValida('admin') : null;
           if(!senhaAdm || !conferirSenhaLex(b.senha, senhaAdm)) { _loginRecusadoLex(senhaAdm ? 'senha do administrador não confere' : 'senha do administrador não carregada'); res.writeHead(401,corsHeaders(req)); res.end(JSON.stringify({error:'E-mail ou senha incorretos'})); return; }
-          _loginCertoLex(clientIp);
+          tentativa.acertou();
           const tokenAdm = gerarToken('admin');
           global._sessaoAtividade.set(tokenAdm, Date.now());
           _registrarTempoUso('admin', 'login', Date.now()).catch(()=>{});
@@ -10994,7 +11007,7 @@ const server = http.createServer(async (req, res) => {
           return;
         }
         if(!conta || !Object.hasOwn(PERMS, conta.papel)) { _loginRecusadoLex('e-mail sem conta ou senha da conta não confere'); res.writeHead(401,corsHeaders(req)); res.end(JSON.stringify({error:'E-mail ou senha incorretos'})); return; }
-        _loginCertoLex(clientIp);
+        tentativa.acertou();
         const tokenConta = gerarToken(conta.papel, conta.id);
         global._sessaoAtividade.set(tokenConta, Date.now());
         const codigoConta = await _codigoSeFaltarLex({ chave:'conta:'+conta.id, tipo:'conta', id:conta.id });
@@ -11024,7 +11037,7 @@ const server = http.createServer(async (req, res) => {
         Promise.resolve().then(()=>salvarSenhaSupabase(b.perfil, b.senha)).catch(()=>{});
       }
       
-      _loginCertoLex(clientIp);
+      tentativa.acertou();
       const token = gerarToken(b.perfil);
       global._sessaoAtividade.set(token, Date.now());
       _registrarTempoUso(b.perfil, 'login', Date.now()).catch(e=>

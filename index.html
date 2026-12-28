@@ -1,10 +1,10 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
-<script src="lex-servidor.js?v=20261226a"></script>
-<script src="lib/workflow.js?v=20261227t"></script>
-<script src="office-ui.js?v=20261227t"></script>
-<link rel="stylesheet" href="office-ui.css?v=20261227t">
+<script src="lex-servidor.js?v=20261228a"></script>
+<script src="lib/workflow.js?v=20261228a"></script>
+<script src="office-ui.js?v=20261228a"></script>
+<link rel="stylesheet" href="office-ui.css?v=20261228a">
   <!-- LEX v2 - Build 2026-04-22 21:20 -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -696,7 +696,7 @@ table{max-width:100%;}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-<script src="lib/calculo-divida.js?v=20261227t"></script>
+<script src="lib/calculo-divida.js?v=20261228a"></script>
 <script>
 // Configura worker do pdf.js apos CDN carregar
 (function(){
@@ -1720,6 +1720,8 @@ let _sseReconectaTimer = null;
 
 function conectarSSE() {
   if (_sseFailed) return; // SSE indisponível neste servidor — usa polling
+  // Pelo caminho reserva não há canal aberto o tempo todo: a tela pergunta de tempos em tempos.
+  if (window.lexLigacao && lexLigacao.reserva) { iniciarVerificacaoPeriodica(); return; }
   if (_sseConn) { try { _sseConn.close(); } catch(e) { console.warn('[Lex] Erro silenciado:', (e && e.message) ? e.message : e); } }
 
   const token = getAuthToken();
@@ -2659,7 +2661,8 @@ async function fazerLogin(){
     erroEl.style.color='#e84545';
     erroEl.textContent=e.name==='AbortError'
       ?'Servidor demorou demais. Tente novamente em 15 segundos (ele está acordando).'
-      :'Não foi possível conectar. Verifique sua internet ou tente em 20 segundos.';
+      :navigator.onLine===false?'Este aparelho está sem internet. Ligue o Wi-Fi ou os dados e toque em Entrar de novo.'
+      :'Não foi possível conectar. Confira a internet e toque em Entrar de novo. Se continuar, abra '+location.host+' no Safari ou no Chrome. Os avisos seguem saindo no Telegram.';
     erroEl.style.display='block';
     document.getElementById('login-senha').focus();
   }finally{

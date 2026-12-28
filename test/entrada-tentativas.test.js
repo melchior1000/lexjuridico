@@ -34,3 +34,14 @@ test('fora do Render, cf-connecting-ip mandado por qualquer um não é aceito',(
   assert.equal(ip({}),'203.0.113.9');assert.equal(ip({RENDER:'true',LEX_TRUSTED_PROXY_HOPS:'1'}),'203.0.113.9');
   assert.equal(ip({RENDER:'true'}),'6.6.6.6','no Render quem escreve esse valor é a Cloudflare');
 });
+const peloRepasse=(ip,cf='198.51.100.200')=>({'x-vercel-id':'gru1::abc','x-vercel-forwarded-for':ip,'cf-connecting-ip':cf,'x-forwarded-for':ip+', '+cf+', 10.0.0.7'});
+test('pelo repasse, um aparelho que erra não trava o outro, e trocar o cabeçalho não dá tentativas sem fim',async()=>{
+  const {app}=montar(),ir=(senha,h)=>app.request('/api/login',null,{email:'dono@ex.com',senha},'POST',h);
+  for(let i=0;i<5;i++)assert.equal((await ir('errada',peloRepasse('203.0.113.9'))).status,401);
+  assert.equal((await ir('certa',peloRepasse('203.0.113.9'))).status,429);
+  assert.equal((await ir('certa',peloRepasse('198.51.100.4'))).status,200);
+  for(let i=0;i<8;i++)assert.equal((await ir('certa',peloRepasse('198.51.100.5'))).status,200,'acertar não gasta o teto');
+  let recusas=0;for(let i=0;i<60;i++)if((await ir('errada',peloRepasse('10.1.1.'+i))).status===401)recusas++;
+  assert.equal(recusas,25,'5 + 25 = teto de 30 erros somados');
+  assert.equal((await ir('certa',{'cf-connecting-ip':'192.0.2.77'})).status,200,'o caminho direto segue aberto');
+});
