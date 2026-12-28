@@ -1066,7 +1066,7 @@ const mesaTelegram=require('./lib/mesa-telegram').createMesa({
   iaLigada:()=>_iaLigada(),motivoSemIA:()=>process.env.LEX_AI_NO_CREDIT!=='1'&&!aiAvailable()?'a IA não está ligada neste servidor':null,aoErroIA:e=>creditGuard.registrarErro(e),
   oabs:()=>(lexOab.get()||[]).map(o=>String(o.oab||'')+String(o.uf||'')),
   exigencias:new Proxy({},{get:(_,area)=>typeof EXIGENCIAS_POR_CASO==='undefined'?undefined:EXIGENCIAS_POR_CASO[area]}),
-  enviar:(ctx,texto,pergunta)=>_enviarMesa(ctx,texto,pergunta),
+  enviar:async(ctx,texto,pergunta)=>{const id=await _enviarMesa(ctx,texto,pergunta);if(id&&ctx.retomadaApp)ctx.retomadaApp.respondeu=true;return id},
   enviarArquivo:(ctx,buf,nome)=>envArq(buf,nome,ctx,/\.docx$/i.test(nome)?'application/vnd.openxmlformats-officedocument.wordprocessingml.document':'application/octet-stream'),
   baixar:async id=>{
     if(!String(id).startsWith('wa:'))return baixarTelegram(id);
@@ -1099,7 +1099,7 @@ async function _enviarMesa(ctx,texto,pergunta){
       const pay={chat_id:ctx.chatId,text:String(texto).slice(0,4000),reply_markup:botoes};if(ctx.threadId)pay.message_thread_id=ctx.threadId;
       const r=await requestJson('https://api.telegram.org/bot'+TK+'/sendMessage',{method:'POST',data:pay});
       if(r?.ok===true&&Number.isSafeInteger(r.result?.message_id)){
-        if(String(ctx.chatId)===String(CHAT_ID)&&typeof _naConversa==='function')_naConversa({canal:'telegram',de:'lex',id:'tg:'+r.result.message_id,texto:pay.text+'\n\n'+pergunta.opcoes.map(o=>'• '+o.r).join('\n')});
+        if(String(ctx.chatId)===String(CHAT_ID)&&typeof _naConversa==='function')_naConversa({canal:'telegram',de:'lex',topico:ctx.threadId,id:'tg:'+r.result.message_id,texto:pay.text+'\n\n'+pergunta.opcoes.map(o=>'• '+o.r).join('\n')});
         if(String(ctx.chatId)===String(CHAT_ID)){try{await _encerrarPreviasPorOutroAssunto(texto,'telegram')}catch(_){/* envio confirmado */}}
         return r.result.message_id;
       }
@@ -1219,6 +1219,12 @@ require('./lib/integration-status').setOperatorOutboundHook((texto)=>{_naConvers
 // A conversa do titular com o LEX, os dois lados, guardada para a tela Conversas (lib/conversa-titular.js).
 const conversaTitular=require('./lib/conversa-titular').criarConversa({records:recordStore,log:m=>console.warn(m),
   antigas:async canal=>canal==='telegram'&&/^\d+$/.test(String(CHAT_ID||''))?require('./lib/conversa-titular').daRecepcao((await recordStore.read('lex_recepcao_telegram_'+CHAT_ID))?.value):[]});
+// O titular continua pelo app a conversa do Telegram, em aparelho ligado por um código que só ele recebe.
+const turnoTitular=require('./lib/turno-conversa').criarTurno();
+const retomadaApp=require('./lib/retomada-app').criarRetomada({records:recordStore,conversa:conversaTitular,turno:turnoTitular,chatId:()=>CHAT_ID,
+  mandarCodigo:c=>_direto(null,'Código para ligar o seu aparelho no LEX: '+c+'\n\nVale por 10 minutos. Com ele, dá para escrever por aqui pelo app. Se não foi você que pediu, não passe a ninguém e troque a senha do LEX.'),
+  continuar:(ctx,texto)=>continuarPeloApp(ctx,texto),abertas:id=>mesaTelegram.perguntas.abertas('telegram:'+id),
+  esperandoSim:async id=>{for(const[k,m]of Object.entries(MEMORIA))if(k.startsWith(id+'_')&&m.lexPropostaPendente)return true;return andamentoConversa.temJanela('telegram:'+id)}});
 function _naConversa(m){try{return conversaTitular.registrar(m)}catch(_){return false}}
 function _titularDisse(canal,dado){const C=require('./lib/conversa-titular');try{return _naConversa(canal==='whatsapp'?C.doWhatsapp(dado):C.doTelegram(dado))}catch(_){return false}}
 // "Oi, está aí?" tem resposta pronta, sem IA e sem falar de crédito (lib/cumprimento.js).
@@ -1708,7 +1714,7 @@ async function envTelegram(texto, tId, chatId, opts) {
     const ok = r?.ok === true && Number.isSafeInteger(r.result?.message_id);
     // Motivo da recusa no registro (antes a falha era muda e não dava para saber por que parou).
     if(!ok) console.warn('[Telegram] envio recusado: '+String(r?.description||r?.error_code||'sem confirmação').slice(0,160));
-    if(ok && String(chatId||CHAT_ID)===String(CHAT_ID) && typeof _naConversa==='function') _naConversa({canal:'telegram',de:'lex',id:'tg:'+r.result.message_id,texto:pay.text});
+    if(ok && String(chatId||CHAT_ID)===String(CHAT_ID) && typeof _naConversa==='function') _naConversa({canal:'telegram',de:'lex',topico:tId,id:'tg:'+r.result.message_id,texto:pay.text});
     // Falha ao fechar a prévia nunca muda o resultado do envio (que já aconteceu).
     // Outra mensagem do LEX por cima da pergunta: "1" ou "sim" escrito depois não responde à pergunta de antes.
     if(ok && !daMesa && typeof mesaTelegram!=='undefined') mesaTelegram.outroAssunto({canal:'telegram',chatId:String(chatId||CHAT_ID)});
@@ -1732,7 +1738,7 @@ async function envTelegramArq(buf, nome, tId, chatId) {
       headers:{'Content-Type':'multipart/form-data; boundary='+bound}
     });
     const foi=result?.ok === true && Number.isSafeInteger(result.result?.message_id);
-    if(foi && String(cId)===String(CHAT_ID) && typeof _naConversa==='function') _naConversa({canal:'telegram',de:'lex',id:'tg:'+result.result.message_id,arquivo:{nome:nome||n,tipo:'documento'}});
+    if(foi && String(cId)===String(CHAT_ID) && typeof _naConversa==='function') _naConversa({canal:'telegram',de:'lex',topico:tId,id:'tg:'+result.result.message_id,arquivo:{nome:nome||n,tipo:'documento'}});
     return foi;
   } catch(e) { console.warn('[Telegram] envio do arquivo nao confirmado'); return false; }
 }
@@ -1800,6 +1806,7 @@ async function env(texto, ctx) {
   const enviado = ctx.canal === 'whatsapp'
     ? await envWhatsApp(texto, ctx.numero)
     : await envTelegram(texto, ctx.threadId, ctx.chatId);
+  if(ctx.retomadaApp&&enviado===true)ctx.retomadaApp.respondeu=true;
   if(enviado === true) {
     try { _registrarMsgCentral(ctx.canal||'telegram', 'saida', ctx.chatId||ctx.numero||'?', 'Lex', String(texto||'').substring(0,300)); } catch(e){}
   }
@@ -9583,6 +9590,25 @@ async function _persistirProcessosCache() {
   }
 }
 
+// Mensagem que o titular escreveu no app, em aparelho ligado por ele (lib/retomada-app.js): aparece no
+// Telegram dele, no mesmo assunto, e segue o mesmo caminho de uma mensagem escrita lá.
+async function continuarPeloApp(ctx,texto){
+  if(!TK||!CHAT_ID||ctx.chatId!==String(CHAT_ID)||ctx.tipoChat!=='private')return 'nao_saiu';
+  if(!await _direto(ctx.threadId,'Você, pelo app: '+texto))return 'nao_saiu';
+  ctx.retomadaApp={respondeu:false};
+  const oi=_cumprimento(texto);
+  if(oi)await env(oi,ctx);else await processarMensagem(ctx,{texto});
+  return ctx.retomadaApp.respondeu?'respondeu':'sem_resposta';
+}
+// Vai ao Telegram do titular sem entrar no registro da conversa: a cópia do que ele escreveu no app e o
+// código que liga o aparelho (se ficasse no registro, quem abrisse Conversas leria o código).
+async function _direto(threadId,texto){
+  try{
+    const data={chat_id:CHAT_ID,text:texto};if(threadId)data.message_thread_id=threadId;
+    const r=await requestJson('https://api.telegram.org/bot'+TK+'/sendMessage',{method:'POST',data});
+    return r?.ok===true&&Number.isSafeInteger(r.result?.message_id);
+  }catch{return false}
+}
 async function adapterTelegram(msg) {
   if(msg.callback_query) return _botaoTelegram(msg.callback_query);
   const chatId = String(msg.chat.id);
@@ -9651,7 +9677,8 @@ async function adapterTelegram(msg) {
     return env('Nenhuma orientação pendente de autorização.', ctx);
   }
   
-  return processarMensagem(ctx, {texto: textoTg, respondeA: msg.reply_to_message?.message_id||null});
+  const seguir=()=>processarMensagem(ctx, {texto: textoTg, respondeA: msg.reply_to_message?.message_id||null});
+  return typeof turnoTitular==='function'?turnoTitular(seguir):seguir();
 }
 // Toque num botão do LEX. Só o titular, na conversa privada dele.
 async function _botaoTelegram(cb) {
@@ -11137,6 +11164,7 @@ const server = http.createServer(async (req, res) => {
   if(url.startsWith('/api/escritorio')||url.startsWith('/api/tarefas')||url==='/api/trabalho'||url==='/api/entrada-processual') {
     await officeRoutes(req,res,{headers:CORS,authenticate:r=>validarToken(getToken(r)),records:recordStore,copias:typeof copiaCarteira==='undefined'?null:copiaCarteira,pje:typeof pjeMonitor==='undefined'?null:pjeMonitor,oab:typeof lexOab==='undefined'?null:lexOab,
       escritorio:()=>escritorioParaDocumentos(),exigencias:new Proxy({},{get:(_,area)=>EXIGENCIAS_POR_CASO[area]}),engine:taskEngine,processStore,body:lerBody,docx:_gerarDocxBufferPeca,carteiraImport:typeof carteiraImport==='undefined'?null:carteiraImport,aiAvailable,channelOutbox:typeof channelOutbox==='undefined'?null:channelOutbox,onTaskResult:(n,t)=>_entregarTarefa(n,t),
+      retomada:typeof retomadaApp==='undefined'?null:retomadaApp,
       conversa:typeof conversaTitular==='undefined'?null:conversaTitular,titularTelegram:()=>typeof CHAT_ID==='undefined'?'':CHAT_ID,
       conta:r=>{const id=contaDoToken(getToken(r));return id?{id,nome:equipeLex.nome(id)||id}:null},
       setOffice:o=>{officeProfile=o;ESCRITORIO={...ESCRITORIO,...o};officeIdentity.setOfficeProfile(ESCRITORIO);},log:msg=>console.warn('[Tarefa]',msg)});

@@ -1,5 +1,6 @@
 /* LEX — a conversa do titular com o LEX (Telegram e WhatsApp) dentro da tela Conversas, os dois lados.
- * Atualiza sozinha enquanto está aberta. Só leitura: escrever continua no aplicativo ou em "Falar aqui". */
+ * Atualiza sozinha enquanto está aberta. No aparelho que o
+ * titular ligou com o código do Telegram, dá para escrever por aqui a mesma conversa (lib/retomada-app.js). */
 (function(){
 'use strict';
 const w=window,$=s=>document.querySelector(s);
@@ -28,7 +29,7 @@ async function lerLista(){
   if(lista&&JSON.stringify(d.canais)!==JSON.stringify(lista.canais)){lista.canais=d.canais;desenharLista()}
 }
 w.lexMinhas=async function(canal){
-  fechar();lista=null;if(!admin())return;
+  fechar();lista=null;ligar();if(!admin())return;
   lista={canal,canais:null,ligado:null};
   const minha=lista;ligar();
   try{await lerLista()}catch{const el=$('#lex-minhas');if(el&&lista===minha)el.innerHTML='<p class="lex-vazio">Não consegui ler a sua conversa com o LEX agora. A tela tenta de novo sozinha.</p>'}
@@ -39,15 +40,58 @@ function mensagensHtml(ms){
   let ultimo='';
   return ms.map(m=>{
     const d=diaDito(m.em),sep=d!==ultimo?'<div class="lex-dia"><span>'+esc(d)+'</span></div>':'';ultimo=d;
-    return sep+'<div class="lex-channel-bubble '+(m.de==='titular'?'out':'in')+'"><small>'+(m.de==='titular'?'Você':'LEX')+'</small>'+(m.arquivo?'<div class="lex-anexo-msg">'+ico('peticao',18)+'<span>'+esc(m.arquivo.nome)+'</span></div>':'')+(m.texto?'<p>'+esc(m.texto)+'</p>':'')+'<time>'+esc(hora(m.em))+'</time></div>';
+    return sep+'<div class="lex-channel-bubble '+(m.de==='titular'?'out':'in')+'"><small>'+(m.origem==='app'?'Você, pelo app':m.de==='titular'?'Você':'LEX')+'</small>'+(m.arquivo?'<div class="lex-anexo-msg">'+ico('peticao',18)+'<span>'+esc(m.arquivo.nome)+'</span></div>':'')+(m.texto?'<p>'+esc(m.texto)+'</p>':'')+'<time>'+esc(hora(m.em))+'</time></div>';
   }).join('');
+}
+// Este aparelho está ligado ao Telegram do titular? null: ainda não sei.
+const GUARDA='lex_aparelho_titular',ROTA='/api/escritorio/conversa/';
+const chave=()=>{try{return localStorage.getItem(GUARDA)||''}catch{return''}};
+const aparelho=(acao,mais={})=>w.lexApi(ROTA+'aparelho',{method:'POST',body:JSON.stringify({acao,...mais})});
+let ligado=null;
+async function conferirAparelho(){
+  if(ligado!==null)return;
+  if(!chave()){ligado=false;return}
+  try{ligado=(await aparelho('conferir',{chave:chave()})).ligado===true}catch{return}
+  rodape();
+}
+const aviso=(f,t)=>{const x=f.querySelector('[role=status]');if(x)x.textContent=t};
+function formLigar(){
+  const f=document.createElement('form');f.className='lex-minha-form';
+  f.innerHTML='<p>Para escrever por aqui, ligue este aparelho uma vez. Mandei um código de seis números para o seu Telegram.</p><div><input inputmode="numeric" autocomplete="one-time-code" maxlength="6" required aria-label="Código que chegou no Telegram" placeholder="Código"><button type="submit" class="lex-btn principal">Ligar</button></div><small role="status"></small>';
+  f.onsubmit=async ev=>{
+    ev.preventDefault();const b=f.querySelector('button');if(b.disabled)return;b.disabled=true;
+    try{const d=await aparelho('ligar',{codigo:f.querySelector('input').value});try{localStorage.setItem(GUARDA,d.chave)}catch{}ligado=true;f.remove();rodape()}
+    catch(e){aviso(f,e.message||'Não consegui ligar agora.');b.disabled=false}
+  };
+  return f;
+}
+function formEscrever(eu){
+  const f=document.createElement('form');f.className='lex-minha-form';
+  f.innerHTML='<div><textarea rows="2" maxlength="3000" required aria-label="Escrever ao LEX" placeholder="Escreva ao LEX"></textarea><button type="submit" class="lex-btn principal">Enviar</button></div><small role="status">Aparece também no seu Telegram. Autorizações valem só lá.</small>';
+  const campo=f.querySelector('textarea'),b=f.querySelector('button');
+  f.onsubmit=async ev=>{
+    ev.preventDefault();const texto=campo.value.trim();if(b.disabled||!texto||aberta!==eu)return;
+    const ultimo=eu.paginas.at(-1)?.mensagens.at(-1)?.id;
+    if(!ultimo||eu.falha){aviso(f,'Espere a conversa carregar.');return}
+    b.disabled=campo.disabled=true;aviso(f,'Enviando…');
+    try{
+      const d=await w.lexApi(ROTA+'continuar',{method:'POST',body:JSON.stringify({texto,ultimo,chave:chave(),request_id:w.crypto.randomUUID()}),timeoutMs:90000});
+      campo.value='';aviso(f,d.respondeu?'':'O LEX recebeu. Se houver resposta, ela aparece aqui.');
+    }catch(e){aviso(f,e.message||'Não consegui confirmar. Confira no Telegram antes de repetir.');if(e.status===403){ligado=false;try{localStorage.removeItem(GUARDA)}catch{}}}
+    finally{b.disabled=campo.disabled=false;parado=0;eu.versao='';if(aberta===eu)await tique()} // sem versão: relê e desce até o que acabou de ser dito
+  };
+  return f;
 }
 function rodape(){
   const pe=$('.lex-minha-pe');if(!pe||!aberta)return;
-  const t=lista?.bot,url=aberta.canal==='telegram'?w.lexEnderecoTelegram?.(t):'';
-  pe.innerHTML=(aberta.falha?'<p role="status">Sem ligação com o LEX agora. A tela tenta de novo sozinha.</p>':aberta.canal==='telegram'&&t?.lendo===false?'<p role="status">A leitura do Telegram está parada agora.</p>':lista?.ligado?.[aberta.canal]===false?'<p role="status">O '+NOME[aberta.canal]+' está desligado. Mensagem nova não chega por ele.</p>':'')
-    +'<div>'+(url?'<a class="lex-btn principal" target="_blank" rel="noopener" href="'+esc(url)+'">Abrir no Telegram</a>':'')+'<button type="button" class="lex-btn" onclick="lexChat(\'\')">Falar aqui</button></div>';
+  const eu=aberta,t=lista?.bot,tg=eu.canal==='telegram',url=tg?w.lexEnderecoTelegram?.(t):'',form=pe.querySelector('form');
+  form?.remove(); // o que está escrito nele não se perde: volta abaixo
+  pe.innerHTML=(eu.falha?'<p role="status">Sem ligação com o LEX agora. A tela tenta de novo sozinha.</p>':tg&&t?.lendo===false?'<p role="status">A leitura do Telegram está parada agora.</p>':lista?.ligado?.[eu.canal]===false?'<p role="status">O '+NOME[eu.canal]+' está desligado. Mensagem nova não chega por ele.</p>':'')
+    +'<div>'+(url?'<a class="lex-btn principal" target="_blank" rel="noopener" href="'+esc(url)+'">Abrir no Telegram</a>':'')+(tg&&ligado===false&&!form?'<button type="button" class="lex-btn" data-ligar>Escrever por aqui</button>':'')+(tg&&ligado!==null?'':'<button type="button" class="lex-btn" onclick="lexChat(\'\')">Falar aqui</button>')+'</div>';
+  if(form)pe.prepend(form);else if(tg&&ligado)pe.prepend(formEscrever(eu));
   const a=pe.querySelector('a');if(a)a.onclick=ev=>w.lexAbrirTelegram?w.lexAbrirTelegram(ev,t.bot):true;
+  const l=pe.querySelector('[data-ligar]');
+  if(l)l.onclick=async()=>{l.disabled=true;let e='';try{await aparelho('codigo')}catch(x){if(x.status!==429){l.disabled=false;l.textContent=x.message||'Tentar de novo';return}e=x.message}l.remove();const f=formLigar();if(e)aviso(f,e);pe.prepend(f);f.querySelector('input').focus?.()};
 }
 function desenhar({fim=false}={}){
   const box=$('#lex-minha-mensagens');if(!box||!aberta)return;
@@ -64,7 +108,7 @@ w.lexAbrirMinha=async function(canal){
   $('#lex-channel-console')?.classList.add('has-open-chat');
   const eu=aberta={canal,paginas:[],versao:'',anterior:null,falha:false};parado=0;desenharLista();
   chat.innerHTML='<header class="lex-channel-chat-head"><button class="lex-channel-back" onclick="lexCloseChannelContact()" aria-label="Voltar às conversas">'+ico('voltar',20)+'</button><span class="lex-channel-avatar">'+ico(canal,19)+'</span><div><strong>Você e o LEX</strong><small>'+NOME[canal]+'</small></div></header><div class="lex-channel-messages" id="lex-minha-mensagens"><p class="lex-vazio">Lendo a conversa…</p></div><div class="lex-minha-pe"></div>';
-  rodape();w.lexRolagem?.(0);
+  rodape();w.lexRolagem?.(0);if(canal==='telegram')conferirAparelho().then(()=>{if(aberta===eu&&ligado===false&&!$('.lex-minha-pe [data-ligar]'))rodape()});
   try{const d=await pedir(canal);if(aberta!==eu)return;receber(d,true)}
   catch(e){if(aberta!==eu)return;const box=$('#lex-minha-mensagens');if(box)box.innerHTML='<p class="lex-vazio">Não consegui ler a conversa agora. A tela tenta de novo sozinha.</p>'}
 };
@@ -103,6 +147,7 @@ async function tique(){
         if(aberta===eu&&antes!==eu.falha)rodape();
       }
     }
+    if(!aberta&&volta%2===0)await w.lexRelerCliente?.();
     if(lista&&volta%2===0)await lerLista().catch(()=>{});
     if(volta%15===0&&!aberta)await w.lexAtualizarClientes?.();
   }finally{ocupado=false}
