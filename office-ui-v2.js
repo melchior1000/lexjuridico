@@ -155,14 +155,21 @@ function deadlineTruthMap(){const m=new Map();for(const x of deadlineServerState
 // Mantida pelo contrato de prazos (test/commercial-ui-corrections); usada por trustedDeadline().
 function deadlineConfirmed(p){return deadlineTruthMap().has(String(p?.id))}
 function deadlineItems(){const trusted=deadlineTruthMap();return procs().flatMap(p=>{const ts=trusted.get(String(p.id));if(ts&&ts.length)return ts.map(t=>{const d=Number(t.days_to_due);return{p,d:Number.isFinite(d)?d:9999,confirmed:true,due:t.prazo||null,djen:t.djen_id_origem||null}});return[{p,d:days(p),confirmed:false,due:null}]}).filter(x=>x.d<9999).sort((a,b)=>a.d-b.d)}
-function deadlineBuckets(all=deadlineItems()){return{revisar:all.filter(x=>!x.confirmed),vencidos:all.filter(x=>x.confirmed&&x.d<0),hoje:all.filter(x=>x.confirmed&&x.d===0),dias7:all.filter(x=>x.confirmed&&x.d>0&&x.d<=7),todos:all}}
-function deadlineVisible(all=deadlineItems()){const b=deadlineBuckets(all);return prazoTab==='revisar'?b.revisar:prazoTab==='vencidos'?b.vencidos:prazoTab==='hoje'?b.hoje:prazoTab==='7dias'?b.dias7:b.todos}
+// Prazo estimado: o que saiu no Diário e ninguém confirmou. Entra na mesma lista, pela data mais cedo e com o rótulo.
+let prazoEstimados=null;
+function estimadoItens(){const e=prazoEstimados;if(!e)return[];const item=(x,d)=>({p:{id:x.processo_id,nome:x.processo||x.numero||'Processo a conferir',numero:x.numero,tribunal:x.tribunal},d,confirmed:false,estimado:true,due:x.quando,djen:x.djen_id,saiu:x.saiu,dias:x.dias,semTexto:x.sem_texto});
+  return[...(e.sem_texto||[]).map(x=>item(x,-1e6)),...(e.estimados||[]).map(x=>item(x,Number(x.falta)))]}
+function prazosDaTela(){return[...deadlineItems(),...estimadoItens()].sort((a,b)=>a.d-b.d)}
+function deadlineBuckets(all=deadlineItems()){return{estimados:all.filter(x=>x.estimado),revisar:all.filter(x=>!x.confirmed&&!x.estimado),vencidos:all.filter(x=>x.confirmed&&x.d<0),hoje:all.filter(x=>(x.confirmed||x.estimado)&&x.d===0),dias7:all.filter(x=>(x.confirmed||x.estimado)&&x.d>0&&x.d<=7),todos:all}}
+function deadlineVisible(all=prazosDaTela()){const b=deadlineBuckets(all);return prazoTab==='estimados'?b.estimados:prazoTab==='revisar'?b.revisar:prazoTab==='vencidos'?b.vencidos:prazoTab==='hoje'?b.hoje:prazoTab==='7dias'?b.dias7:b.todos}
 const prazoAchado=x=>{const q=simples(prazoQuery);return!q||simples([x.p.nome,x.p.nome_oficial,x.p.cliente,x.p.partes,x.p.numero,x.djen].join(' ')).includes(q)||(/\d{4,}/.test(q)&&String(x.p.numero||'').replace(/\D/g,'').includes(q.replace(/\D/g,'')))};
 function simples(t){return String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim()}
 function prazoListaHtml(){const page=pageSlice(deadlineVisible().filter(prazoAchado),prazoPage,DEADLINE_PAGE_SIZE);prazoPage=page.page;
   return '<div class="lex-timeline">'+deadlineRows(page.items,prazoQuery?'Nenhum prazo com “'+prazoQuery+'” nesta aba.':undefined)+'</div>'+pagerHtml(page,'lexSetPrazoPage',['prazo','prazos'])}
-function deadlineEmptyMessage(){return prazoTab==='revisar'?'Nenhum prazo esperando conferência.':prazoTab==='vencidos'?'Nenhum prazo confirmado está vencido.':prazoTab==='hoje'?'Nenhum prazo confirmado vence hoje.':prazoTab==='7dias'?'Nenhum prazo confirmado vence nos próximos 7 dias.':'Nenhum prazo cadastrado.'}
-function deadlineRows(list,emptyMessage=deadlineEmptyMessage()){return list.map(x=>{const legacy=!x.confirmed,br=v=>{const m=String(v||'').match(/^(\d{4})-(\d{2})-(\d{2})/);return m?m[3]+'/'+m[2]+'/'+m[1]:String(v||'')},data=br(x.due||x.p.prazoReal||x.p.prazo||''),
+function deadlineEmptyMessage(){return prazoTab==='estimados'?'Nenhuma publicação com data estimada esperando você.':prazoTab==='revisar'?'Nenhum prazo esperando conferência.':prazoTab==='vencidos'?'Nenhum prazo confirmado está vencido.':prazoTab==='hoje'?'Nenhum prazo vence hoje.':prazoTab==='7dias'?'Nenhum prazo vence nos próximos 7 dias.':'Nenhum prazo cadastrado.'}
+function estimadoRow(x){const br=v=>diarioData(v).slice(0,5),id=diarioId(x.djen);
+  return'<button class="lex-pz" onclick="'+(id?'lexPubAbrir(\''+id+'\')':'lexPublicacoes()')+'"><span class="dia">'+esc(x.semTexto?'sem data':br(x.due))+'</span><span class="ato">'+esc(x.p.nome)+'</span><span class="caso">'+esc([x.p.numero,x.p.tribunal,'saiu em '+br(x.saiu),x.semTexto?'sem o texto no Diário: abra os autos':x.dias?x.dias+' dias':null].filter(Boolean).join(' · '))+'</span><span class="lex-resta perto">'+(x.semTexto?'abrir autos':'estimado, '+(x.d===0?'hoje':x.d===1?'falta 1 dia':'faltam '+x.d+' dias'))+'</span></button>'}
+function deadlineRows(list,emptyMessage=deadlineEmptyMessage()){return list.map(x=>{if(x.estimado)return estimadoRow(x);const legacy=!x.confirmed,br=v=>{const m=String(v||'').match(/^(\d{4})-(\d{2})-(\d{2})/);return m?m[3]+'/'+m[2]+'/'+m[1]:String(v||'')},data=br(x.due||x.p.prazoReal||x.p.prazo||''),
   resta=legacy?'<span class="lex-resta perto">a conferir</span>':x.d<0?'<span class="lex-vencido">vencido</span>':x.d===0?'<span class="lex-resta perto">hoje</span>':'<span class="lex-resta'+(x.d<=2?' perto':'')+'">'+(x.d===1?'falta 1 dia':'faltam '+x.d+' dias')+'</span>',
   meta=legacy?'Anotado no LEX, ainda não conferido no tribunal':[x.p.numero,x.p.tribunal,x.djen?'intimação nº '+x.djen:null].filter(Boolean).join(' · ');
   return'<button class="lex-pz" onclick="lexOpenProc(\''+esc(String(x.p.id))+'\')"><span class="dia">'+esc(data.slice(0,5)||'sem data')+'</span><span class="ato">'+esc(x.p.nome||x.p.numero||'Processo')+'</span><span class="caso">'+esc(meta)+'</span>'+resta+'</button>'}).join('')||'<p class="lex-vazio">'+esc(emptyMessage)+'</p>'}
@@ -354,6 +361,15 @@ let diarioResumo=null,diarioLista=[];
 function diarioData(ymd){const m=String(ymd||'').match(/^(\d{4})-(\d{2})-(\d{2})/);return m?m[3]+'/'+m[2]+'/'+m[1]:'—'}
 // O número vai dentro de onclick="...('nº')": só letras, números, - e _ (o resto não gera botão).
 function diarioId(v){const s=String(v??'');return /^[A-Za-z0-9_-]{1,40}$/.test(s)?s:null}
+function linkDoTribunal(i){return/^https:\/\/[a-z0-9.-]+\.jus\.br\//i.test(i.link_oficial||'')?'<a class="lex-diario-segura" target="_blank" rel="noopener noreferrer" href="'+esc(i.link_oficial)+'">Abrir no tribunal</a>':''}
+// O caminho da publicação: quando saiu, quando o LEX leu, quando o aviso foi aceito pelo Telegram, quem abriu e quem conferiu.
+function diarioHoras(i){
+  if(!i.lida_em)return'';const c=i.controle||{},por=x=>x?' por '+esc(x):'',l=['LEX leu em '+pubHora(i.lida_em)+(i.atraso_dias>1?(i.atrasada?', <span class="lex-vencido">':', <span>')+Number(i.atraso_dias)+' dias depois de sair</span>':'')];
+  l.push(c.propria?'aviso próprio enviado em '+pubHora(c.propria):c.avisada?'avisada num resumo em '+pubHora(c.avisada):'sem registro de aviso');
+  if(c.aberta)l.push('aberta em '+pubHora(c.aberta)+por(c.aberta_por));
+  l.push(c.conferida?'conferida em '+pubHora(c.conferida)+por(c.conferida_por):'<b>falta conferir</b>');
+  return'<small>'+l.join(' · ')+'</small>';
+}
 function diarioCard(i){
   const orfa=i.situacao==='processo_nao_cadastrado',naoLigada=i.situacao==='a_conferir',id=diarioId(i.djen_id),aTratar=!i.tratamento&&(orfa||naoLigada||i.situacao==='prazo_a_confirmar');
   const quem=i.processo||(orfa?'Processo não cadastrado':naoLigada?'Processo a conferir':'Processo');
@@ -361,12 +377,12 @@ function diarioCard(i){
   const passou=i.dias_ate_prazo_proposto<0;
   // O que o LEX não calcula (hora, ordem imediata, data marcada, em dobro) vem antes da data proposta.
   const alerta=aTratar&&i.alerta_texto?'<p class="lex-diario-alerta" role="note">'+esc(i.alerta_texto)+'</p>':'';
-  const prazo=!aTratar?'':i.prazo_proposto
+  const prazo=!aTratar?'':i.prazo_proposto&&i.conferir_portal?'<div class="lex-pub-prazo"><span>Conferir no processo: o texto fala em intimação pessoal ou pelo sistema, e o prazo pode contar de outro dia. Só pelo Diário seria '+diarioData(i.prazo_proposto)+'.</span></div>':i.prazo_proposto
     ?'<div class="lex-pub-prazo"><span>'+(i.dias_prazo?i.dias_prazo+' dias, ':'')+(passou?'venceu em':i.dias_ate_prazo_proposto===0?'vence hoje':'vence em')+'</span><b>'+diarioData(i.prazo_proposto)+(passou?' <em class="lex-vencido">vencido</em>':'')+'</b>'
       +(i.prazo_seguro?'<span>Data segura: '+diarioData(i.prazo_seguro)+', sem contar as suspensões do tribunal</span>':'')+'<span>Proposta do LEX. Confira no texto.</span></div>'
     :i.prazos_no_texto?.length?'<div class="lex-pub-prazo"><span>O texto fala em '+i.prazos_no_texto.map(Number).join(', ').replace(/, (\d+)$/,' e $1')+' dias. '+(i.depende_de_outro_ato?'Parece começar só depois de outro ato. Leia e confira.':'Leia e veja qual é o seu.')+'</span></div>'
     :alerta?'':'<div class="lex-pub-prazo"><span>O LEX não achou prazo no texto. Leia e informe a data.</span></div>';
-  const feito=i.tratamento?esc(i.tratamento.descricao||'Tratada')+' em '+diarioData(String(i.tratamento.em||'').slice(0,10)):i.situacao==='prazo_confirmado'?'Prazo confirmado':i.situacao==='cancelada'?'Cancelada no Diário':'';
+  const feito=i.tratamento?esc(i.tratamento.descricao||'Tratada')+' em '+diarioData(String(i.tratamento.em||'').slice(0,10)):i.situacao==='prazo_confirmado'?'Prazo confirmado':i.situacao==='cancelada'?'Cancelada no Diário':i.situacao==='guardada'?'Publicação antiga, guardada sem pedir ação. Na dúvida, confira nos autos.':'';
   const conta=i.prazo_proposto&&i.dias_prazo&&['cpc','clt'].includes(i.regime)?'<button type="button" class="ghost" onclick="lexDiarioConta(\''+id+'\')">Ver a conta</button>':'';
   const botoes=!aTratar?'<span class="lex-pub-prazo">'+feito+'</span>':!id?'<small>Número inválido. Trate esta publicação pela conversa com o LEX.</small>':orfa
     ?'<button onclick="lexDiarioCadastrar(\''+id+'\')">Cadastrar processo</button>'+conta+'<button class="ghost" onclick="lexDiarioTratar(\''+id+'\',\'nao_e_nosso\')">Não é nosso</button>'
@@ -374,12 +390,13 @@ function diarioCard(i){
     ?'<button onclick="lexDiarioTratar(\''+id+'\',\'tratada_fora\')">Já tratei</button><button class="ghost" onclick="lexDiarioTratar(\''+id+'\',\'sem_prazo\')">Sem prazo para nós</button>'
     :'<button onclick="lexDiarioConfirmar(\''+id+'\')">Confirmar prazo</button>'+conta+'<button class="ghost" onclick="lexDiarioTratar(\''+id+'\',\'sem_prazo\')">Sem prazo para nós</button>';
   const texto=String(i.texto||''),trecho=i.trecho||texto.slice(0,220)+(texto.length>220?'…':'');
-  return'<article class="lex-diario-item'+(i.urgente&&aTratar?' urgente':'')+'"><div class="lex-pub-quem"><b>'+esc(quem)+'</b><small>'+esc(linha)+'</small><small>'+esc(i.tipo)+' · disponibilizada em '+diarioData(i.disponibilizada_em)+(i.publicada_em?' · publicada em '+diarioData(i.publicada_em):'')+'</small></div>'
+  return'<article class="lex-diario-item'+(i.urgente&&aTratar?' urgente':'')+'"><div class="lex-pub-quem"><b>'+esc(quem)+'</b><small>'+esc(linha)+'</small><small>'+esc(i.tipo)+' · disponibilizada em '+diarioData(i.disponibilizada_em)+(i.publicada_em?' · publicada em '+diarioData(i.publicada_em):'')+'</small>'+diarioHoras(i)+'</div>'
     +(i.achada_pelo_nome?'<p class="lex-pub-prazo">Achada pelo nome do advogado, '+(i.inscricao_achada?'com a OAB '+esc(i.inscricao_achada):'sem a OAB')+'. Confira se não é de homônimo.</p>':'')
     +(orfa&&aTratar?'<p class="lex-pub-prazo">Este processo não está no LEX.</p>':naoLigada&&aTratar?'<p class="lex-pub-prazo">O LEX não conseguiu ligar ao processo. Confira e anote o prazo.</p>':'')
     +alerta
     +(trecho?'<p class="lex-pub-texto">'+esc(trecho)+'</p>':'')
     +(texto&&texto!==trecho?'<details><summary>Ler o texto</summary><p class="lex-pub-texto">'+esc(texto)+'</p></details>':'')
+    +(id&&i.previa_parcial?'<button type="button" class="lex-diario-segura" onclick="lexDiarioInteiro(this,\''+id+'\')">Ler o texto inteiro</button>':'')+linkDoTribunal(i)
     +prazo+'<div class="lex-diario-acoes">'+botoes+'</div></article>';
 }
 // Publicações: tudo o que saiu no Diário, por cliente, por advogado ou por OAB. A tela só diz "nada
@@ -420,12 +437,14 @@ function pubGrupos(lista){
   }
   return[...mapa.values()].sort((a,b)=>b.itens.filter(i=>i.urgente).length-a.itens.filter(i=>i.urgente).length||a.nome.localeCompare(b.nome,'pt-BR'));
 }
+// "falta" é a mesma conta do servidor (prazoEmAberto, lib/djen-tratamento.js): o número da faixa bate com a lista.
+const PUB_FILTRO={prazo:i=>pubTemPrazo(i),falta:i=>!i.sem_texto&&pubTemPrazo(i)&&!(i.dias_ate_prazo_proposto<0),sigilo:i=>i.sem_texto,atraso:i=>i.atrasada};
 const PUB_PASSO=40;let pubLimite=PUB_PASSO;
 function pubTemPrazo(i){return!!(i.prazo_proposto||i.alerta_texto||i.prazos_no_texto?.length)}
 function pubTextoBusca(i,grupo){return simples([grupo,i.processo,i.cnj_formatado,i.cnj,i.tribunal,i.tipo,i.oab,i.djen_id,i.texto,i.trecho,...(i.advogados||[]).map(a=>a.nome)].filter(Boolean).join(' '))}
 function pubListaHtml(){
-  const toda=pubDados?.lista||[],lista=pubVer==='prazo'?toda.filter(pubTemPrazo):toda,estado=pubEstado(pubDados?.leitura);
-  if(!lista.length)return'<p class="lex-vazio">'+(pubVer==='prazo'?'Nenhuma publicação com prazo no texto.':pubVer==='tratar'?'Nenhuma publicação esperando você.':'Nenhuma publicação nos últimos 30 dias.')+(estado.ok?'':' Isso não quer dizer que não houve publicação: a leitura do Diário não está em dia.')+'</p>';
+  const toda=pubDados?.lista||[],lista=PUB_FILTRO[pubVer]?toda.filter(PUB_FILTRO[pubVer]):toda,estado=pubEstado(pubDados?.leitura);
+  if(!lista.length)return'<p class="lex-vazio">'+({prazo:'Nenhuma publicação com prazo no texto.',falta:'Nenhum prazo esperando confirmação.',sigilo:'Nenhuma publicação em sigilo esperando conferência.',atraso:'Nenhuma publicação chegou com atraso.'}[pubVer]||(pubVer==='tratar'?'Nenhuma publicação esperando você.':'Nenhuma publicação nos últimos 30 dias.'))+(estado.ok?'':' Isso não quer dizer que não houve publicação: a leitura do Diário não está em dia.')+'</p>';
   // A busca olha a lista inteira; a tela mostra um tanto por vez, para não travar o celular.
   const q=simples(pubQuery),grupos=pubGrupos(lista).map(g=>({...g,vistos:q?g.itens.filter(i=>pubTextoBusca(i,g.nome).includes(q)):g.itens})).filter(g=>g.vistos.length);
   if(!grupos.length)return'<p class="lex-vazio">Nada encontrado para “'+esc(pubQuery)+'”.</p>';
@@ -433,7 +452,7 @@ function pubListaHtml(){
   const html=grupos.map(g=>{const mostra=g.vistos.slice(0,Math.max(0,resta));resta-=mostra.length;escondidas+=g.vistos.length-mostra.length;
     return mostra.length?'<section class="lex-pub-grupo"><h2>'+esc(g.nome)+'<span>'+g.vistos.length+(g.vistos.length===1?' publicação':' publicações')+'</span></h2>'+mostra.map(diarioCard).join('')+'</section>':''}).join('');
   return html+(escondidas?'<button type="button" class="lex-btn lex-pub-mais" onclick="lexPubMais()">Mostrar mais ('+escondidas+')</button>':'')
-    +(pubDados.incompleta?'<p class="lex-vazio">A lista mostra as 500 mais recentes.</p>':'');
+    +(pubDados.incompleta?'<p class="lex-vazio">A lista é muito grande e não coube inteira. Procure pelo número do processo.</p>':'');
 }
 function pubTratadasHtml(){
   const t=pubVer==='tratar'?pubDados?.tratadas||[]:[];if(!t.length)return'';
@@ -442,6 +461,12 @@ function pubTratadasHtml(){
 function pubDesenhar(){
   const box=$('#lex-pub-lista');if(!box)return;box.innerHTML=pubListaHtml()+pubTratadasHtml();
 }
+window.lexDiarioHoras=diarioHoras;
+window.lexDiarioInteiro=async(b,id)=>{
+  if(b.disabled)return;b.disabled=true;b.textContent='Lendo…';
+  try{const d=await lexApi('/api/escritorio/intimacoes/texto?id='+encodeURIComponent(id)),p=document.createElement('p');p.className='lex-pub-texto';p.textContent=d.texto||'O Diário não trouxe o texto. Abra os autos.';b.replaceWith(p)}
+  catch{b.disabled=false;b.textContent='Não abriu. Tentar de novo'}
+};
 window.lexPublicacoes=async function(){
   navMark('publicacoes');pubLimite=PUB_PASSO;
   const abas='<div class="lex-abas" role="tablist">'+PUB_POR.map(([k,t])=>'<button type="button" role="tab" aria-selected="'+(pubPor===k)+'" class="'+(pubPor===k?'on':'')+'" onclick="lexPubPor(\''+k+'\')">'+t+'</button>').join('')+'</div>';
@@ -453,11 +478,11 @@ window.lexPublicacoes=async function(){
     try{
       const d=await window[nova[1]]();if(!onde?.isConnected)return;
       const e=pubEstado(d?.leitura);onde.innerHTML='<div class="lex-pub-estado'+(e.ok?'':' falta')+'"><span>'+esc(e.texto)+'</span>'+(e.botao?'<button type="button" class="lex-btn" onclick="lexOab()">'+e.botao+'</button>':'')+'</div>';
-      window.lexAtualizarContas?.();return;
+      pubPendencias(onde);window.lexAtualizarContas?.();return;
     }catch(err){if(!onde?.isConnected)return;onde.innerHTML='<div class="lex-pub-estado falta"><span>Não consegui montar esta lista: '+esc(err?.message||'falha no servidor')+'. Isso não quer dizer que não há nada a fazer. As publicações estão em Por OAB.</span><button type="button" class="lex-btn" onclick="lexPublicacoes()">Tentar de novo</button></div>';for(const x of ['#lex-fz-lista','#lex-cl-lista']){const l=$(x);if(l)l.innerHTML=''}return}
   }
   shell('Publicações','<div class="lex-page-head"><div><h1>Publicações</h1></div></div>'+abas+'<div id="lex-pub-estado" role="status"><p class="lex-vazio">Lendo as publicações…</p></div>'+buscaHtml('lex-pub-q',pubQuery,'Cliente, processo ou texto','lexPubBuscar')
-    +'<div class="lex-pub-ver"><button type="button" class="'+(pubVer==='tratar'?'on':'')+'" onclick="lexPubVer(\'tratar\')">Esperando você</button><button type="button" class="'+(pubVer==='prazo'?'on':'')+'" onclick="lexPubVer(\'prazo\')">Com prazo</button><button type="button" class="'+(pubVer==='recentes'?'on':'')+'" onclick="lexPubVer(\'recentes\')">Últimos 30 dias</button></div><div id="lex-pub-lista"></div>','publicacoes');
+    +'<div class="lex-pub-ver"><button type="button" class="'+(pubVer==='tratar'?'on':'')+'" onclick="lexPubVer(\'tratar\')">Esperando você</button><button type="button" class="'+(pubVer==='prazo'?'on':'')+'" onclick="lexPubVer(\'prazo\')">Com prazo</button>'+(pubVer==='falta'?'<button type="button" class="on" onclick="lexPubVer(\'falta\')">Sem confirmar</button>':'')+'<button type="button" class="'+(pubVer==='sigilo'?'on':'')+'" onclick="lexPubVer(\'sigilo\')">Em sigilo</button><button type="button" class="'+(pubVer==='atraso'?'on':'')+'" onclick="lexPubVer(\'atraso\')">Com atraso</button><button type="button" class="'+(pubVer==='recentes'?'on':'')+'" onclick="lexPubVer(\'recentes\')">Últimos 30 dias</button></div><div id="lex-pub-lista"></div>','publicacoes');
   const alvo=$('#lex-pub-estado');let r;
   try{r=await lexApi('/api/escritorio/intimacoes'+(pubVer==='recentes'?'?ver=recentes':''))}
   catch(err){diarioLista=[];pubDados=null;if(alvo?.isConnected)alvo.innerHTML='<div class="lex-pub-estado falta"><span>Não consegui ler as publicações: '+esc(err?.message||'falha no servidor')+'. Isso não quer dizer que não houve publicação. Confira o DJEN.</span></div>';return}
@@ -470,11 +495,21 @@ window.lexPublicacoes=async function(){
   alvo.innerHTML='<div class="lex-pub-estado'+(e.ok?'':' falta')+'"><span>'+esc(e.texto)+'</span>'+(e.botao?'<button type="button" class="lex-btn" onclick="lexOab()">'+e.botao+'</button>':'')+'</div>';
   pubDesenhar();window.lexAtualizarContas?.();
 };
+// Pendências: o que ninguém conferiu ainda. Só sai daqui com uma conferência registrada, nunca porque o Diário foi lido de novo.
+async function pubPendencias(onde){
+  let d;try{d=await lexApi('/api/escritorio/pendencias')}catch{return}
+  if(!onde?.isConnected)return;
+  const b=(n,k,um,varios)=>n?'<button type="button" class="lex-btn" onclick="lexPendencia(\''+k+'\')">'+Number(n)+' '+(n===1?um:varios)+'</button>':'';
+  const h=b(d.sigilo,'sigilo','em sigilo','em sigilo')+b(d.atrasadas,'atraso','com atraso','com atraso')+b(d.prazo,'falta','prazo sem confirmar','prazos sem confirmar');
+  if(h||d.semanas_sem_reler)onde.insertAdjacentHTML('beforeend','<div class="lex-pub-estado falta" data-pendencias><span>Falta conferir'+(d.semanas_sem_reler?'. Há semanas do Diário que não consegui reler; tento de novo a cada hora':'')+'</span><span class="lex-pub-ver">'+h+'</span></div>');
+}
+window.lexPendencia=k=>{pubPor='oab';pubQuery='';window.lexPubVer(k)};
 window.lexPubPor=k=>{pubPor=PUB_POR.some(x=>x[0]===k)?k:'fazer';window.lexPublicacoes()};
-window.lexPubVer=k=>{pubVer=['recentes','prazo'].includes(k)?k:'tratar';window.lexPublicacoes()};
+window.lexPubVer=k=>{pubVer=['recentes','prazo','falta','sigilo','atraso'].includes(k)?k:'tratar';window.lexPublicacoes()};
 window.lexPubBuscar=q=>{pubQuery=String(q||'');pubLimite=PUB_PASSO;pubDesenhar()};
 window.lexPubMais=()=>{pubLimite+=PUB_PASSO;pubDesenhar()};
 window.lexPubOab=q=>{pubPor='oab';pubVer='recentes';pubQuery=String(q||'');window.lexPublicacoes()};
+window.lexPubAbrir=id=>{pubPor='oab';pubVer='tratar';pubQuery=String(id||'');window.lexPublicacoes()};
 window.lexDiarioConta=id=>{const i=diarioLista.find(x=>x.djen_id===id);if(i)window.lexContaPrazo?.({data_disponibilizacao:i.disponibilizada_em,dias:i.dias_prazo,regime:i.regime,tribunal:i.tribunal,calcular:true})};
 // Folha de tratamento: o texto da intimação fica ao lado da data. O LEX propõe; quem confirma é o
 // advogado, no botão. Erro do servidor aparece na própria folha, sem perder o que foi digitado.
@@ -497,7 +532,7 @@ function diarioFolhaHtml(i,ato){
       +'<p class="lex-sheet-lead">'+(iso?'Proposta do LEX: <b>'+diarioData(iso)+'</b>'+(i.dias_prazo?', '+esc(i.dias_prazo)+' dias':'')+(['cpc','clt'].includes(i.regime)?', contados pela regra do '+i.regime.toUpperCase():'')+'. Confira no texto antes de confirmar.':i.alerta_texto?'Leia o texto e escolha a data.':'O LEX não achou prazo no texto. Leia e escolha a data.')+'</p>'
       +(segura&&segura!==iso?'<button type="button" class="lex-diario-segura" data-diario-segura="'+esc(segura)+'">Usar a data segura: '+diarioData(segura)+'<small>Sem contar as suspensões do tribunal. Na dúvida, fique com esta.</small></button>':'')
     :'<p class="lex-sheet-lead">'+esc(a.pergunta)+' Ela sai do que falta tratar, fica registrada com o seu nome e pode ser reaberta.</p><label class="lex-diario-campo">Motivo (se quiser)<input type="text" data-diario-motivo maxlength="300" placeholder="Ex.: publicação só para ciência"></label>';
-  return '<div class="lex-diario-folha"><section class="lex-diario-texto" aria-label="Texto da intimação"><b>'+esc(i.processo||i.cnj_formatado||'Processo não identificado')+'</b><small>'+esc([i.processo?i.cnj_formatado:null,i.tribunal,'intimação nº '+i.djen_id,'publicada '+diarioData(i.publicada_em)].filter(Boolean).join(' · '))+'</small><p data-diario-corpo>'+esc(i.texto||i.trecho||'O Diário não trouxe o texto. Abra no site do tribunal antes de decidir.')+(i.previa_parcial?'…':'')+'</p>'+(i.previa_parcial?'<button type="button" class="lex-diario-segura" data-diario-inteiro>Ler o texto inteiro</button>':'')+'</section>'
+  return '<div class="lex-diario-folha"><section class="lex-diario-texto" aria-label="Texto da intimação"><b>'+esc(i.processo||i.cnj_formatado||'Processo não identificado')+'</b><small>'+esc([i.processo?i.cnj_formatado:null,i.tribunal,'intimação nº '+i.djen_id,'publicada '+diarioData(i.publicada_em)].filter(Boolean).join(' · '))+'</small><p data-diario-corpo>'+esc(i.texto||i.trecho||'O Diário não trouxe o texto. Abra no site do tribunal antes de decidir.')+(i.previa_parcial?'…':'')+'</p>'+linkDoTribunal(i)+(i.previa_parcial?'<button type="button" class="lex-diario-segura" data-diario-inteiro>Ler o texto inteiro</button>':'')+'</section>'
     +'<section class="lex-diario-decisao">'+campo+'<p class="lex-sheet-msg" role="status" aria-live="polite"></p><button type="button" class="lex-sheet-main" data-diario-ok>'+a.botao+'</button></section></div>';
 }
 function diarioAbrirFolha(id,ato,gravar,depois=()=>window.lexPublicacoes()){
@@ -541,19 +576,22 @@ window.lexPrazos=async function(){
   navMark('prazos');let serverError=null;
   try{const d=await lexApi('/api/trabalho');setDeadlineServerState(d);diarioResumo=d?.prazos?.intimacoes&&!d.prazos.intimacoes.erro?d.prazos.intimacoes:diarioResumo}
   catch(err){deadlineServerState=[];serverError=err?.message||'falha no servidor'}
-  const all=deadlineItems(),b=deadlineBuckets(all);
+  let erroEstimados=null;
+  try{prazoEstimados=await lexApi('/api/escritorio/prazos/estimados')}catch(err){prazoEstimados=null;erroEstimados=err?.message||'falha no servidor'}
+  const all=prazosDaTela(),b=deadlineBuckets(all);
   const aba=(id,nome,n)=>'<button class="'+(prazoTab===id?'on':'')+'" onclick="lexSetPrazoTab(\''+id+'\')">'+nome+' <b>'+n+'</b></button>';
   const dica=b.vencidos.length?b.vencidos.length+(b.vencidos.length===1?' prazo confirmado venceu. Confira se foi cumprido e dê baixa.':' prazos confirmados venceram. Confira se foram cumpridos e dê baixa.')
     :b.revisar.length?b.revisar.length+(b.revisar.length===1?' prazo foi anotado':' prazos foram anotados')+' sem conferência no tribunal. Não conte com a data antes de conferir.':'';
   const body='<div class="lex-page-head"><div><h1>Prazos</h1></div><button onclick="lexContaPrazo()">Calcular prazo</button></div>'
     +(serverError?'<div class="lex-pub-estado falta"><span>Não consegui ler os prazos confirmados: '+esc(serverError)+'. As datas abaixo são as anotadas neste aparelho. Confira antes de usar.</span></div>':'')
-    +'<div class="lex-tabs">'+aba('todos','Todos',b.todos.length)+aba('vencidos','Vencidos',b.vencidos.length)+aba('hoje','Hoje',b.hoje.length)+aba('7dias','7 dias',b.dias7.length)+aba('revisar','A conferir',b.revisar.length)+'</div>'
-    +(diarioResumo?.total?'<div class="lex-pub-estado falta"><span>'+diarioResumo.total+(diarioResumo.total===1?' publicação espera':' publicações esperam')+' você. Só vira prazo depois da sua confirmação.</span><button type="button" class="lex-btn" onclick="lexPublicacoes()">Ver</button></div>':'')
+    +(erroEstimados?'<div class="lex-pub-estado falta"><span>Não consegui ler os prazos estimados do Diário: '+esc(erroEstimados)+'. Isso não quer dizer que não há prazo.</span></div>':'')
+    +'<div class="lex-tabs">'+aba('todos','Todos',b.todos.length)+aba('vencidos','Vencidos',b.vencidos.length)+aba('hoje','Hoje',b.hoje.length)+aba('7dias','7 dias',b.dias7.length)+aba('estimados','Estimados',b.estimados.length)+aba('revisar','A conferir',b.revisar.length)+'</div>'
+    +(diarioResumo?.total?'<div class="lex-pub-estado falta"><span>'+diarioResumo.total+(diarioResumo.total===1?' publicação espera':' publicações esperam')+' você. A data estimada só vale depois da sua confirmação.'+(prazoEstimados?.passaram?' '+prazoEstimados.passaram+(prazoEstimados.passaram===1?' tem data que já passou.':' têm data que já passou.'):'')+(prazoEstimados?.sem_data?' '+prazoEstimados.sem_data+' sem data calculada: isso não quer dizer sem prazo.':'')+'</span><button type="button" class="lex-btn" onclick="lexPublicacoes()">Ver</button></div>':'')
     +buscaHtml('lex-prazo-q',prazoQuery,'Cliente, número ou intimação','lexFilterPrazo')+'<div id="lex-prazo-lista">'+prazoListaHtml()+'</div>'
     +(dica?'<div class="lex-recommend"><p>'+esc(dica)+'</p>'+(b.vencidos.length?'<button onclick="lexPrazosVencidos()">Dar baixa</button>':'<button onclick="lexOrganizeDeadlines()">Organizar com o LEX</button>')+'</div>':'');
   shell('Prazos',body,'prazos');vigiarFimDaLista();
 };
-window.lexSetPrazoTab=tab=>{if(tab==='diario')return window.lexPublicacoes();prazoTab=['revisar','vencidos','hoje','7dias','todos'].includes(tab)?tab:'todos';prazoPage=1;window.lexPrazos()};
+window.lexSetPrazoTab=tab=>{if(tab==='diario')return window.lexPublicacoes();prazoTab=['estimados','revisar','vencidos','hoje','7dias','todos'].includes(tab)?tab:'todos';prazoPage=1;window.lexPrazos()};
 window.lexSetPrazoPage=page=>{prazoPage=Math.max(1,Number(page)||1);const box=$('#lex-prazo-lista');if(!box)return window.lexPrazos();box.innerHTML=prazoListaHtml();vigiarFimDaLista()};
 window.lexFilterPrazo=q=>{prazoQuery=String(q||'');prazoPage=1;const box=$('#lex-prazo-lista');if(box){box.innerHTML=prazoListaHtml();vigiarFimDaLista()}};
 // No Diário a busca só esconde os cartões que não batem: nada sai da lista do que falta tratar.

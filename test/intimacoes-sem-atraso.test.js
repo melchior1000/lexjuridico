@@ -82,7 +82,7 @@ test('pendente: casada sem prazo confirmado e órfã ficam; confirmada, cancelad
     linha({djen_id:'113',prazo_cunhado:true}),
     linha({djen_id:'114',status:'cancelada',motivo_cancelamento:'erro do cartório'}),
     linha({djen_id:'115'}),
-    linha({djen_id:'116',data_disponibilizacao:'2026-05-01'}) // fora da janela de 120 dias
+    linha({djen_id:'116',data_disponibilizacao:'2025-05-01'}) // fora da janela de um ano
   ]);
   await T.tratar(deps,{djenId:'115',acao:'sem_prazo',motivo:'só ciência',perfil:'advogado',now:NOW});
   const r=await T.listarPendentes(deps,{now:NOW});
@@ -106,8 +106,8 @@ test('a lista do que falta tratar pede ao banco só órfãs, não ligadas e casa
   await T.listarPendentes(deps,{now:NOW});
   const q=db.calls.find(c=>c.method==='GET'&&c.table==='djen_comunicacoes').query;
   assert.equal(q.or,'(status.eq.orfa,status.eq.nova,and(status.eq.casada,prazo_cunhado.not.is.true))');
-  assert.equal(q.data_disponibilizacao,'gte.2026-06-15','janela de 120 dias');
-  assert.doesNotMatch(q.select.replace('advogados:payload->destinatarioadvogados','').replace('inscricao:payload->lex_inscricao',''),/raw_receipt|payload/,'sem o recibo inteiro na lista: do recibo só vem quem são os advogados e a inscrição achada');
+  assert.equal(q.data_disponibilizacao,'gte.2025-10-13','janela de um ano');
+  assert.doesNotMatch(q.select.replace('link:payload->>link','').replace('advogados:payload->destinatarioadvogados','').replace('inscricao:payload->lex_inscricao',''),/raw_receipt|payload/,'sem o recibo inteiro na lista: do recibo só vêm o endereço no tribunal, os advogados e a inscrição achada');
 });
 
 // Gravada e não ligada ao processo (falha ao ligar, servidor reiniciado no meio): nunca some.

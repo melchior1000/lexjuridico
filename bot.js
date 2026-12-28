@@ -967,11 +967,28 @@ const diarioNomeAntigo=(A=>A.createDiarioAntigo({records:recordStore,sbReq,proce
   nomes:()=>{const M=require('./lib/djen-monitor');return M.nomesDasOabs(sbReq,M.parseOabs())},
   clientOptions:{base:process.env.DJEN_BASE,gatewayKey:process.env.DJEN_GATEWAY_KEY},log:msg=>console.warn(msg)}))(require('./lib/diario-antigo'));
 // Diário pelo número do processo, para o que não sai com a nossa OAB. Também só com pedido (lib/diario-por-numero.js).
-const diarioPorNumero=require('./lib/diario-por-numero').createDiarioPorNumero({records:recordStore,sbReq,processStore,guardar:diarioAntigo.guardar,avisar:text=>avisarTitular(text),
+const diarioPorNumero=require('./lib/diario-por-numero').createDiarioPorNumero({records:recordStore,sbReq,processStore,guardar:diarioAntigo.guardar,
+  avisar:async(text,ids)=>{const foi=await avisarTitular(text);if(foi===true)await require('./lib/avisos-publicacao').anotar(recordStore,ids).catch(()=>{});return foi},
   oabs:()=>{try{return require('./lib/djen-monitor').parseOabs()}catch{return[]}},
   clientOptions:{base:process.env.DJEN_BASE,gatewayKey:process.env.DJEN_GATEWAY_KEY},log:msg=>console.warn(msg)});
 // Perícia e audiência: lembrete ao escritório sete dias antes, na véspera e no dia (LEX_LEMBRETE_COMPROMISSOS=0 desliga).
 const lembreteCompromissos=require('./lib/lembrete-compromissos').createLembreteCompromissos({records:recordStore,sbReq,processStore,notify:text=>avisarTitular(text),log:msg=>console.warn(msg)});
+// Aviso de publicações com o botão para decidir uma por uma (Telegram); no WhatsApp, só o texto.
+const _ctxTitular=()=>({canal:'telegram',chatId:String(CHAT_ID),threadId:null,numero:null,perfil:'admin',tipoChat:'private'});
+async function avisarPublicacoes(text,ids=[]){
+  let ok=false;
+  if(CHAT_ID) ok=(await mesaTelegram.publicacoes.avisar(_ctxTitular(),text,{todas:ids,ultima:true,resumo:true},t=>envTelegram(t,null,CHAT_ID)).catch(()=>false))===true;
+  if(process.env.LEX_OPERATOR_WHATSAPP) ok=(await envWhatsApp(text,process.env.LEX_OPERATOR_WHATSAPP).catch(()=>false))||ok;
+  return ok;
+}
+// Prazo estimado que ninguém confirmou: lembrete 5 e 2 dias antes, na véspera e no dia (LEX_LEMBRETE_ESTIMADOS=0 desliga).
+// Em sigilo ou sem texto: um aviso só dela, com botões, até 10 por dia (LEX_AVISOS_SIGILO=0 desliga).
+const avisosSigilo=require('./lib/avisos-sigilo').createAvisosSigilo({records:recordStore,sbReq,processStore,mostrar:async id=>CHAT_ID?mesaTelegram.publicacoes.mostrar(_ctxTitular(),{fila:[id]}):false,log:msg=>console.warn(msg)});
+const lembreteEstimados=require('./lib/lembrete-estimados').createLembreteEstimados({records:recordStore,sbReq,processStore,avisar:avisarPublicacoes,log:msg=>console.warn(msg)});
+// O que sai no Diário com data de dias atrás: relê 30 dias por dia e 90 aos domingos (LEX_RELEITURA=0 desliga).
+const releituraDiario=require('./lib/releitura-diario').createReleitura({records:recordStore,sbReq,processStore,guardar:diarioAntigo.guardar,avisar:avisarPublicacoes,avisarNovas:()=>djenAlerts.tick(),
+  oabs:()=>{try{return require('./lib/djen-monitor').parseOabs()}catch{return[]}},nomes:()=>{const M=require('./lib/djen-monitor');return M.nomesDasOabs(sbReq,M.parseOabs())},
+  clientOptions:{base:process.env.DJEN_BASE,gatewayKey:process.env.DJEN_GATEWAY_KEY},log:msg=>console.log(msg)});
 // Cada ficha no setor dela, por regra (lib/setores-auto.js). Só roda depois de ligado no banco.
 const setoresAuto=require('./lib/setores-auto').createSetoresAuto({records:recordStore,sbReq,processStore,log:msg=>console.log(msg)});
 // Vigia do PJe (MNI): lista expedientes pendentes, nunca abre teor sozinho.
@@ -986,7 +1003,7 @@ async function avisarTitular(text){
 // Cada canal configurado tem o seu controle de entrega: falha num não se perde no outro.
 const djenAlerts=require('./lib/djen-alerts').createDjenAlerts({sbReq,records:recordStore,processStore,log:msg=>console.warn(msg),
   canais:()=>({
-    ...(CHAT_ID?{telegram:text=>envTelegram(text,null,CHAT_ID)}:{}),
+    ...(CHAT_ID?{telegram:(text,quais)=>mesaTelegram.publicacoes.avisar(_ctxTitular(),text,quais,t=>envTelegram(t,null,CHAT_ID))}:{}),
     ...(process.env.LEX_OPERATOR_WHATSAPP?{whatsapp:text=>envWhatsApp(text,process.env.LEX_OPERATOR_WHATSAPP)}:{})
   })});
 const billingRoutes=require('./lib/billing-routes').createBillingRoutes({records:recordStore,authenticate:r=>validarToken(getToken(r)),headers:{},body:lerBody,log:m=>console.warn('[Cobrança]',m)});
@@ -1045,7 +1062,7 @@ const _explicarPublicacao=require('./lib/ultima-publicacao').createExplicador({l
 const _periodoDoDiario=cnjs=>require('./lib/ultima-publicacao').periodoLido({sbReq,records:recordStore},cnjs);
 const mesaTelegram=require('./lib/mesa-telegram').createMesa({
   escritorio:()=>escritorioParaDocumentos(),salvarEscritorio:p=>salvarEscritorioLex(p),
-  records:recordStore,processStore,engine:taskEngine,pedidos:pedidosLex,log:m=>console.warn(m),
+  records:recordStore,processStore,engine:taskEngine,pedidos:pedidosLex,sbReq,log:m=>console.warn(m),
   iaLigada:()=>_iaLigada(),motivoSemIA:()=>process.env.LEX_AI_NO_CREDIT!=='1'&&!aiAvailable()?'a IA não está ligada neste servidor':null,aoErroIA:e=>creditGuard.registrarErro(e),
   oabs:()=>(lexOab.get()||[]).map(o=>String(o.oab||'')+String(o.uf||'')),
   exigencias:new Proxy({},{get:(_,area)=>typeof EXIGENCIAS_POR_CASO==='undefined'?undefined:EXIGENCIAS_POR_CASO[area]}),
@@ -9808,7 +9825,8 @@ function corsHeaders(req) {
 
 // Rate limit no login — max 5 tentativas por IP em 15min
 if(!global._loginAttempts) global._loginAttempts = new Map();
-function _checkLoginRate(ip) {
+// Cinco senhas erradas por aparelho em 15 min. Entrada certa zera a conta: antes ela também gastava tentativa.
+function _checkLoginRate(ip, maximo = 5) {
   const now = Date.now();
   const key = String(ip||'unknown');
   const entry = global._loginAttempts.get(key) || { count:0, first:now };
@@ -9822,9 +9840,8 @@ function _checkLoginRate(ip) {
       if(now - v.first > 15*60*1000) global._loginAttempts.delete(k);
     }
   }
-  return entry.count <= 5;
+  return entry.count <= maximo;
 }
-
 if(!global._tokensRevogados) global._tokensRevogados = new Set();
 if(!global._sessaoAtividade) global._sessaoAtividade = new Map();
 
@@ -10263,11 +10280,32 @@ function conferirSenhaLex(informada, armazenada) {
 }
 // x-forwarded-for pode ser forjado pelo cliente. Só a posição gravada pelo
 // último proxy confiável (Render = 1 salto) identifica o IP para o rate limit.
+function _loginCertoLex(ip) { global._loginAttempts?.delete(String(ip||'unknown')); }
+// Pelo repasse (vercel.json: /servidor/api) o servidor só vê o endereço da Vercel; o da pessoa vem num cabeçalho
+// que qualquer um pode escrever. Ele separa um aparelho do outro, e um teto somado para todo o repasse impede
+// que trocar esse valor dê tentativas sem fim. O caminho direto não depende desse teto.
+function _podeTentarEntrarLex(req) {
+  const h = req.headers || {}, env = (typeof process !== 'undefined' && process.env) || {};
+  const dito = env.RENDER && (h['x-vercel-id'] || h['x-vercel-forwarded-for']) ? String(h['x-vercel-forwarded-for'] || h['x-forwarded-for'] || '').split(',')[0].trim().slice(0, 45) : '';
+  const chave = dito ? 'repasse:' + dito : ipClienteLex(req);
+  const pode = _checkLoginRate(chave) && (!dito || _checkLoginRate('repasse', 30));
+  return { pode, acertou() {
+    _loginCertoLex(chave);
+    const total = dito && global._loginAttempts?.get('repasse'); if(total && total.count > 0) total.count--;
+  } };
+}
+// Por que a entrada foi recusada, sem e-mail, senha nem endereço de quem tentou.
+function _loginRecusadoLex(motivo) { console.log('[acesso] entrada recusada:', motivo); }
 function ipClienteLex(req) {
   const env = (typeof process !== 'undefined' && process.env) ? process.env : {};
   const saltos = Number.parseInt(env.LEX_TRUSTED_PROXY_HOPS ?? '1', 10);
   const direto = (req.socket && req.socket.remoteAddress) || '';
   if(!Number.isSafeInteger(saltos) || saltos <= 0) return direto || 'desconhecido';
+  // No Render, o último valor de x-forwarded-for é um proxy de dentro, o mesmo para todo mundo: cinco erros de
+  // qualquer pessoa travavam a entrada de todas. Quem chega passa antes pela Cloudflare, que escreve (e
+  // sobrescreve) o endereço verdadeiro em cf-connecting-ip.
+  const cf = env.RENDER && !env.LEX_TRUSTED_PROXY_HOPS ? String((req.headers && req.headers['cf-connecting-ip']) || '').trim() : '';
+  if(/^[0-9a-f.:]{3,45}$/i.test(cf)) return cf;
   const lista = String((req.headers && req.headers['x-forwarded-for']) || '').split(',').map(v => v.trim()).filter(Boolean);
   if(lista.length >= saltos) return lista[lista.length - saltos];
   return direto || lista[0] || 'desconhecido';
@@ -11176,8 +11214,9 @@ const server = http.createServer(async (req, res) => {
   // ── AUTH ──
   if(url==='/api/login' && req.method==='POST') {
     try {
-      const clientIp = ipClienteLex(req);
-      if(!_checkLoginRate(clientIp)) {
+      const tentativa = _podeTentarEntrarLex(req);
+      if(!tentativa.pode) {
+        _loginRecusadoLex('muitas tentativas');
         res.writeHead(429, corsHeaders(req));
         res.end(JSON.stringify({error:'Muitas tentativas. Aguarde 15 minutos.'}));
         return;
@@ -11189,7 +11228,8 @@ const server = http.createServer(async (req, res) => {
         const ehAdminEmail = !conta && await _ehEmailAdminLex(b.email) && !(await equipeLex.buscarAtivaPorEmail(b.email));
         if(ehAdminEmail) {
           const senhaAdm = typeof b.senha === 'string' && b.senha ? await obterSenhaValida('admin') : null;
-          if(!senhaAdm || !conferirSenhaLex(b.senha, senhaAdm)) { res.writeHead(401,corsHeaders(req)); res.end(JSON.stringify({error:'E-mail ou senha incorretos'})); return; }
+          if(!senhaAdm || !conferirSenhaLex(b.senha, senhaAdm)) { _loginRecusadoLex(senhaAdm ? 'senha do administrador não confere' : 'senha do administrador não carregada'); res.writeHead(401,corsHeaders(req)); res.end(JSON.stringify({error:'E-mail ou senha incorretos'})); return; }
+          tentativa.acertou();
           const tokenAdm = gerarToken('admin');
           global._sessaoAtividade.set(tokenAdm, Date.now());
           _registrarTempoUso('admin', 'login', Date.now()).catch(()=>{});
@@ -11198,7 +11238,8 @@ const server = http.createServer(async (req, res) => {
           res.end(JSON.stringify({ok:true, token:tokenAdm, perfil:'admin', ...PERMS.admin, ...(codigoAdm?{codigoRecuperacao:codigoAdm}:{})}));
           return;
         }
-        if(!conta || !Object.hasOwn(PERMS, conta.papel)) { res.writeHead(401,corsHeaders(req)); res.end(JSON.stringify({error:'E-mail ou senha incorretos'})); return; }
+        if(!conta || !Object.hasOwn(PERMS, conta.papel)) { _loginRecusadoLex('e-mail sem conta ou senha da conta não confere'); res.writeHead(401,corsHeaders(req)); res.end(JSON.stringify({error:'E-mail ou senha incorretos'})); return; }
+        tentativa.acertou();
         const tokenConta = gerarToken(conta.papel, conta.id);
         global._sessaoAtividade.set(tokenConta, Date.now());
         const codigoConta = await _codigoSeFaltarLex({ chave:'conta:'+conta.id, tipo:'conta', id:conta.id });
@@ -11218,6 +11259,7 @@ const server = http.createServer(async (req, res) => {
         res.end(JSON.stringify({error:'Senha nao configurada. Configure a senha do perfil no servidor.'}));
         return;
       } else if(!conferirSenhaLex(b.senha, senhaCorreta)) {
+        _loginRecusadoLex('senha do perfil não confere');
         res.writeHead(401,corsHeaders(req));
         res.end(JSON.stringify({error:'Senha incorreta'}));
         return;
@@ -11227,6 +11269,7 @@ const server = http.createServer(async (req, res) => {
         Promise.resolve().then(()=>salvarSenhaSupabase(b.perfil, b.senha)).catch(()=>{});
       }
       
+      tentativa.acertou();
       const token = gerarToken(b.perfil);
       global._sessaoAtividade.set(token, Date.now());
       _registrarTempoUso(b.perfil, 'login', Date.now()).catch(e=>
@@ -14071,6 +14114,15 @@ djenVigia.start();
 diarioAntigo.start();diarioNomeAntigo.start();diarioPorNumero.start();
 if(process.env.LEX_SETORES_AUTO!=='0') setoresAuto.start();
 if(process.env.LEX_LEMBRETE_COMPROMISSOS!=='0') lembreteCompromissos.start();
+if(process.env.LEX_LEMBRETE_ESTIMADOS!=='0') lembreteEstimados.start();
+if(process.env.LEX_RELEITURA!=='0') releituraDiario.start();
+if(process.env.LEX_AVISOS_SIGILO!=='0') avisosSigilo.start();
+// Uma vez só: publicações dos últimos 60 dias guardadas caladas que ainda podem ter prazo. Voltam à lista já; o aviso sai das 8h às 22h, como o do Diário.
+const _resgate=setInterval(async()=>{
+  const h=Number(require('./lib/deadline-scheduler').brasiliaParts(new Date()).hour);const fora=h<8||h>22;
+  try{const r=await diarioAntigo.resgatar(fora?{soAcordar:true}:{avisar:avisarPublicacoes});if(!fora&&!r.erro)clearInterval(_resgate)}
+  catch(e){console.warn('[Diário] publicações guardadas: '+(e?.message||e))}
+},5*60*1000);_resgate.unref?.();
 // Criação (ou desfazer) das fichas do Diário pedida pelo dono: roda uma vez e registra o resultado.
 for(const min of [1.5,10,30])setTimeout(()=>require('./lib/carteira-diario').cumprirPedido({records:recordStore,sbReq,processStore})
   .then(r=>{if(r)console.log('[Carteira] pedido de fichas: '+r.status+(r.resultado?' · '+Object.entries(r.resultado).filter(([,v])=>typeof v==='number').map(([k,v])=>k+' '+v).join(' · '):' · '+r.erro))})

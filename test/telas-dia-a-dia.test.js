@@ -76,7 +76,9 @@ test('prazo do Diário: folha com o texto da intimação ao lado da data; nada d
   assert.doesNotMatch(V2.slice(V2.indexOf('const DIARIO_ATOS='),V2.indexOf('window.lexDiarioReabrir=')),/prompt\(|confirm\(/);
   const i=V2.indexOf('const DIARIO_ATOS='),j=V2.indexOf('function diarioAbrirFolha(');
   const ctx={esc:s=>String(s??'').replace(/</g,'&lt;'),diarioData:d=>String(d||'').slice(0,10).split('-').reverse().join('/')};vm.createContext(ctx);
-  vm.runInContext(V2.slice(i,j)+';globalThis.f=diarioFolhaHtml;',ctx);
+  vm.runInContext(V2.match(/function linkDoTribunal.*/)[0]+V2.slice(i,j)+';globalThis.f=diarioFolhaHtml;',ctx);
+  assert.match(ctx.f({djen_id:'1',texto:'x',link_oficial:'https://pje.tjmg.jus.br/doc?a=1&b=2'},'confirmar'),/target="_blank" rel="noopener noreferrer"[^>]*>Abrir no tribunal/);
+  assert.doesNotMatch(ctx.f({djen_id:'1',texto:'x',link_oficial:'https://jus.br.golpe.com/'},'confirmar'),/Abrir no tribunal/);
   const h=ctx.f({djen_id:'111',processo:'Caso Modelo',texto:'Intime-se a parte <b>autora</b> em 15 dias.',prazo_proposto:'2026-10-24',prazo_seguro:'2026-10-20',dias_prazo:15,regime:'cpc'},'confirmar');
   assert.match(h,/Intime-se a parte &lt;b>autora/,'texto da intimação à vista e sem virar código');
   assert.match(h,/type="date" data-diario-data value="2026-10-24"/);
@@ -91,7 +93,7 @@ test('data dentro do recesso: a folha avisa e só grava no segundo toque; fora d
   const campo=el(),aviso=el(),ok=el(),msg=el(),gravados=[];
   const mapa={'[data-diario-data]':campo,'[data-diario-recesso]':aviso,'[data-diario-ok]':ok,'.lex-sheet-msg':msg};
   const corpo={set innerHTML(h){campo.value=/data-diario-data value="([^"]*)"/.exec(h)[1];aviso.hidden=/data-diario-recesso hidden/.test(h)},querySelector:x=>mapa[x]||null};
-  const ctx={esc:s=>String(s??''),diarioData:String,diarioLista:[{djen_id:'1',texto:'x',prazo_proposto:'2027-01-14'}]};
+  const ctx={esc:s=>String(s??''),diarioData:String,linkDoTribunal:()=>'',diarioLista:[{djen_id:'1',texto:'x',prazo_proposto:'2027-01-14'}]};
   ctx.window={lexSheet:()=>({el:{classList:{add(){}}},body:corpo,close(){}}),lexPrazos(){}};
   vm.createContext(ctx);vm.runInContext(V2.slice(i,j)+';globalThis.abrir=diarioAbrirFolha;globalThis.r=diarioNoRecesso;',ctx);
   for(const [d,v] of [['2026-12-19',false],['2026-12-20',true],['2027-01-01',true],['2027-01-20',true],['2027-01-21',false],['',false]])assert.equal(ctx.r(d),v,d);
@@ -185,4 +187,11 @@ test('prazo que o LEX não calcula aparece na tela: no Início, na publicação 
   assert.equal(c.f({alerta:'prazo_em_horas',prazo_proposto:'2027-02-10'}),'<strong>prazo em horas</strong>','hora vence antes da data proposta');
   assert.equal(c.f({alerta:'prazo_com_data',data_marcada:'2027-02-26'}),'<strong>data marcada 26/02</strong>');
   assert.equal(c.f({alerta:'prazo_em_dobro',prazo_proposto:'2027-02-10'}),'vence 10/02');assert.equal(c.f({}),'sem data');
+});
+test('publicação mostra quando o LEX leu, avisou, e quem abriu e conferiu; atraso fica escrito',()=>{
+  const ctx={Date,Intl,esc:x=>String(x)};vm.createContext(ctx);vm.runInContext(V2.match(/function pubHora\(.*/)[0]+V2.slice(V2.indexOf('function diarioHoras('),V2.indexOf('function diarioCard('))+';globalThis.h=diarioHoras;',ctx);
+  const h=ctx.h({lida_em:'2026-12-28T12:05:00Z',atraso_dias:0,controle:{propria:'2026-12-28T12:06:00Z',aberta:'2026-12-28T12:10:00Z',aberta_por:'admin'}});
+  assert.match(h,/LEX leu em 28\/12 às 09:05 · aviso próprio enviado em 28\/12 às 09:06 · aberta em 28\/12 às 09:10 por admin · <b>falta conferir/);assert.doesNotMatch(h,/recebid/i);
+  assert.match(ctx.h({lida_em:'2026-12-28T12:05:00Z',atraso_dias:3,atrasada:true,controle:{conferida:'2026-12-28T13:00:00Z',conferida_por:'advogado'}}),/<span class="lex-vencido">3 dias depois de sair<\/span> · sem registro de aviso · conferida em 28\/12 às 10:00 por advogado/);
+  assert.equal(ctx.h({}),'');
 });
