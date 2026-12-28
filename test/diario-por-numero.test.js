@@ -35,13 +35,13 @@ test('ronda: desligada não lê; a primeira volta guarda história sem aviso; de
   const d=novoDiario({total:4,hoje:'2026-12-27',processos:[ficha(1,A),ficha(2,B)]});d.rows[0].numero_oab='100001';
   let agora=new Date('2026-12-27T12:00:00Z'),falhar=false;const pedidos=[],diario={[A]:[item(1,A,'2026-08-12',[['CARLA OUTRA','200','SP']]),item(2,A,'2026-12-23',[['CARLA OUTRA','200','SP']])],[B]:[]};
   const fetchImpl=async u=>{const q=new URL(u).searchParams,n=q.get('numeroProcesso');pedidos.push([n,q.get('dataDisponibilizacaoInicio')]);if(falhar)throw new Error('fora do ar');return resposta((diario[n]||[]).filter(i=>i.data_disponibilizacao>=q.get('dataDisponibilizacaoInicio')))};
-  const hora=()=>agora,antigo=require('../lib/diario-antigo').createDiarioAntigo({...d.deps,oabs:()=>[],now:hora}),job=createDiarioPorNumero({...d.deps,oabs:()=>[{oab:'100001',uf:'MG'}],guardar:antigo.guardar,avisar:async t=>{avisos.push(t);return true},now:hora,clientOptions:{fetchImpl,interRequestDelayMs:0,passagem:null,retries:0,maxRetries:0}});
-  const avisos=[],st=async()=>(await d.deps.records.read(RONDA))?.value,rodar=async()=>{for(let i=0;i<60&&(await job.tick()).ativo;i++);return st()};
+  const hora=()=>agora,antigo=require('../lib/diario-antigo').createDiarioAntigo({...d.deps,oabs:()=>[],now:hora}),job=createDiarioPorNumero({...d.deps,oabs:()=>[{oab:'100001',uf:'MG'}],guardar:antigo.guardar,avisar:async t=>{avisos.push(t);return entrega},now:hora,clientOptions:{fetchImpl,interRequestDelayMs:0,passagem:null,retries:0,maxRetries:0}});
+  let entrega=true;const avisos=[],st=async()=>(await d.deps.records.read(RONDA))?.value,rodar=async()=>{for(let i=0;i<60&&(await job.tick()).ativo;i++);return st()};
   await rodar();assert.equal(pedidos.length,0,'desligada, não pergunta nada');
   await d.deps.records.change(RONDA,()=>({ligado:true}));
   let s=await rodar();const total=s.ultima_volta.processos;assert.equal(s.descansando,true);assert.equal(s.ultima_volta.guardadas,2);assert.equal(s.ultima_volta.novas,0);assert.ok(total>=2);
   assert.ok(pedidos.every(p=>p[1]==='2025-05-16'),'primeira volta lê o período inteiro');
-  assert.ok(d.rows.filter(r=>r.cnj===A).every(r=>r.status==='ignorada'),'história não vira novidade');
+  assert.equal(d.rows.find(r=>String(r.djen_id)==='1').status,'ignorada','história não vira novidade');assert.equal(d.rows.find(r=>String(r.djen_id)==='2').status,'casada','a de quatro dias atrás ainda pode ter prazo: aparece');assert.equal(avisos.length,0);
   const ps=()=>d.deps.processStore.read().then(x=>x.processes);assert.equal((await ps()).find(p=>p.id===1).andamentos.length,2);
   const n=pedidos.length;await rodar();assert.equal(pedidos.length,n,'a volta seguinte só começa no outro dia');
   agora=new Date('2026-12-28T12:00:00Z');diario[A].push(item(3,A,'2026-12-28',[['CARLA OUTRA','200','SP']],'DESPACHO Manifeste-se o executado no prazo de 15 (quinze) dias.'));
@@ -50,8 +50,9 @@ test('ronda: desligada não lê; a primeira volta guarda história sem aviso; de
   assert.equal(pedidos.filter(p=>p[0]===A).at(-1)[1],'2026-10-29');assert.equal(pedidos.filter(p=>p[0]===B).at(-1)[1],'2025-05-16','sem nada guardado, olha o período inteiro');
   // Publicação de três semanas atrás que ninguém trouxe, e a primeira de um processo sem nada guardado: entram e avisam.
   agora=new Date('2026-12-29T12:00:00Z');diario[A].push(item(4,A,'2026-12-08',[['CARLA OUTRA','200','SP']]));diario[B].push(item(5,B,'2026-12-28',[['CARLA OUTRA','200','SP']]),item(6,B,'2026-08-10',[['CARLA OUTRA','200','SP']]));
-  s=await rodar();assert.equal(s.ultima_volta.novas,2);const status=id=>d.rows.find(r=>String(r.djen_id)===String(id)).status;
+  entrega=false;s=await rodar();assert.equal(s.ultima_volta.novas,2);const status=id=>d.rows.find(r=>String(r.djen_id)===String(id)).status;
   assert.equal(status(4),'casada');assert.equal(status(5),'casada');assert.equal(status(6),'ignorada');
   assert.equal(avisos.length,1);assert.match(avisos[0],/que não tinha chegado antes[\s\S]*08\/12[\s\S]*nº 4/);
+  assert.deepEqual((await d.deps.records.read('lex_releitura_diario')).value.devendo.map(x=>x.djen_id),['4'],'aviso que não chegou fica devendo');
   agora=new Date('2026-12-30T12:00:00Z');falhar=true;s=await rodar();assert.equal(s.ultima_volta.falhas,total,'falha fica anotada, nunca calada');
 });

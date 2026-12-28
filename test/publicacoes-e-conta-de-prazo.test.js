@@ -99,3 +99,12 @@ test('menu: canal só aparece ligado quando o servidor confirmou; contagem zero 
   assert.equal(t.els['#lex-lado-whatsapp'].textContent,'desligado');assert.equal(t.els['#lex-lado-telegram'].textContent,'não conferido');
   assert.equal(t.els['#sidebar [data-conta="publicacoes"]'].textContent,'3');assert.equal(t.els['#sidebar [data-conta="conversas"]'].textContent,'');
 });
+
+test('últimos 30 dias: passa de 500, traz a guardada com a marca dela e só aceita endereço do Judiciário',async()=>{
+  const rows=[...Array.from({length:501},(_,i)=>linha({djen_id:'p'+i})),linha({djen_id:'g',status:'ignorada',link:'https://pje.tribunal.jus.br:443/doc?ca=1'}),linha({djen_id:'x',link:'https://pje.tribunal.jus.br.exemplo.com/'})];
+  const d=deps(rows),base=d.sbReq;d.sbReq=async(m,t,b,q)=>{const r=await base(m,t,b,q),o=Number(q.offset||0);return{...r,body:r.body.slice(o,o+Number(q.limit||9999))}};
+  const r=await T.listarRecentes(d,{now:NOW});assert.equal(r.total,503);assert.equal(r.incompleta,false);
+  const g=r.publicacoes.find(x=>x.djen_id==='g');assert.equal(g.situacao,'guardada');assert.equal(g.urgente,false);assert.equal(g.link_oficial,'https://pje.tribunal.jus.br/doc?ca=1');
+  assert.equal(r.publicacoes.find(x=>x.djen_id==='x').link_oficial,null);
+  for(const v of ['javascript:alert(1)','http://a.jus.br/','https://u:s@a.jus.br/',null,'https://jus.br.evil.com'])assert.equal(T.linkOficial(v),null);
+});

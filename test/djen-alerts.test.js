@@ -201,6 +201,22 @@ test('intimação cancelada no Diário depois de avisada: aviso único de CANCEL
 
 test('bot.js chama o aviso do DJEN depois da leitura diária, com controle por canal',()=>{
   const src=require('node:fs').readFileSync(require('node:path').join(__dirname,'..','bot.js'),'utf8');
-  assert.match(src,/createDjenAlerts\(\{[^]{0,300}canais:\(\)=>\(\{[^]{0,120}telegram:text=>envTelegram\(text,null,CHAT_ID\)[^]{0,200}whatsapp:text=>envWhatsApp\(text,process\.env\.LEX_OPERATOR_WHATSAPP\)/);
+  assert.match(src,/createDjenAlerts\(\{[^]{0,300}canais:\(\)=>\(\{[^]{0,120}telegram:\(text,quais\)=>mesaTelegram\.publicacoes\.avisar\(_ctxTitular\(\),text,quais,t=>envTelegram\(t,null,CHAT_ID\)\)[^]{0,200}whatsapp:text=>envWhatsApp\(text,process\.env\.LEX_OPERATOR_WHATSAPP\)/);
   assert.match(src,/runDailyOfficeJobs\([^]{0,900}djenAlerts\.tick\(\)/);
+});
+
+test('o que não coube na rodada continua devendo e sai na seguinte, sem repetir',async()=>{
+  const records=memoryRecords(),sent=[];records.rows.set(KEY,{canais:{telegram:{ids:[]}}});
+  const db=fakeDb(Array.from({length:400},(_,i)=>pub('id'+String(i).padStart(3,'0'))));
+  const a=createDjenAlerts({sbReq:db.sbReq,records,processStore,now,canais:{telegram:async t=>{sent.push(t);return true}}});
+  assert.equal((await a.tick()).novas,400);
+  const um=records.rows.get(KEY).canais.telegram.ids.length;assert.ok(um>100&&um<400,String(um));assert.equal(sent.length,6);
+  assert.match(sent.at(-1),new RegExp('E mais '+(400-um)+', que mando no próximo aviso'));
+  assert.equal((await a.tick()).novas,400-um);await a.tick();
+  assert.equal(new Set(records.rows.get(KEY).canais.telegram.ids).size,400);assert.equal((await a.tick()).novas,0);
+});
+test('a que volta pelo resgate sai no aviso do resgate, não em dobro aqui',async()=>{
+  const records=memoryRecords(),sent=[];records.rows.set(KEY,{canais:{telegram:{ids:[]}}});records.rows.set('lex_resgate_publicacoes',{status:'em_andamento',itens:[{id:'velha'}]});
+  const a=createDjenAlerts({sbReq:fakeDb([pub('velha'),pub('atual')]).sbReq,records,processStore,now,canais:{telegram:async t=>{sent.push(t);return true}}});
+  assert.equal((await a.tick()).novas,1);assert.match(sent[0],/nº atual/);assert.doesNotMatch(sent[0],/velha/);
 });
