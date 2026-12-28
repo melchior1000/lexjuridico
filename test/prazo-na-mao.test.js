@@ -112,6 +112,8 @@ test('guardadas caladas que ainda podem ter prazo voltam, ligadas à ficha, com 
   const e=mesa([h(800000061,A,SIGILO,'2026-11-25'),h(800000062,C,SIGILO,'2026-11-19',{tribunal:'TJTO'}),h(800000063,B,QUINZE,'2026-11-25'),h(800000064,B,'DESPACHO Vista à parte autora por 5 (cinco) dias e, após, ao perito, no prazo de 30 (trinta) dias.','2026-11-20'),
     h(800000065,A,QUINZE,'2026-11-03'),h(800000066,A,SIGILO,'2026-08-10'),h(800000067,A,'Sessão virtual da turma.','2026-11-25',{tipo:'Pauta de julgamento'}),linha(800000068,A,QUINZE,{data_disponibilizacao:'2026-12-18'})]);
   const avisos=[],a=createDiarioAntigo({...e.d.deps,oabs:()=>[],now:()=>now});let entrega=false;const avisar=async(t,ids)=>{avisos.push([t,ids]);return entrega};
+  // De noite: volta à lista na hora e o aviso espera o dia, sem mexer duas vezes.
+  assert.deepEqual(await a.resgatar({soAcordar:true}),{feito:false,itens:4});assert.equal(e.row(800000061).status,'casada');assert.equal(avisos.length,0);assert.deepEqual(await a.resgatar({soAcordar:true}),{feito:false});
   assert.equal((await a.resgatar({avisar})).erro,'aviso não entregue');entrega=true;assert.deepEqual(await a.resgatar({avisar}),{feito:true,itens:4});assert.deepEqual(await a.resgatar({avisar}),{feito:false});
   assert.equal(avisos.length,2,'o que não foi entregue sai de novo, uma vez');const [t,ids]=avisos[1];
   assert.match(t,/^PRAZOS: 4 publicações estavam guardadas[\s\S]*2 em sigilo/);assert.match(t,/\(TJMG\): 25\/11[\s\S]*\(TJTO\): 19\/11/);assert.deepEqual(ids.slice(0,2),['800000061','800000062']);
@@ -153,7 +155,7 @@ test('prazo estimado sem confirmação é lembrado em cada marco, uma vez, dizen
 });
 test('ligado no servidor: aviso com botões, lembrete, releitura e o resgate de uma vez só',()=>{
   const s=require('node:fs').readFileSync(require('node:path').join(__dirname,'..','bot.js'),'utf8');
-  for(const x of [/pedidos:pedidosLex,sbReq,log/,/lembreteEstimados\.start\(\)/,/releituraDiario\.start\(\)/,/diarioAntigo\.resgatar\(\{avisar:avisarPublicacoes\}\)/])assert.match(s,x);
+  for(const x of [/pedidos:pedidosLex,sbReq,log/,/lembreteEstimados\.start\(\)/,/releituraDiario\.start\(\)/,/diarioAntigo\.resgatar\(fora\?\{soAcordar:true\}:\{avisar:avisarPublicacoes\}\)/])assert.match(s,x);
 });
 
 test('botão que abre o ato no tribunal: endereço oficial, sem fechar a pergunta',async()=>{

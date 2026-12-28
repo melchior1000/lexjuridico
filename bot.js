@@ -13834,10 +13834,10 @@ if(process.env.LEX_SETORES_AUTO!=='0') setoresAuto.start();
 if(process.env.LEX_LEMBRETE_COMPROMISSOS!=='0') lembreteCompromissos.start();
 if(process.env.LEX_LEMBRETE_ESTIMADOS!=='0') lembreteEstimados.start();
 if(process.env.LEX_RELEITURA!=='0') releituraDiario.start();
-// Uma vez só: publicações dos últimos 60 dias guardadas caladas que ainda podem ter prazo (das 8h às 21h).
+// Uma vez só: publicações dos últimos 60 dias guardadas caladas que ainda podem ter prazo. Voltam à lista já; o aviso sai das 8h às 22h, como o do Diário.
 const _resgate=setInterval(async()=>{
-  const h=Number(require('./lib/deadline-scheduler').brasiliaParts(new Date()).hour);if(h<8||h>21)return;
-  try{const r=await diarioAntigo.resgatar({avisar:avisarPublicacoes});if(!r.erro)clearInterval(_resgate)}
+  const h=Number(require('./lib/deadline-scheduler').brasiliaParts(new Date()).hour);const fora=h<8||h>22;
+  try{const r=await diarioAntigo.resgatar(fora?{soAcordar:true}:{avisar:avisarPublicacoes});if(!fora&&!r.erro)clearInterval(_resgate)}
   catch(e){console.warn('[Diário] publicações guardadas: '+(e?.message||e))}
 },5*60*1000);_resgate.unref?.();
 // Criação (ou desfazer) das fichas do Diário pedida pelo dono: roda uma vez e registra o resultado.
