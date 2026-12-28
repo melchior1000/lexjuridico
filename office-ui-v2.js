@@ -437,13 +437,14 @@ function pubGrupos(lista){
   }
   return[...mapa.values()].sort((a,b)=>b.itens.filter(i=>i.urgente).length-a.itens.filter(i=>i.urgente).length||a.nome.localeCompare(b.nome,'pt-BR'));
 }
-const PUB_FILTRO={prazo:i=>pubTemPrazo(i),sigilo:i=>i.sem_texto,atraso:i=>i.atrasada};
+// "falta" é a mesma conta do servidor (prazoEmAberto, lib/djen-tratamento.js): o número da faixa bate com a lista.
+const PUB_FILTRO={prazo:i=>pubTemPrazo(i),falta:i=>!i.sem_texto&&pubTemPrazo(i)&&!(i.dias_ate_prazo_proposto<0),sigilo:i=>i.sem_texto,atraso:i=>i.atrasada};
 const PUB_PASSO=40;let pubLimite=PUB_PASSO;
 function pubTemPrazo(i){return!!(i.prazo_proposto||i.alerta_texto||i.prazos_no_texto?.length)}
 function pubTextoBusca(i,grupo){return simples([grupo,i.processo,i.cnj_formatado,i.cnj,i.tribunal,i.tipo,i.oab,i.djen_id,i.texto,i.trecho,...(i.advogados||[]).map(a=>a.nome)].filter(Boolean).join(' '))}
 function pubListaHtml(){
   const toda=pubDados?.lista||[],lista=PUB_FILTRO[pubVer]?toda.filter(PUB_FILTRO[pubVer]):toda,estado=pubEstado(pubDados?.leitura);
-  if(!lista.length)return'<p class="lex-vazio">'+({prazo:'Nenhuma publicação com prazo no texto.',sigilo:'Nenhuma publicação em sigilo esperando conferência.',atraso:'Nenhuma publicação chegou com atraso.'}[pubVer]||(pubVer==='tratar'?'Nenhuma publicação esperando você.':'Nenhuma publicação nos últimos 30 dias.'))+(estado.ok?'':' Isso não quer dizer que não houve publicação: a leitura do Diário não está em dia.')+'</p>';
+  if(!lista.length)return'<p class="lex-vazio">'+({prazo:'Nenhuma publicação com prazo no texto.',falta:'Nenhum prazo esperando confirmação.',sigilo:'Nenhuma publicação em sigilo esperando conferência.',atraso:'Nenhuma publicação chegou com atraso.'}[pubVer]||(pubVer==='tratar'?'Nenhuma publicação esperando você.':'Nenhuma publicação nos últimos 30 dias.'))+(estado.ok?'':' Isso não quer dizer que não houve publicação: a leitura do Diário não está em dia.')+'</p>';
   // A busca olha a lista inteira; a tela mostra um tanto por vez, para não travar o celular.
   const q=simples(pubQuery),grupos=pubGrupos(lista).map(g=>({...g,vistos:q?g.itens.filter(i=>pubTextoBusca(i,g.nome).includes(q)):g.itens})).filter(g=>g.vistos.length);
   if(!grupos.length)return'<p class="lex-vazio">Nada encontrado para “'+esc(pubQuery)+'”.</p>';
@@ -481,7 +482,7 @@ window.lexPublicacoes=async function(){
     }catch(err){if(!onde?.isConnected)return;onde.innerHTML='<div class="lex-pub-estado falta"><span>Não consegui montar esta lista: '+esc(err?.message||'falha no servidor')+'. Isso não quer dizer que não há nada a fazer. As publicações estão em Por OAB.</span><button type="button" class="lex-btn" onclick="lexPublicacoes()">Tentar de novo</button></div>';for(const x of ['#lex-fz-lista','#lex-cl-lista']){const l=$(x);if(l)l.innerHTML=''}return}
   }
   shell('Publicações','<div class="lex-page-head"><div><h1>Publicações</h1></div></div>'+abas+'<div id="lex-pub-estado" role="status"><p class="lex-vazio">Lendo as publicações…</p></div>'+buscaHtml('lex-pub-q',pubQuery,'Cliente, processo ou texto','lexPubBuscar')
-    +'<div class="lex-pub-ver"><button type="button" class="'+(pubVer==='tratar'?'on':'')+'" onclick="lexPubVer(\'tratar\')">Esperando você</button><button type="button" class="'+(pubVer==='prazo'?'on':'')+'" onclick="lexPubVer(\'prazo\')">Com prazo</button><button type="button" class="'+(pubVer==='sigilo'?'on':'')+'" onclick="lexPubVer(\'sigilo\')">Em sigilo</button><button type="button" class="'+(pubVer==='atraso'?'on':'')+'" onclick="lexPubVer(\'atraso\')">Com atraso</button><button type="button" class="'+(pubVer==='recentes'?'on':'')+'" onclick="lexPubVer(\'recentes\')">Últimos 30 dias</button></div><div id="lex-pub-lista"></div>','publicacoes');
+    +'<div class="lex-pub-ver"><button type="button" class="'+(pubVer==='tratar'?'on':'')+'" onclick="lexPubVer(\'tratar\')">Esperando você</button><button type="button" class="'+(pubVer==='prazo'?'on':'')+'" onclick="lexPubVer(\'prazo\')">Com prazo</button>'+(pubVer==='falta'?'<button type="button" class="on" onclick="lexPubVer(\'falta\')">Sem confirmar</button>':'')+'<button type="button" class="'+(pubVer==='sigilo'?'on':'')+'" onclick="lexPubVer(\'sigilo\')">Em sigilo</button><button type="button" class="'+(pubVer==='atraso'?'on':'')+'" onclick="lexPubVer(\'atraso\')">Com atraso</button><button type="button" class="'+(pubVer==='recentes'?'on':'')+'" onclick="lexPubVer(\'recentes\')">Últimos 30 dias</button></div><div id="lex-pub-lista"></div>','publicacoes');
   const alvo=$('#lex-pub-estado');let r;
   try{r=await lexApi('/api/escritorio/intimacoes'+(pubVer==='recentes'?'?ver=recentes':''))}
   catch(err){diarioLista=[];pubDados=null;if(alvo?.isConnected)alvo.innerHTML='<div class="lex-pub-estado falta"><span>Não consegui ler as publicações: '+esc(err?.message||'falha no servidor')+'. Isso não quer dizer que não houve publicação. Confira o DJEN.</span></div>';return}
@@ -499,12 +500,12 @@ async function pubPendencias(onde){
   let d;try{d=await lexApi('/api/escritorio/pendencias')}catch{return}
   if(!onde?.isConnected)return;
   const b=(n,k,um,varios)=>n?'<button type="button" class="lex-btn" onclick="lexPendencia(\''+k+'\')">'+Number(n)+' '+(n===1?um:varios)+'</button>':'';
-  const h=b(d.sigilo,'sigilo','em sigilo','em sigilo')+b(d.atrasadas,'atraso','com atraso','com atraso')+b(d.prazo,'prazo','prazo sem confirmar','prazos sem confirmar');
+  const h=b(d.sigilo,'sigilo','em sigilo','em sigilo')+b(d.atrasadas,'atraso','com atraso','com atraso')+b(d.prazo,'falta','prazo sem confirmar','prazos sem confirmar');
   if(h||d.semanas_sem_reler)onde.insertAdjacentHTML('beforeend','<div class="lex-pub-estado falta" data-pendencias><span>Falta conferir'+(d.semanas_sem_reler?'. Há semanas do Diário que não consegui reler; tento de novo a cada hora':'')+'</span><span class="lex-pub-ver">'+h+'</span></div>');
 }
 window.lexPendencia=k=>{pubPor='oab';pubQuery='';window.lexPubVer(k)};
 window.lexPubPor=k=>{pubPor=PUB_POR.some(x=>x[0]===k)?k:'fazer';window.lexPublicacoes()};
-window.lexPubVer=k=>{pubVer=['recentes','prazo','sigilo','atraso'].includes(k)?k:'tratar';window.lexPublicacoes()};
+window.lexPubVer=k=>{pubVer=['recentes','prazo','falta','sigilo','atraso'].includes(k)?k:'tratar';window.lexPublicacoes()};
 window.lexPubBuscar=q=>{pubQuery=String(q||'');pubLimite=PUB_PASSO;pubDesenhar()};
 window.lexPubMais=()=>{pubLimite+=PUB_PASSO;pubDesenhar()};
 window.lexPubOab=q=>{pubPor='oab';pubVer='recentes';pubQuery=String(q||'');window.lexPublicacoes()};

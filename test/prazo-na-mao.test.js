@@ -194,6 +194,10 @@ test('em sigilo: um aviso só dela, com botões, dentro do horário e do limite;
   e.agora=new Date('2027-11-01T13:00:00Z');assert.equal((await pend()).sigilo,12,'nem o tempo');
   await T.tratar(e.d.deps,{djenId:ids[0],acao:'tratada_fora',perfil:'advogado',now:e.agora});assert.equal((await pend()).sigilo,11);
 });
+test('falta conferir: prazo em horas, sem data, também conta; o que já passou e o que está em sigilo não entram nos prazos',()=>{
+  const p=T.pendencias({pendentes:[{alerta_texto:'Há prazo em HORAS'},{prazo_proposto:'2027-03-01',dias_ate_prazo_proposto:5},{prazos_no_texto:[5,15]},{prazo_proposto:'2027-01-01',dias_ate_prazo_proposto:-3},{sem_texto:true,alerta_texto:'abra os autos'},{}]});
+  assert.equal(p.prazo,3);assert.equal(p.sigilo,1);assert.equal(p.total,6);
+});
 test('texto que fala em intimação pessoal ou pelo sistema: não mostra data como certa nem botão com ela',async()=>{
   const {contaDeOutroDia:f}=require('../lib/deadline-suggestion');
   for(const t of ['O prazo será contado a partir da intimação pessoal da parte.','Intime-se o réu pessoalmente.','Intimem-se as partes eletronicamente.','com início na ciência expressa'])assert.equal(f(t),true,t);
