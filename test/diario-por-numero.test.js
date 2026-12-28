@@ -41,7 +41,7 @@ test('ronda: desligada não lê; a primeira volta guarda história sem aviso; de
   await d.deps.records.change(RONDA,()=>({ligado:true}));
   let s=await rodar();const total=s.ultima_volta.processos;assert.equal(s.descansando,true);assert.equal(s.ultima_volta.guardadas,2);assert.equal(s.ultima_volta.novas,0);assert.ok(total>=2);
   assert.ok(pedidos.every(p=>p[1]==='2025-05-16'),'primeira volta lê o período inteiro');
-  assert.ok(d.rows.filter(r=>r.cnj===A).every(r=>r.status==='ignorada'),'história não vira novidade');
+  assert.equal(d.rows.find(r=>String(r.djen_id)==='1').status,'ignorada','história não vira novidade');assert.equal(d.rows.find(r=>String(r.djen_id)==='2').status,'casada','a de quatro dias atrás ainda pode ter prazo: aparece');assert.equal(avisos.length,0);
   const ps=()=>d.deps.processStore.read().then(x=>x.processes);assert.equal((await ps()).find(p=>p.id===1).andamentos.length,2);
   const n=pedidos.length;await rodar();assert.equal(pedidos.length,n,'a volta seguinte só começa no outro dia');
   agora=new Date('2026-12-28T12:00:00Z');diario[A].push(item(3,A,'2026-12-28',[['CARLA OUTRA','200','SP']],'DESPACHO Manifeste-se o executado no prazo de 15 (quinze) dias.'));
