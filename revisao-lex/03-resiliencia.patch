@@ -1,0 +1,111 @@
+diff --git a/lib/djen-alerts.js b/lib/djen-alerts.js
+index c809cae..7993075 100644
+--- a/lib/djen-alerts.js
++++ b/lib/djen-alerts.js
+@@ -166,19 +166,26 @@ function createDjenAlerts({sbReq,records,processStore,canais,log=()=>{},now=()=>
+       const current=now();
+       const desde=ymd(new Date(current.getTime()-janelaDias*86400000));
+       const rows=await lerJanela(sbReq,desde);
+-      let tratados={};
++      let tratados={},incompleta=false;
+       if(conferirEntradas){
+         const ids=new Set(rows.map(r=>String(r.djen_id)));
+         const corte=ymd(new Date(current.getTime()-31*86400000));
+-        tratados=(await require('./djen-tratamento').lerEstado(records)).itens;
++        try{
++          tratados=(await require('./djen-tratamento').lerEstado(records)).itens;
+         for(const r of await lerJanela(sbReq,desde,corte)){
+           const id=String(r.djen_id);
+           if(ids.has(id)||!r.importado_em||r.request_id==='lex-historico'&&r.data_disponibilizacao<corte&&!sigilo(r))continue;
+           ids.add(id);rows.push(r);
+         }
++        }catch{
++          incompleta=true;log('[DJEN avisos] Consulta complementar falhou. Repetir na próxima rodada.');
++        }
+       }
+       const naJanela=new Set(rows.filter(r=>r&&r.djen_id!=null).map(r=>String(r.djen_id)));
+       const estado=(await records.read(KEY))?.value||{};
++      if(incompleta)for(const reg of Object.values(estado.canais||{})){
++        for(const id of [...(reg.ids||[]),...(reg.canceladas||[])])naJanela.add(String(id));
++      }
+       let nomes=null,ok=true,maxNovas=0,entregou=false;
+       const porCanal={};
+       // Avisável: classificada (casada/órfã) ou "nova" parada (não ligada ao processo há 15 min).
+@@ -239,6 +246,7 @@ function createDjenAlerts({sbReq,records,processStore,canais,log=()=>{},now=()=>
+         if(algumOk){if(!cur?.sem_entrega)return cur;const {sem_entrega,...resto}=cur;return resto}
+         return{...(cur||{ligado_em:current.toISOString(),canais:{}}),sem_entrega:{desde:cur?.sem_entrega?.desde||current.toISOString(),novas:maxNovas}};
+       });
++      if(incompleta)return{ok:false,reason:'consulta_complementar_incompleta',novas:maxNovas,por_canal:porCanal};
+       return ok?{ok:true,novas:maxNovas,por_canal:porCanal}:{ok:false,reason:'entrega_nao_confirmada',novas:maxNovas,por_canal:porCanal};
+     }catch(error){
+       log('[DJEN avisos] falhou: '+error.message);
+diff --git a/lib/djen-tratamento.js b/lib/djen-tratamento.js
+index 1591dca..18eeddd 100644
+--- a/lib/djen-tratamento.js
++++ b/lib/djen-tratamento.js
+@@ -202,13 +202,21 @@ async function listarRecentes(deps={},{now=new Date(),dias=30}={}){
+   const sbReq=dbDe(deps);
+   if(typeof sbReq!=='function'||!deps.records?.read)throw erro('Banco de publicações indisponível: isso NÃO significa que não houve publicação. Confira o DJEN diretamente.',503);
+   const hoje=ymdSP(now),desde=addDays(hoje,-Math.max(1,Math.min(120,dias)));
+-  const [linhas,estado]=await Promise.all([sbReq('GET','djen_comunicacoes',null,{select:CAMPOS,data_disponibilizacao:'gte.'+desde,order:'data_disponibilizacao.desc,djen_id.desc',limit:String(PAGINA)}),lerEstado(deps.records)]);
+-  const rows=rowsFromResult(linhas,'Listar publicações do Diário');
++  const estado=await lerEstado(deps.records),porId=new Map();
++  let incompleta=true;
++  for(let pagina=0;pagina<MAX_PAGINAS;pagina++){
++    const linhas=await sbReq('GET','djen_comunicacoes',null,{select:CAMPOS,data_disponibilizacao:'gte.'+desde,
++      order:'data_disponibilizacao.desc,djen_id.desc',limit:String(PAGINA),offset:String(pagina*PAGINA)});
++    const lote=rowsFromResult(linhas,'Listar publicações do Diário');
++    for(const r of lote)if(r?.djen_id!=null)porId.set(String(r.djen_id),r);
++    if(lote.length<PAGINA){incompleta=false;break}
++  }
++  const rows=[...porId.values()];
+   let nomes=new Map();
+   try{const st=await deps.processStore?.read?.();nomes=new Map((st?.processes||[]).map(p=>[String(p.id),String(p.nome_oficial||p.nome||p.cliente||p.partes||'Processo')]))}catch{/* sem nome: o número basta */}
+   const visiveis=await Promise.all(rows.filter(r=>r&&r.djen_id!=null).map(comProposta));
+   const publicacoes=visiveis.map(r=>itemDe(r,{hoje,nomes,tratamento:estado.itens[String(r.djen_id)]}));
+-  return{ok:true,desde,total:publicacoes.length,incompleta:rows.length>=PAGINA,publicacoes};
++  return{ok:true,desde,total:publicacoes.length,incompleta,publicacoes};
+ }
+ 
+ // Quando o LEX leu o Diário por último, por OAB. Sem isso a tela não pode dizer "nada novo".
+diff --git a/lib/djen-vigia.js b/lib/djen-vigia.js
+index e49ab52..25bdcb9 100644
+--- a/lib/djen-vigia.js
++++ b/lib/djen-vigia.js
+@@ -74,7 +74,13 @@ function createDjenVigia({records,sbReq,processStore,oabs,syncDjen,alertsTick=nu
+       // Aviso do que chegou: logo depois da leitura (mesmo com falha parcial: o que foi lido já é
+       // intimação) e também nas rodadas sem leitura — aviso que o canal não confirmou, ou que
+       // chegou por outra leitura (rotina das 6h, OAB recém-ligada), sai em até 30 minutos.
+-      if(typeof alertsTick==='function'){try{await alertsTick()}catch(e){log('[Diário] aviso: '+e.message)}}
++      if(typeof alertsTick==='function'){
++        try{
++          const resultadoAvisos=await alertsTick();
++          if(resultadoAvisos?.reason==='consulta_complementar_incompleta'||resultadoAvisos?.error)
++            parcial=parcial||'consulta de avisos incompleta';
++        }catch(e){parcial=parcial||'falha ao consultar avisos';log('[Diário] aviso: '+e.message)}
++      }
+       const depois=leu?await ultimaLeituraCompleta(sbReq,lista):antes;
+       const lidoHoje=!!depois&&FMT_DIA.format(new Date(depois))===hoje;
+       // "false" é a resposta de quem tentou e não entregou; aí o aviso fica devendo e volta na próxima rodada.
+diff --git a/test/djen-alerts.test.js b/test/djen-alerts.test.js
+index dc1dc0d..6cf9a63 100644
+--- a/test/djen-alerts.test.js
++++ b/test/djen-alerts.test.js
+@@ -239,3 +239,17 @@ test('releitura não encurta lacuna anterior e usa blocos de até sete dias',()=
+   assert.equal(w.length,4);
+   assert.equal(syncWindows('2026-08-12',now(),7,21)[0].inicio,'2026-08-12');
+ });
++test('falha complementar preserva recibos antigos e avisa a publicação atual',async()=>{
++  const records=memoryRecords(),sent=[];
++  records.rows.set(KEY,{canais:{telegram:{ids:['velha']}}});
++  const sbReq=async(m,t,b,q)=>q.importado_em?{status:503,ok:false}:{status:200,ok:true,body:[pub('atual')]};
++  const a=createDjenAlerts({sbReq,records,now,conferirEntradas:true,canais:{telegram:async t=>{sent.push(t);return true}}});
++  assert.equal((await a.tick()).reason,'consulta_complementar_incompleta');
++  assert.equal(sent.length,1);
++  assert.deepEqual(records.rows.get(KEY).canais.telegram.ids,['velha','atual']);
++});
++test('a publicação 501 continua pesquisável na lista recente',async()=>{
++  const T=require('../lib/djen-tratamento'),db=fakeDb(Array.from({length:501},(_,i)=>pub(i,{status:'ignorada'})));
++  const d=await T.listarRecentes({records:memoryRecords(),sbReq:db.sbReq},{now:now()});
++  assert.equal(d.total,501);assert.equal(d.incompleta,false);
++});
