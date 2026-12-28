@@ -13,7 +13,7 @@ await ctx.route(API+'/**',async r=>{const q=r.request();if(q.method()==='OPTIONS
 const passo=async(t,f)=>{try{await f();nota(true,'Safari: '+t)}catch(e){nota(false,'Safari: '+t,String(e.message).split('\n')[0]+' | '+(await p.evaluate(()=>document.body.innerText)).replace(/\s+/g,' ').slice(0,400))}};
 const ver=t=>p.getByText(t).first().waitFor(),form='.lex-minha-form';
 await passo('entra com a conta inventada',async()=>{await p.goto(SITE+'/');await p.fill('#login-email','ana@exemplo.invalid');await p.fill('#login-senha','senha-inventada');await p.tap('#btn-login');await p.waitForFunction(()=>document.getElementById('login-screen').style.display==='none')});
-await passo('abre a conversa com o LEX',async()=>{await p.waitForFunction(()=>typeof lexChannel==='function');await p.evaluate(()=>lexChannel('all'));await p.tap('[data-minha="telegram"]');await p.locator('.lex-minha-pe').waitFor()});
+await passo('abre a conversa com o LEX',async()=>{await p.locator('.lex-dock button',{hasText:'Conversas'}).tap();await p.tap('[data-minha="telegram"]');await p.locator('.lex-minha-pe').waitFor()});
 await passo('pede o código, que vai só ao Telegram',async()=>{await p.locator('.lex-minha-pe button',{hasText:'Escrever por aqui'}).tap();await ver(/Mandei um código/);if(/123456/.test(await p.evaluate(()=>document.documentElement.innerHTML)))throw Error('o código apareceu na tela')});
 await passo('código errado é recusado',async()=>{await p.fill(form+' input','000000');await p.locator(form+' button',{hasText:'Ligar'}).tap();await ver(/Código errado ou vencido/)});
 await passo('código certo liga o aparelho',async()=>{await p.fill(form+' input','123456');await p.locator(form+' button',{hasText:'Ligar'}).tap();await p.locator(form+' textarea').waitFor()});
