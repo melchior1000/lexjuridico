@@ -135,3 +135,14 @@ test('cadastro em memória: com a mesma versão só confere a versão; mudou no 
   await s.mutate(ps=>{ps.push({id:2,nome:'b'})});assert.equal((await s.read()).processes.length,2);assert.equal(inteiras,1);
   row={...row,dados:JSON.stringify([{id:9,nome:'fora'}]),versao:row.versao+1};assert.equal((await s.read()).processes[0].id,9);assert.equal(inteiras,2);
 });
+
+test('pedido de ficha de um processo só: cria essa e mais nenhuma, liga a publicação e não mexe no desfazer da carteira',async()=>{
+  const d=novoDiario({total:4,hoje}),C2=C,alvo=d.rows.find(r=>r.status==='orfa')||Object.assign(d.rows[0],{status:'orfa',processo_id:null});
+  await d.deps.records.change(C2.REGISTRO,()=>({status:'criado',lote:'antigo',criados:[]}));const antes=(await d.deps.processStore.read()).processes.length;
+  await d.deps.records.change(C2.PEDIDO,()=>({status:'pedido',acao:'criar',cnjs:[]}));
+  const nao=await C2.cumprirPedido(d.deps,{now});assert.equal(nao.status,'falhou','lista vazia não vira todas');assert.equal((await d.deps.processStore.read()).processes.length,antes);
+  await d.deps.records.change(C2.PEDIDO,()=>({status:'pedido',acao:'criar',cnjs:[alvo.cnj]}));
+  const r=await C2.cumprirPedido(d.deps,{now});assert.equal(r.status,'feito',r.erro);assert.equal(r.resultado.criados,1);assert.equal((await d.deps.processStore.read()).processes.length,antes+1);
+  assert.equal(alvo.status,'casada');assert.equal(alvo.processo_id,r.resultado.processo_id);assert.equal((await d.deps.records.read(C2.REGISTRO)).value.lote,'antigo');
+  assert.equal(await C2.cumprirPedido(d.deps,{now}),null,'não repete');
+});

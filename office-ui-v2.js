@@ -522,7 +522,7 @@ const DIARIO_ATOS={
 // Prazo processual do CPC ou da CLT não vence entre 20/12 e 20/01. Se a data cair ali, a tela avisa e
 // pede um segundo toque: há prazo que corre no recesso (réu preso, prazo de direito material).
 function diarioNoRecesso(iso){const md=String(iso||'').slice(5,10);return /^\d{2}-\d{2}$/.test(md)&&(md>='12-20'||md<='01-20')}
-const DIARIO_AVISO_RECESSO='Esta data cai na suspensão de 20/12 a 20/01 (CPC, art. 220; CLT, art. 775-A), quando prazo processual não vence. Confira a conta.';
+const DIARIO_AVISO_RECESSO='Esta data cai na suspensão de 20/12 a 20/01 (CPC, art. 220; CLT, art. 775-A), quando prazo processual em regra não vence. Curatela, tutela, alimentos e réu preso podem correr: confira nos autos.';
 function diarioFolhaHtml(i,ato){
   const a=DIARIO_ATOS[ato],confirmar=ato==='confirmar',iso=/^\d{4}-\d{2}-\d{2}/.test(String(i.prazo_proposto||''))?String(i.prazo_proposto).slice(0,10):'';
   const segura=i.prazo_seguro?String(i.prazo_seguro).slice(0,10):'';
