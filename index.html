@@ -2,9 +2,9 @@
 <html lang="pt-BR">
 <head>
 <script src="lex-servidor.js?v=20261226a"></script>
-<script src="lib/workflow.js"></script>
-<script src="office-ui.js?v=20261227s"></script>
-<link rel="stylesheet" href="office-ui.css">
+<script src="lib/workflow.js?v=20261227u"></script>
+<script src="office-ui.js?v=20261227u"></script>
+<link rel="stylesheet" href="office-ui.css?v=20261227u">
   <!-- LEX v2 - Build 2026-04-22 21:20 -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -696,7 +696,7 @@ table{max-width:100%;}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-<script src="lib/calculo-divida.js?v=20261227s"></script>
+<script src="lib/calculo-divida.js?v=20261227u"></script>
 <script>
 // Configura worker do pdf.js apos CDN carregar
 (function(){
@@ -3130,10 +3130,11 @@ async function renderCardTempoUso(container) {
   container.innerHTML = linhas || '<div style="font-size:12px;color:var(--text3)">Nenhum registro de uso encontrado.</div>';
 }
 
+let _semAbertura=false; // só na troca de versão feita pelo próprio LEX
 function ativarApp(perfil){
   usuarioAtivo=perfil;
   // Abertura de painel ao entrar (senha aceita); a central monta por trás dela.
-  try{ if(typeof window.lexAbertura==='function') window.lexAbertura(); }catch(e){}
+  try{ if(!_semAbertura&&typeof window.lexAbertura==='function') window.lexAbertura(); }catch(e){}
   document.getElementById('login-screen').style.display='none';
   document.getElementById('login-erro').style.display='none';
   try{document.getElementById('perfil-label').textContent=PERFIS[perfil]?.label||_perms.label||perfil;}catch(e){ console.warn('[Lex] Erro silenciado:', (e && e.message) ? e.message : e); }
@@ -4158,7 +4159,15 @@ window.onload=()=>{
   // Acorda servidor ao iniciar (silencioso, não bloqueia)
   // keep-alive já iniciado no onload acima — manterServidorAcordado reforça após login
   manterServidorAcordado();
-  setTimeout(()=>{ try{document.getElementById('login-senha').focus();}catch(e){ console.warn('[Lex] Erro silenciado:', (e && e.message) ? e.message : e); } }, 300);
+  // Troca de versão feita pelo próprio LEX (lex-versao.js): mesma aba, segundos depois, continua de onde estava.
+  const _retoma=!!window.lexVersao?.retomar?.()&&!!_sp?.token;
+  if(_retoma){
+    const _tela=(location.hash.match(/^#\/([\w-]+)/)||[])[1];
+    _perms=_sp.perms||{};_semAbertura=true;ativarApp(_sp.perfil);_semAbertura=false;
+    if(_tela&&_tela!=='painel')try{ir(_tela);}catch(e){ console.warn('[Lex] Erro silenciado:', e?.message||e); }
+  }
+  document.documentElement.classList.remove('lex-retomando');
+  if(!_retoma) setTimeout(()=>{ try{document.getElementById('login-senha').focus();}catch(e){ console.warn('[Lex] Erro silenciado:', (e && e.message) ? e.message : e); } }, 300);
 };
 
 function verificarNotificacoes(){

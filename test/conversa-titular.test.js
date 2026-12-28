@@ -92,7 +92,7 @@ test('WhatsApp: a porta do titular guarda o que chega e responde ao cumprimento 
 });
 test('cumprimento é a mensagem inteira; ordem com oi na frente continua ordem',()=>{
   const {tipoDeCumprimento:t,resposta}=require('../lib/cumprimento');
-  for(const s of ['Oi está aí','Oi, tudo bem com você?','bom dia lex tudo bem?','você está aí?','recebeu minha mensagem?','valeu lex','/start lex'])assert.ok(t(s),s);
-  for(const s of ['oi, faz a contestação do João','recebeu o alvará?','ok','sim','tudo bem','pode mandar','','👍'])assert.equal(t(s),null,s);
+  for(const s of ['Oi está aí','Oi, tudo bem com você?','bom dia lex tudo bem?','você está aí?','recebeu minha mensagem?','valeu lex','/start lex','Vámos testar','só um teste','Fala comigo','me responde aí'])assert.ok(t(s),s);
+  for(const s of ['oi, faz a contestação do João','vamos testar a tese do banco','testar o recurso','fala com o cliente','me responde o e-mail da COFCO','recebeu o alvará?','ok','sim','tudo bem','pode mandar','','👍'])assert.equal(t(s),null,s);
   assert.equal(resposta(t('Bom dia!'),{nome:'Ana'}).split('.')[0],'Bom dia, Ana');assert.match(resposta('quem',{assistente:'LEX'}),/Sou o LEX/);
 });
