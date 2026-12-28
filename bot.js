@@ -962,7 +962,8 @@ const diarioNomeAntigo=(A=>A.createDiarioAntigo({records:recordStore,sbReq,proce
   nomes:()=>{const M=require('./lib/djen-monitor');return M.nomesDasOabs(sbReq,M.parseOabs())},
   clientOptions:{base:process.env.DJEN_BASE,gatewayKey:process.env.DJEN_GATEWAY_KEY},log:msg=>console.warn(msg)}))(require('./lib/diario-antigo'));
 // Diário pelo número do processo, para o que não sai com a nossa OAB. Também só com pedido (lib/diario-por-numero.js).
-const diarioPorNumero=require('./lib/diario-por-numero').createDiarioPorNumero({records:recordStore,sbReq,processStore,guardar:diarioAntigo.guardar,avisar:text=>avisarTitular(text),
+const diarioPorNumero=require('./lib/diario-por-numero').createDiarioPorNumero({records:recordStore,sbReq,processStore,guardar:diarioAntigo.guardar,
+  avisar:async(text,ids)=>{const foi=await avisarTitular(text);if(foi===true)await require('./lib/avisos-publicacao').anotar(recordStore,ids).catch(()=>{});return foi},
   oabs:()=>{try{return require('./lib/djen-monitor').parseOabs()}catch{return[]}},
   clientOptions:{base:process.env.DJEN_BASE,gatewayKey:process.env.DJEN_GATEWAY_KEY},log:msg=>console.warn(msg)});
 // Perícia e audiência: lembrete ao escritório sete dias antes, na véspera e no dia (LEX_LEMBRETE_COMPROMISSOS=0 desliga).
@@ -976,9 +977,11 @@ async function avisarPublicacoes(text,ids=[]){
   return ok;
 }
 // Prazo estimado que ninguém confirmou: lembrete 5 e 2 dias antes, na véspera e no dia (LEX_LEMBRETE_ESTIMADOS=0 desliga).
+// Em sigilo ou sem texto: um aviso só dela, com botões, até 10 por dia (LEX_AVISOS_SIGILO=0 desliga).
+const avisosSigilo=require('./lib/avisos-sigilo').createAvisosSigilo({records:recordStore,sbReq,processStore,mostrar:async id=>CHAT_ID?mesaTelegram.publicacoes.mostrar(_ctxTitular(),{fila:[id]}):false,log:msg=>console.warn(msg)});
 const lembreteEstimados=require('./lib/lembrete-estimados').createLembreteEstimados({records:recordStore,sbReq,processStore,avisar:avisarPublicacoes,log:msg=>console.warn(msg)});
 // O que sai no Diário com data de dias atrás: relê 30 dias por dia e 90 aos domingos (LEX_RELEITURA=0 desliga).
-const releituraDiario=require('./lib/releitura-diario').createReleitura({records:recordStore,sbReq,processStore,guardar:diarioAntigo.guardar,avisar:avisarPublicacoes,
+const releituraDiario=require('./lib/releitura-diario').createReleitura({records:recordStore,sbReq,processStore,guardar:diarioAntigo.guardar,avisar:avisarPublicacoes,avisarNovas:()=>djenAlerts.tick(),
   oabs:()=>{try{return require('./lib/djen-monitor').parseOabs()}catch{return[]}},nomes:()=>{const M=require('./lib/djen-monitor');return M.nomesDasOabs(sbReq,M.parseOabs())},
   clientOptions:{base:process.env.DJEN_BASE,gatewayKey:process.env.DJEN_GATEWAY_KEY},log:msg=>console.log(msg)});
 // Cada ficha no setor dela, por regra (lib/setores-auto.js). Só roda depois de ligado no banco.
@@ -13888,6 +13891,7 @@ if(process.env.LEX_SETORES_AUTO!=='0') setoresAuto.start();
 if(process.env.LEX_LEMBRETE_COMPROMISSOS!=='0') lembreteCompromissos.start();
 if(process.env.LEX_LEMBRETE_ESTIMADOS!=='0') lembreteEstimados.start();
 if(process.env.LEX_RELEITURA!=='0') releituraDiario.start();
+if(process.env.LEX_AVISOS_SIGILO!=='0') avisosSigilo.start();
 // Uma vez só: publicações dos últimos 60 dias guardadas caladas que ainda podem ter prazo. Voltam à lista já; o aviso sai das 8h às 22h, como o do Diário.
 const _resgate=setInterval(async()=>{
   const h=Number(require('./lib/deadline-scheduler').brasiliaParts(new Date()).hour);const fora=h<8||h>22;

@@ -50,5 +50,5 @@ test('com a IA ligada, o processo achado sai no mesmo padrão; o que não é bus
   assert.equal(await m('Tabuão'),true);assert.equal(e.chamadasIA,0);assert.equal(await m('como está o processo do Tabuão?'),true,'mesmo padrão de resposta');assert.equal(e.chamadasIA,0);assert.equal(await m('como está o processo do Epaminondas Kruger?'),false);assert.equal(await m('Epaminondas Kruger'),false);
 });
 test('chat do aplicativo: mesma busca, em texto',async()=>{
-  assert.match(await B.responderTexto('Tabuão da tora',tudo),/Achei 4 processos/);assert.match(await B.responderTexto('Lusinete',tudo),/Você quis dizer/);assert.equal(await B.responderTexto('bom dia',tudo),null);
+  assert.match(await B.responderTexto('Tabuão da tora',tudo),/Achei 4 processos/);assert.match(await B.responderTexto('Lusinete',tudo),/Você quis dizer/);assert.equal(await B.responderTexto('bom dia',tudo),null);for(const t of ['Fala comigo','fale conosco'])assert.equal(await B.responderTexto(t,tudo),null,t);
 });
