@@ -129,7 +129,7 @@ async function caminhos(aparelho,modo){
   await passo('WhatsApp fora do ar: a tela diz o que falta, sem botão que não resolve',async()=>{srv.canais.whatsapp={conectado:false,estado:'falha_na_verificacao'};await p.js('lexCanaisEstado.em=0;lexChannel("all")');await p.tocar('#lex-canal-aviso button','Ver o que falta');await p.ver('o serviço que faz a ligação está fora do ar');exigir(!await p.js('!!document.querySelector("#wa-ligar button")'),'sem botão de gerar código');await p.espera(150);await foto('6d-whatsapp-fora');await medir(p,onde,'WhatsApp fora do ar');
     srv.canais.whatsapp={conectado:false,estado:'aguardando_pareamento'};await p.js('goLex("whatsapp")');await p.ver('Gerar o código');srv.canais.whatsapp={conectado:true};srv.canais.telegram={conectado:false};await p.js('lexCanaisEstado.em=0;lexChannel("all")');await p.ate('/desligado/.test(document.querySelector("#lex-canal-telegram").innerText)',9000,'Telegram desligado')});
   await passo('versão nova no ar: espera quem está escrevendo e depois troca sozinha, na mesma tela',async()=>{
-    const voltar='document.dispatchEvent(new Event("visibilitychange"))';await p.js('window._velha=1');
+    const voltar='document.dispatchEvent(new Event("visibilitychange"))';await p.js('goLex("conversas");window._velha=1');await p.ver('Saiu alguma decisão');
     await p.js('(e=>{e.focus();e.value="cliente modelo"})(document.querySelector(".lex-channel-search input"))');
     site.trocas.set('versao.json','{"v":"20990101a"}');
     try{
