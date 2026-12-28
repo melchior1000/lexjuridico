@@ -43,7 +43,7 @@ test('volta sete dias por vez, abre só as fichas que faltam e não ressuscita p
   const q=p.clientes.find(c=>c.processos.some(x=>x.cnj===velho)).processos.find(x=>x.cnj===velho);assert.equal(q.ultima,'2025-08-05');assert.match(q.titulo,/^Última publicação/);
   assert.match(p.clientes.find(c=>c.caso).processos.find(x=>x.cnj===E).titulo,/^Última publicação/,'a ficha feita à mão ganhou a publicação do processo dela');
   assert.equal((await C.resumoDoProcesso(d.deps,{cnj:velho},{now})).publicacoes.length,1,'o resumo lê a publicação antiga');
-  assert.equal((await T.listarRecentes(d.deps,{now})).publicacoes.some(x=>x.cnj===velho),false);
+  assert.equal((await T.listarRecentes(d.deps,{now})).publicacoes.some(x=>x.cnj===velho),false,'a de mais de 30 dias não é recente');
   // Volta: saem só as fichas novas e a publicação acrescentada.
   const u=await C.desfazerFichas(d.deps,{perfil:'admin',now,registro:FICHAS});assert.equal(u.removidos,4);assert.equal((await d.deps.processStore.read()).processes.length,4);
   assert.equal((await d.deps.processStore.read()).processes.find(x=>x.id===9003).andamentos.length,0);
