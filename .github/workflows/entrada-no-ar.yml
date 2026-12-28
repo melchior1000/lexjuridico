@@ -14,7 +14,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: npm install --no-save --ignore-scripts playwright && npx playwright install --with-deps webkit chromium
       - run: node navegador/entrada-reserva.mjs
         env:
           LEX_URL: https://lexjuridico.vercel.app/
