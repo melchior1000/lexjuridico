@@ -9685,6 +9685,9 @@ function _checkLoginRate(ip) {
   }
   return entry.count <= 5;
 }
+if(!global._tokensRevogados) global._tokensRevogados = new Set();
+if(!global._sessaoAtividade) global._sessaoAtividade = new Map();
+
 function gerarToken(perfil, contaId) {
   const ts = Date.now();
   // Conta individual: o id entra na assinatura e o token só vale com a conta ativa.
@@ -10048,9 +10051,6 @@ function conferirSenhaLex(informada, armazenada) {
 function _loginCertoLex(ip) { global._loginAttempts?.delete(String(ip||'unknown')); }
 // Por que a entrada foi recusada, sem e-mail, senha nem endereço de quem tentou.
 function _loginRecusadoLex(motivo) { console.log('[acesso] entrada recusada:', motivo); }
-
-if(!global._tokensRevogados) global._tokensRevogados = new Set();
-if(!global._sessaoAtividade) global._sessaoAtividade = new Map();
 function ipClienteLex(req) {
   const env = (typeof process !== 'undefined' && process.env) ? process.env : {};
   const saltos = Number.parseInt(env.LEX_TRUSTED_PROXY_HOPS ?? '1', 10);
