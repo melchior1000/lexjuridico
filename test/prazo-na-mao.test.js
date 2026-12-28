@@ -236,6 +236,7 @@ test('curatela e alimentos no recesso: a data de sempre fica, mas a mais cedo ap
   assert.match(i.alerta_texto,/pode não parar no recesso \(CPC, art\. 215, II\)\. Se não parar, o prazo vence em 30\/12\/2026/);
   const dois=await ver(l(800000086,'INTERDIÇÃO','Nomeio curadora provisória pelo prazo de 90 (noventa) dias. Deverá a curadora juntar o termo no prazo de 05 (cinco) dias.'));assert.equal(dois.prazo_proposto,null,'com dois prazos não escolhe');assert.match(dois.alerta_texto,/o prazo menor do texto, de 5 dias, vence em 30\/12\/2026/);assert.equal(dois.urgente,true);assert.equal(T.dataQueManda(dois),null);
   const passou=await ver(l(800000081,'INTERDIÇÃO',termo),'2027-01-05');assert.match(passou.alerta_texto,/já venceu em 30\/12\/2026/);assert.equal(T.dataQueManda(passou),passou.prazo_proposto,'a que passou não esconde a que ainda corre');
+  assert.equal((await ver(l(800000087,'APELAÇÃO CÍVEL','Apelação em ação de exoneração de alimentos. Intime-se o apelante para, em 5 dias, juntar o preparo.'))).data_sem_recesso,'2026-12-30');
   // Fora do recesso, em processo comum ou no interdito proibitório, nada muda.
   for(const r of [l(800000082,'INTERDIÇÃO',termo,'2027-02-08'),l(800000083,'PROCEDIMENTO COMUM CÍVEL',QUINZE),l(800000084,'INTERDITO PROIBITÓRIO',QUINZE)]){const x=await ver(r);assert.equal(x.data_sem_recesso,null);assert.ok(x.prazo_proposto);assert.equal(x.alerta_texto,null)}
   const e=mesa([l(800000085,'INTERDIÇÃO',termo)],{agora:'2026-12-28T13:00:00Z'});await e.avisar(['800000085']);
