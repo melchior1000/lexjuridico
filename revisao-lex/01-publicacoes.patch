@@ -1,0 +1,343 @@
+diff --git a/bot.js b/bot.js
+index 4d3ea25..8d5939b 100644
+--- a/bot.js
++++ b/bot.js
+@@ -979,7 +979,7 @@ async function avisarTitular(text){
+   return ok;
+ }
+ // Cada canal configurado tem o seu controle de entrega: falha num não se perde no outro.
+-const djenAlerts=require('./lib/djen-alerts').createDjenAlerts({sbReq,records:recordStore,processStore,log:msg=>console.warn(msg),
++const djenAlerts=require('./lib/djen-alerts').createDjenAlerts({conferirEntradas:true,sbReq,records:recordStore,processStore,log:msg=>console.warn(msg),
+   canais:()=>({
+     ...(CHAT_ID?{telegram:text=>envTelegram(text,null,CHAT_ID)}:{}),
+     ...(process.env.LEX_OPERATOR_WHATSAPP?{whatsapp:text=>envWhatsApp(text,process.env.LEX_OPERATOR_WHATSAPP)}:{})
+diff --git a/lib/djen-alerts.js b/lib/djen-alerts.js
+index 91e5093..c809cae 100644
+--- a/lib/djen-alerts.js
++++ b/lib/djen-alerts.js
+@@ -69,7 +69,7 @@ function partes(lista,nomes){
+   for(const {r,avisos} of xs.slice(0,MAX_ITENS)){
+     const {nome,texto}=ondeDe(r,nomes),onde=nome?texto:r.status==='nova'?texto+', o LEX leu, mas não conseguiu ligar ao processo: confira':texto+' — não está cadastrado no LEX';
+     const oab=String(r.numero_oab||'')==='NUMERO'?', achada pelo número do processo; a sua OAB não aparece nela':String(r.numero_oab||'')==='NOME'?', achada pelo NOME do advogado, '+(r.payload?.lex_inscricao?.oab?'com a OAB '+r.payload.lex_inscricao.oab+'/'+r.payload.lex_inscricao.uf:'sem a sua OAB')+': confira se é sua':r.numero_oab?' · OAB '+r.numero_oab+'/'+String(r.uf_oab||'').toUpperCase():'';
+-    const num=/^[A-Za-z0-9_-]{1,40}$/.test(String(r.djen_id||''))?'nº '+r.djen_id+' · ':'';
++    const num=/^[A-Za-z0-9_-]{1,100}$/.test(String(r.djen_id||''))?'nº '+r.djen_id+' · ':'';
+     lines.push('• '+num+brDate(r.data_disponibilizacao)+' · '+(r.tribunal||'tribunal?')+' · '+(r.tipo||'Comunicação')+' — '+onde+oab);
+     for(const a of avisos)lines.push('  ATENÇÃO: '+textoDoAlerta(a));
+     const p=prazoDe(r);if(p)lines.push('  '+p);
+@@ -103,11 +103,33 @@ function composeCanceladas(canceladas,nomes){
+   return lines.join('\n');
+ }
+ 
+-async function lerJanela(sbReq,desde){
++// Na vigia, cada ID tem de aparecer no alerta. O resto espera o próximo ciclo.
++const sigilo=r=>/processo sigiloso|segredo de justi[çc]a/i.test(r.texto||'');
++function detalhar(rows,nomes,desde){
++  const avisos=[];
++  const criticas=rows.filter(r=>sigilo(r)||r.status==='ignorada'||r.data_disponibilizacao<desde);
++  const especiais=new Set(criticas);
++  criticas.sort((a,b)=>Number(sigilo(b))-Number(sigilo(a)));
++  for(let i=0;i<criticas.length&&avisos.length<MAX_PARTES;i+=12){
++    const lote=criticas.slice(i,i+12);
++    const linhas=lote.map(r=>'• DJEN '+String(r.djen_id).slice(0,40)+' · '+brDate(r.data_disponibilizacao)+' · '+String(r.tribunal||'').slice(0,20)+(sigilo(r)?' · SIGILO, abra os autos':' · conferir importação'));
++    avisos.push({ids:lote.map(r=>String(r.djen_id)),texto:['⚠️ Confira agora em Publicações. A data do aviso pode ser posterior à do ato.',...linhas,'Confira o prazo no portal com acesso autorizado.'].join('\n')});
++  }
++  const comuns=rows.filter(r=>!especiais.has(r));
++  for(let i=0;i<comuns.length&&avisos.length<MAX_PARTES;i+=MAX_ITENS){
++    const lote=comuns.slice(i,i+MAX_ITENS);
++    const parte=partes(lote,nomes)[0];
++    if(parte.texto.length<=3900)avisos.push(parte);
++    else avisos.push({ids:parte.ids,texto:'Confira agora em Publicações. DJEN nº '+parte.ids.join(', ')});
++  }
++  return avisos;
++}
++async function lerJanela(sbReq,desde,entrada=false){
+   const out=[];
+   for(let pagina=0;pagina<MAX_PAGINAS;pagina++){
+     const rows=rowsFromResult(await sbReq('GET','djen_comunicacoes',null,{
+-      status:'in.(casada,orfa,nova,cancelada)',data_disponibilizacao:'gte.'+desde,order:'data_disponibilizacao.asc,djen_id.asc',
++      ...(entrada?{select:'djen_id,status,tribunal,data_disponibilizacao,importado_em,request_id,texto,motivo_cancelamento,cnj,processo_id,prazo_cunhado,prazo_sugestao,tipo,numero_oab,uf_oab,observado_em',
++        or:'(request_id.is.null,request_id.neq.lex-historico,data_disponibilizacao.gte.'+entrada+',texto.ilike.*processo sigiloso*,texto.ilike.*segredo de justica*)',status:'in.(casada,orfa,nova,cancelada,ignorada)',importado_em:'gte.'+desde+'T00:00:00-03:00'}:{status:'in.(casada,orfa,nova,cancelada)',data_disponibilizacao:'gte.'+desde}),order:'data_disponibilizacao.asc,djen_id.asc',
+       limit:String(PAGINA),offset:String(pagina*PAGINA)
+     }),'Listar publicações DJEN para aviso');
+     out.push(...rows);
+@@ -118,7 +140,7 @@ async function lerJanela(sbReq,desde){
+ 
+ // canais: {whatsapp: text=>Promise<bool>, telegram: ...} ou função que devolve esse mapa
+ // (avaliada a cada rodada; só entram canais configurados).
+-function createDjenAlerts({sbReq,records,processStore,canais,log=()=>{},now=()=>new Date(),janelaDias=10}={}){
++function createDjenAlerts({sbReq,records,processStore,canais,log=()=>{},now=()=>new Date(),janelaDias=10,conferirEntradas=false}={}){
+   if(typeof sbReq!=='function'||!records?.read||!records?.change||!canais)throw new Error('Aviso do DJEN sem dependências.');
+   let running=false;const falhas=new Map();
+ 
+@@ -142,13 +164,25 @@ function createDjenAlerts({sbReq,records,processStore,canais,log=()=>{},now=()=>
+       const mapa=Object.entries((typeof canais==='function'?canais():canais)||{}).filter(([,fn])=>typeof fn==='function');
+       if(!mapa.length)return{skipped:'sem_canal'};
+       const current=now();
+-      const rows=await lerJanela(sbReq,ymd(new Date(current.getTime()-janelaDias*86400000)));
++      const desde=ymd(new Date(current.getTime()-janelaDias*86400000));
++      const rows=await lerJanela(sbReq,desde);
++      let tratados={};
++      if(conferirEntradas){
++        const ids=new Set(rows.map(r=>String(r.djen_id)));
++        const corte=ymd(new Date(current.getTime()-31*86400000));
++        tratados=(await require('./djen-tratamento').lerEstado(records)).itens;
++        for(const r of await lerJanela(sbReq,desde,corte)){
++          const id=String(r.djen_id);
++          if(ids.has(id)||!r.importado_em||r.request_id==='lex-historico'&&r.data_disponibilizacao<corte&&!sigilo(r))continue;
++          ids.add(id);rows.push(r);
++        }
++      }
+       const naJanela=new Set(rows.filter(r=>r&&r.djen_id!=null).map(r=>String(r.djen_id)));
+       const estado=(await records.read(KEY))?.value||{};
+       let nomes=null,ok=true,maxNovas=0,entregou=false;
+       const porCanal={};
+       // Avisável: classificada (casada/órfã) ou "nova" parada (não ligada ao processo há 15 min).
+-      const avisavel=r=>r.status==='casada'||r.status==='orfa'||(r.status==='nova'&&!(current.getTime()-Date.parse(r.observado_em||'')<NOVA_PARADA_MS));
++      const avisavel=r=>!r.motivo_cancelamento&&!tratados[String(r.djen_id)]&&((conferirEntradas&&(r.status==='ignorada'&&r.request_id==='lex-historico'||sigilo(r)&&r.status!=='cancelada'))||r.status==='casada'||r.status==='orfa'||(r.status==='nova'&&!(current.getTime()-Date.parse(r.observado_em||'')<NOVA_PARADA_MS)));
+       for(const [canal,enviar] of mapa){
+         const reg=estado.canais?.[canal];
+         const primeira=!reg;let jaEntregues=[];
+@@ -171,7 +205,7 @@ function createDjenAlerts({sbReq,records,processStore,canais,log=()=>{},now=()=>
+           return foi;
+         };
+         const parou=()=>{ok=false;log('[DJEN avisos] '+canal+' não confirmou a entrega; nova tentativa na próxima rodada.');porCanal[canal]={ok:false,reason:'entrega_nao_confirmada',novas:novas.length}};
+-        if(primeira){
++        if(primeira&&!conferirEntradas){
+           if(!await mandar('📰 Avisos do Diário (DJEN) ligados. Já estão no LEX '+novas.length+' publicação(ões) dos últimos '+janelaDias+' dias — diga "tem intimação nova?" para ver. De agora em diante aviso cada nova assim que o LEX ler o Diário.')){parou();continue}
+           await marcar(canal,novas.map(r=>String(r.djen_id)),current,naJanela);
+         }else{
+@@ -181,12 +215,13 @@ function createDjenAlerts({sbReq,records,processStore,canais,log=()=>{},now=()=>
+             catch{/* sem nome do processo: o número basta */}
+           }
+           let mandarEstas=novas;
+-          if(current.getTime()-Date.parse(reg.avisado_em||'')>VOLTA_MS){
++          if(!conferirEntradas&&current.getTime()-Date.parse(reg.avisado_em||'')>VOLTA_MS){
+             const corte=ymd(new Date(current.getTime()-VOLTA_MS)),emOutro=new Set(Object.entries(estado.canais||{}).filter(([c])=>c!==canal).flatMap(([,x])=>(x?.ids||[]).map(String)));
+             const ja=novas.filter(r=>emOutro.has(String(r.djen_id))&&String(r.data_disponibilizacao||'')<corte);
+             if(ja.length){mandarEstas=novas.filter(r=>!ja.includes(r));jaEntregues=ja.map(r=>String(r.djen_id));if(!mandarEstas.length&&!canceladas.length){porCanal[canal]={ok:true,novas:0,primeira};continue}}
+           }
+-          const envios=mandarEstas.length?partes(await Promise.all(mandarEstas.map(comProposta)),nomes):[];
++          const preparadas=await Promise.all(mandarEstas.map(r=>sigilo(r)?r:comProposta(r)));
++          const envios=conferirEntradas?detalhar(preparadas,nomes,desde):preparadas.length?partes(preparadas,nomes):[];
+           if(canceladas.length)envios.push({texto:composeCanceladas(canceladas,nomes),ids:[],canceladas:canceladas.map(r=>String(r.djen_id))});
+           let faltou=false;
+           for(const e of envios){
+diff --git a/lib/djen-monitor.js b/lib/djen-monitor.js
+index 61bfcff..b2d8349 100644
+--- a/lib/djen-monitor.js
++++ b/lib/djen-monitor.js
+@@ -143,10 +143,11 @@ async function saveSyncState(sbReq,oab,uf,date){
+   const rows=rowsFromResult(await sbReq('POST','djen_sync_state',row,{on_conflict:'numero_oab,uf_oab'},{Prefer:'resolution=merge-duplicates,return=representation'}),'Salvar cursor DJEN');
+   return rows[0]||row;
+ }
+-function syncWindows(lastSuccess,now=new Date(),initialLookbackDays=7){
++function syncWindows(lastSuccess,now=new Date(),initialLookbackDays=7,relerDias=0){
+   const end=Djen.ymdBrasil(now);
+   let start=/^\d{4}-\d{2}-\d{2}$/.test(String(lastSuccess||''))?String(lastSuccess):Djen.addDaysYmd(end,-(Math.max(1,initialLookbackDays)-1));
+   if(start>end)start=end;
++  if(Number.isInteger(relerDias)&&relerDias>0)start=[start,Djen.addDaysYmd(end,-Math.min(relerDias,30))].sort()[0];
+   const out=[];
+   for(let cursor=start;cursor<=end;){
+     const chunkEnd=[Djen.addDaysYmd(cursor,6),end].sort()[0];
+@@ -267,7 +268,7 @@ async function lerDiario({processStore,sbReq,oabs=parseOabs(),nomes,now=new Date
+     let cursor;
+     try{cursor=await readSyncState(sbReq,cfg.oab,cfg.uf)}
+     catch(error){resumo.falhas.push({oab:rotulo,error:error.message});continue}
+-    const windows=syncWindows(cursor?.last_success_date,now,Number(clientOptions.initialLookbackDays||7));
++    const windows=syncWindows(cursor?.last_success_date,now,Number(clientOptions.initialLookbackDays||7),clientOptions.relerDias);
+     if(windows[0]&&(!inicioMaisAntigo||windows[0].inicio<inicioMaisAntigo))inicioMaisAntigo=windows[0].inicio;
+     const failuresBefore=resumo.falhas.length;
+     for(const janela of windows){
+@@ -301,7 +302,7 @@ async function lerDiario({processStore,sbReq,oabs=parseOabs(),nomes,now=new Date
+     let janelas;
+     try{
+       const cursor=await readSyncState(sbReq,chave,'NM');
+-      janelas=syncWindows(cursor?.last_success_date||[Djen.addDaysYmd(Djen.ymdBrasil(now),-6),inicioMaisAntigo].filter(Boolean).sort()[0],now);
++      janelas=syncWindows(cursor?.last_success_date||[Djen.addDaysYmd(Djen.ymdBrasil(now),-6),inicioMaisAntigo].filter(Boolean).sort()[0],now,7,clientOptions.relerDias);
+     }catch(error){resumo.nome_falhas.push({nome,error:error.message});continue}
+     // Em blocos de 7 dias, como na OAB: a passagem por São Paulo recusa período maior.
+     for(const janela of janelas){
+diff --git a/lib/djen-tratamento.js b/lib/djen-tratamento.js
+index 51f5a4d..1591dca 100644
+--- a/lib/djen-tratamento.js
++++ b/lib/djen-tratamento.js
+@@ -41,7 +41,14 @@ const PODE_TRATAR=new Set(['admin','advogado']);
+ const HISTORICO='lex-historico';
+ const PARADA_MS=3*60*60*1000;
+ const JANELA_DIAS=120,PAGINA=500,MAX_PAGINAS=20,HISTORICO_MAX=300;
+-const CAMPOS='djen_id,status,cnj,tribunal,tipo,data_disponibilizacao,data_publicacao,processo_id,prazo_cunhado,prazo_sugestao,motivo_cancelamento,numero_oab,uf_oab,texto,advogados:payload->destinatarioadvogados,inscricao:payload->lex_inscricao';
++function linkOficial(valor){
++  try{
++    const u=new URL(valor);
++    if(u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&u.hostname.endsWith('.jus.br'))return u.href;
++  }catch{ return null }
++  return null;
++}
++const CAMPOS='link:payload->>link,djen_id,status,cnj,tribunal,tipo,data_disponibilizacao,data_publicacao,processo_id,prazo_cunhado,prazo_sugestao,motivo_cancelamento,numero_oab,uf_oab,texto,advogados:payload->destinatarioadvogados,inscricao:payload->lex_inscricao';
+ 
+ const FMT_DIA=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo'});
+ function ymdSP(d){return FMT_DIA.format(d)}
+@@ -70,7 +77,7 @@ async function lerComunicacoes(sbReq,desde,campos=CAMPOS){
+     const rows=rowsFromResult(await sbReq('GET','djen_comunicacoes',null,{
+       // Só o que pode estar pendente: órfã, ou casada sem prazo confirmado (o banco filtra; a
+       // confirmada não precisa vir com o texto inteiro a cada abertura do app).
+-      select:campos,or:'(status.eq.orfa,status.eq.nova,and(status.eq.casada,prazo_cunhado.not.is.true))',data_disponibilizacao:'gte.'+desde,
++      select:campos,or:'(and(status.eq.ignorada,request_id.eq.lex-historico),status.eq.orfa,status.eq.nova,and(status.eq.casada,prazo_cunhado.not.is.true))',data_disponibilizacao:'gte.'+desde,
+       order:'data_disponibilizacao.asc,djen_id.asc',limit:String(PAGINA),offset:String(pagina*PAGINA)
+     }),'Listar intimações do Diário a tratar');
+     out.push(...rows);
+@@ -96,7 +103,8 @@ function inscricaoDe(row){
+   return /^\d{1,7}$/.test(o)&&/^[A-Z]{2}$/.test(uf)?o+'/'+uf:null;
+ }
+ function itemDe(row,{hoje,nomes,tratamento}){
+-  const sug=row.prazo_sugestao&&typeof row.prazo_sugestao==='object'?row.prazo_sugestao:null;
++  const restrita=/processo sigiloso|segredo de justi[çc]a/i.test(row.texto||'');
++  const sug=!restrita&&row.prazo_sugestao&&typeof row.prazo_sugestao==='object'?row.prazo_sugestao:null;
+   const publicada=publicacaoDe(row);
+   const diverge=divergenciaPublicacao(row),previa=cleanText(row.texto);
+   const proposto=!diverge&&/^\d{4}-\d{2}-\d{2}$/.test(String(sug?.due_at_proposto||''))?sug.due_at_proposto:null;
+@@ -105,10 +113,10 @@ function itemDe(row,{hoje,nomes,tratamento}){
+   // Avisos do leitor de prazo: hora, ordem imediata, data marcada, em dobro... Nunca ficam calados.
+   const alertas=(Array.isArray(sug?.alertas)?sug.alertas:[sug?.alerta]).filter(a=>ALERTAS[a]);
+   const marcada=/^\d{4}-\d{2}-\d{2}$/.test(String(sug?.data_marcada||''))?sug.data_marcada:null,diasAteMarcada=marcada?diasEntre(hoje,marcada):null;
+-  const orfa=row.status==='orfa',naoLigada=row.status==='nova',ligada=row.processo_id!=null&&!orfa&&!naoLigada;
++  const orfa=row.status==='orfa',naoLigada=['nova','ignorada'].includes(row.status),ligada=row.processo_id!=null&&!orfa&&!naoLigada;
+   const situacao=row.motivo_cancelamento||row.status==='cancelada'?'cancelada':orfa?'processo_nao_cadastrado':naoLigada?'a_conferir':row.prazo_cunhado===true?'prazo_confirmado':'prazo_a_confirmar';
+   return{
+-    djen_id:String(row.djen_id),situacao,
++    djen_id:String(row.djen_id),situacao,restrita,link_oficial:linkOficial(row.link),
+     processo_id:ligada?String(row.processo_id):null,
+     processo:orfa||naoLigada?null:(nomes.get(String(row.processo_id))||null),
+     cnj:row.cnj||null,cnj_formatado:row.cnj?cnjMask(row.cnj):null,tribunal:row.tribunal||null,tipo:row.tipo||'Comunicação',
+@@ -124,10 +132,10 @@ function itemDe(row,{hoje,nomes,tratamento}){
+     prazos_no_texto:!proposto&&Array.isArray(sug?.candidates)?[...new Set(sug.candidates.map(c=>Number(c?.dias)).filter(n=>n>0))].sort((x,y)=>x-y).slice(0,6):[],
+     depende_de_outro_ato:sug?.status==='depende_de_outro_ato',
+     alerta:alertas[0]||null,alertas,data_marcada:marcada,
+-    alerta_texto:[diverge?'O Diário informa publicação em '+brData(diverge.declarada)+(diverge.calculada?', e a conta dá '+brData(diverge.calculada):'')+'. Confira a certidão antes de escolher a data.':null,
++    alerta_texto:[restrita?'Sigilo. Confira imediatamente nos autos com acesso autorizado.':row.status==='ignorada'?'Importação histórica. Confira a publicação e o prazo nos autos.':null,diverge?'O Diário informa publicação em '+brData(diverge.declarada)+(diverge.calculada?', e a conta dá '+brData(diverge.calculada):'')+'. Confira a certidão antes de escolher a data.':null,
+       ...alertas.map(a=>textoDoAlerta({alerta:a,data:/_data$/.test(a)?marcada:null}))].filter(Boolean).join(' ')||null,
+     // Urgente: prazo em horas, ordem imediata ou data marcada em até 3 dias; prazo proposto em até 3 dias (ou já passado); sem proposta, publicada há 3 dias ou mais.
+-    urgente:!!diverge||alertas.some(a=>AGORA.has(a))||(diasAteMarcada!=null&&diasAteMarcada<=3)?true:proposto?Math.min(diasAte,sug?.due_at_seguro&&/^\d{4}-\d{2}-\d{2}$/.test(String(sug.due_at_seguro))?diasEntre(hoje,sug.due_at_seguro):diasAte)<=3:['sem_prazo_explicito','depende_de_outro_ato'].includes(sug?.status)&&(orfa||naoLigada)&&!alertas.length?false:(diasDesde!=null&&diasDesde>=3),
++    urgente:restrita||!!diverge||alertas.some(a=>AGORA.has(a))||(diasAteMarcada!=null&&diasAteMarcada<=3)?true:proposto?Math.min(diasAte,sug?.due_at_seguro&&/^\d{4}-\d{2}-\d{2}$/.test(String(sug.due_at_seguro))?diasEntre(hoje,sug.due_at_seguro):diasAte)<=3:['sem_prazo_explicito','depende_de_outro_ato'].includes(sug?.status)&&(orfa||naoLigada)&&!alertas.length?false:(diasDesde!=null&&diasDesde>=3),
+     oab:row.numero_oab&&!['NOME','NUMERO'].includes(String(row.numero_oab))?String(row.numero_oab)+'/'+String(row.uf_oab||'').toUpperCase():null,
+     // Achada só pelo nome do advogado (OAB faltando ou errada na publicação): pode ser homônimo.
+     achada_pelo_numero:String(row.numero_oab||'')==='NUMERO',
+@@ -198,7 +206,7 @@ async function listarRecentes(deps={},{now=new Date(),dias=30}={}){
+   const rows=rowsFromResult(linhas,'Listar publicações do Diário');
+   let nomes=new Map();
+   try{const st=await deps.processStore?.read?.();nomes=new Map((st?.processes||[]).map(p=>[String(p.id),String(p.nome_oficial||p.nome||p.cliente||p.partes||'Processo')]))}catch{/* sem nome: o número basta */}
+-  const visiveis=await Promise.all(rows.filter(r=>r&&r.djen_id!=null&&r.status!=='ignorada').map(comProposta));
++  const visiveis=await Promise.all(rows.filter(r=>r&&r.djen_id!=null).map(comProposta));
+   const publicacoes=visiveis.map(r=>itemDe(r,{hoje,nomes,tratamento:estado.itens[String(r.djen_id)]}));
+   return{ok:true,desde,total:publicacoes.length,incompleta:rows.length>=PAGINA,publicacoes};
+ }
+@@ -238,7 +246,7 @@ async function tratar(deps={},{djenId,acao,motivo='',perfil,now=new Date()}={}){
+   const row=await lerComunicacao(sbReq,djenId);
+   if(row.motivo_cancelamento)throw erro('Essa intimação foi cancelada no Diário; não precisa de tratamento.',409);
+   if(row.status==='casada'&&row.prazo_cunhado===true)throw erro('O prazo dessa intimação já foi confirmado; não há o que tratar.',409);
+-  if(!['casada','orfa','nova'].includes(String(row.status)))throw erro('Essa intimação não está entre as que esperam tratamento.',409);
++  if(!['casada','orfa','nova','ignorada'].includes(String(row.status)))throw erro('Essa intimação não está entre as que esperam tratamento.',409);
+   const quando=now.toISOString(),id=String(row.djen_id);
+   const registro={acao,descricao:ACOES[acao],motivo:String(motivo||'').replace(/\s+/g,' ').trim().slice(0,300)||null,por:String(perfil),em:quando,situacao_anterior:row.status};
+   let jaTratada=null;
+diff --git a/lib/djen-vigia.js b/lib/djen-vigia.js
+index a948633..e49ab52 100644
+--- a/lib/djen-vigia.js
++++ b/lib/djen-vigia.js
+@@ -59,7 +59,9 @@ function createDjenVigia({records,sbReq,processStore,oabs,syncDjen,alertsTick=nu
+       // A rodada das 10h03m40 não pode perder a hora porque a leitura das 9h terminou às 9h03m45: cinco minutos de folga.
+       if(estado.ultimo_erro||estado.parcial||!antes||current.getTime()-Date.parse(antes)>=cadenciaMs-Math.min(5*60*1000,cadenciaMs/2)){
+         try{
+-          resultado=await syncDjen({processStore,sbReq,oabs:lista,now:current,clientOptions});
++          const revisar=!avisos.releitura&&hora>=6;
++          resultado=await syncDjen({processStore,sbReq,oabs:lista,now:current,clientOptions:revisar?{...clientOptions,relerDias:21}:clientOptions});
++          if(revisar&&resultado?.ok&&!resultado.parcial&&!resultado.nome_falhas?.length)avisos.releitura=current.toISOString();
+           leu=true;
+           parcial=resultado?.parcial||null;
+           if(resultado?.ok===false)erro=(resultado.falhas||[]).map(f=>f?.error).filter(Boolean).slice(0,2).join('; ')||'falha na leitura';
+diff --git a/office-ui-v2.js b/office-ui-v2.js
+index 59ad1f8..91f91e7 100644
+--- a/office-ui-v2.js
++++ b/office-ui-v2.js
+@@ -380,6 +380,8 @@ function diarioCard(i){
+     +alerta
+     +(trecho?'<p class="lex-pub-texto">'+esc(trecho)+'</p>':'')
+     +(texto&&texto!==trecho?'<details><summary>Ler o texto</summary><p class="lex-pub-texto">'+esc(texto)+'</p></details>':'')
++    +linkDoDiario(i)
++    +(i.previa_parcial?'<button type="button" class="lex-btn" data-ler-djen="'+esc(i.djen_id)+'">Ler íntegra do Diário</button>':'')
+     +prazo+'<div class="lex-diario-acoes">'+botoes+'</div></article>';
+ }
+ // Publicações: tudo o que saiu no Diário, por cliente, por advogado ou por OAB. A tela só diz "nada
+@@ -442,6 +444,20 @@ function pubTratadasHtml(){
+ function pubDesenhar(){
+   const box=$('#lex-pub-lista');if(!box)return;box.innerHTML=pubListaHtml()+pubTratadasHtml();
+ }
++function linkDoDiario(i){
++  return i.link_oficial&&/^https:\/\/[a-z0-9.-]+\.jus\.br\//i.test(i.link_oficial)
++    ?'<a class="lex-diario-segura" target="_blank" rel="noopener noreferrer" href="'+esc(i.link_oficial)+'">Abrir no tribunal</a>'
++    :'<a href="https://comunica.pje.jus.br/" target="_blank" rel="noopener noreferrer">Consultar o Diário</a>';
++}
++document.addEventListener?.('click',async e=>{
++  const b=e.target?.closest?.('[data-ler-djen]');if(!b||b.disabled)return;
++  b.disabled=true;b.textContent='Lendo…';
++  try{
++    const d=await lexApi('/api/escritorio/intimacoes/texto?id='+encodeURIComponent(b.dataset.lerDjen));
++    const p=document.createElement('p');p.className='lex-pub-texto';p.textContent=d.texto||'Sem texto no Diário. Consulte os autos.';
++    b.replaceWith(p);
++  }catch{b.disabled=false;b.textContent='Falha ao abrir. Tentar novamente'}
++});
+ window.lexPublicacoes=async function(){
+   navMark('publicacoes');pubLimite=PUB_PASSO;
+   const abas='<div class="lex-abas" role="tablist">'+PUB_POR.map(([k,t])=>'<button type="button" role="tab" aria-selected="'+(pubPor===k)+'" class="'+(pubPor===k?'on':'')+'" onclick="lexPubPor(\''+k+'\')">'+t+'</button>').join('')+'</div>';
+@@ -497,7 +513,7 @@ function diarioFolhaHtml(i,ato){
+       +'<p class="lex-sheet-lead">'+(iso?'Proposta do LEX: <b>'+diarioData(iso)+'</b>'+(i.dias_prazo?', '+esc(i.dias_prazo)+' dias':'')+(['cpc','clt'].includes(i.regime)?', contados pela regra do '+i.regime.toUpperCase():'')+'. Confira no texto antes de confirmar.':i.alerta_texto?'Leia o texto e escolha a data.':'O LEX não achou prazo no texto. Leia e escolha a data.')+'</p>'
+       +(segura&&segura!==iso?'<button type="button" class="lex-diario-segura" data-diario-segura="'+esc(segura)+'">Usar a data segura: '+diarioData(segura)+'<small>Sem contar as suspensões do tribunal. Na dúvida, fique com esta.</small></button>':'')
+     :'<p class="lex-sheet-lead">'+esc(a.pergunta)+' Ela sai do que falta tratar, fica registrada com o seu nome e pode ser reaberta.</p><label class="lex-diario-campo">Motivo (se quiser)<input type="text" data-diario-motivo maxlength="300" placeholder="Ex.: publicação só para ciência"></label>';
+-  return '<div class="lex-diario-folha"><section class="lex-diario-texto" aria-label="Texto da intimação"><b>'+esc(i.processo||i.cnj_formatado||'Processo não identificado')+'</b><small>'+esc([i.processo?i.cnj_formatado:null,i.tribunal,'intimação nº '+i.djen_id,'publicada '+diarioData(i.publicada_em)].filter(Boolean).join(' · '))+'</small><p data-diario-corpo>'+esc(i.texto||i.trecho||'O Diário não trouxe o texto. Abra no site do tribunal antes de decidir.')+(i.previa_parcial?'…':'')+'</p>'+(i.previa_parcial?'<button type="button" class="lex-diario-segura" data-diario-inteiro>Ler o texto inteiro</button>':'')+'</section>'
++  return '<div class="lex-diario-folha"><section class="lex-diario-texto" aria-label="Texto da intimação"><b>'+esc(i.processo||i.cnj_formatado||'Processo não identificado')+'</b><small>'+esc([i.processo?i.cnj_formatado:null,i.tribunal,'intimação nº '+i.djen_id,'publicada '+diarioData(i.publicada_em)].filter(Boolean).join(' · '))+'</small><p data-diario-corpo>'+esc(i.texto||i.trecho||'O Diário não trouxe o texto. Abra no site do tribunal antes de decidir.')+(i.previa_parcial?'…':'')+'</p>'+linkDoDiario(i)+(i.restrita?'<p role="alert">Acesse os autos com o perfil habilitado para conferir o ato.</p>':'')+(i.previa_parcial?'<button type="button" class="lex-diario-segura" data-diario-inteiro>Ler o texto inteiro</button>':'')+'</section>'
+     +'<section class="lex-diario-decisao">'+campo+'<p class="lex-sheet-msg" role="status" aria-live="polite"></p><button type="button" class="lex-sheet-main" data-diario-ok>'+a.botao+'</button></section></div>';
+ }
+ function diarioAbrirFolha(id,ato,gravar,depois=()=>window.lexPublicacoes()){
+diff --git a/test/djen-alerts.test.js b/test/djen-alerts.test.js
+index 966ba5c..dc1dc0d 100644
+--- a/test/djen-alerts.test.js
++++ b/test/djen-alerts.test.js
+@@ -204,3 +204,38 @@ test('bot.js chama o aviso do DJEN depois da leitura diária, com controle por c
+   assert.match(src,/createDjenAlerts\(\{[^]{0,300}canais:\(\)=>\(\{[^]{0,120}telegram:text=>envTelegram\(text,null,CHAT_ID\)[^]{0,200}whatsapp:text=>envWhatsApp\(text,process\.env\.LEX_OPERATOR_WHATSAPP\)/);
+   assert.match(src,/runDailyOfficeJobs\([^]{0,900}djenAlerts\.tick\(\)/);
+ });
++
++test('atraso de 16 dias, sigilo e falha de entrega na primeira rodada',async()=>{
++  const r=pub('777',{data_disponibilizacao:'2026-09-11',importado_em:now().toISOString(),status:'ignorada',request_id:'lex-historico',texto:'Processo sigiloso'});
++  const records=memoryRecords(),sent=[];
++  const sbReq=async(m,t,b,q)=>({ok:true,status:200,body:q.importado_em?[r]:[]});
++  const alerts=createDjenAlerts({sbReq,records,now,conferirEntradas:true,canais:{telegram:async t=>{sent.push(t);return sent.length>1}}});
++  assert.equal((await alerts.tick()).ok,false);
++  assert.equal((await alerts.tick()).novas,1);
++  assert.equal((await alerts.tick()).novas,0);
++  assert.equal(sent.length,2);
++  assert.match(sent[1],/777.*SIGILO/);
++  assert.ok(!sent[1].includes(r.cnj));
++  const T=require('../lib/djen-tratamento');
++  const d=await T.listarRecentes({records,sbReq:fakeDb([{...r,link:'javascript:alert(1)'}]).sbReq},{now:now()});
++  assert.equal(d.publicacoes[0].urgente,true);
++  assert.equal(d.publicacoes[0].link_oficial,null);
++  assert.equal(d.publicacoes[0].prazo_proposto,null);
++});
++test('lote grande só baixa o que foi discriminado e segue na rodada seguinte',async()=>{
++  const records=memoryRecords(),sent=[];
++  const db=fakeDb(Array.from({length:53},(_,i)=>pub('id'+i)));
++  const a=createDjenAlerts({sbReq:db.sbReq,records,now,conferirEntradas:true,canais:{telegram:async t=>{sent.push(t);return true}}});
++  assert.equal((await a.tick()).novas,53);
++  assert.equal(records.rows.get(KEY).canais.telegram.ids.length,48);
++  assert.equal((await a.tick()).novas,5);
++  assert.equal((await a.tick()).novas,0);
++  assert.equal(sent.length,7);
++});
++test('releitura não encurta lacuna anterior e usa blocos de até sete dias',()=>{
++  const {syncWindows}=require('../lib/djen-monitor');
++  const w=syncWindows('2026-09-27',now(),7,21);
++  assert.equal(w[0].inicio,'2026-09-06');
++  assert.equal(w.length,4);
++  assert.equal(syncWindows('2026-08-12',now(),7,21)[0].inicio,'2026-08-12');
++});
