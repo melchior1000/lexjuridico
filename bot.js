@@ -967,6 +967,20 @@ const diarioPorNumero=require('./lib/diario-por-numero').createDiarioPorNumero({
   clientOptions:{base:process.env.DJEN_BASE,gatewayKey:process.env.DJEN_GATEWAY_KEY},log:msg=>console.warn(msg)});
 // Perícia e audiência: lembrete ao escritório sete dias antes, na véspera e no dia (LEX_LEMBRETE_COMPROMISSOS=0 desliga).
 const lembreteCompromissos=require('./lib/lembrete-compromissos').createLembreteCompromissos({records:recordStore,sbReq,processStore,notify:text=>avisarTitular(text),log:msg=>console.warn(msg)});
+// Aviso de publicações com o botão para decidir uma por uma (Telegram); no WhatsApp, só o texto.
+const _ctxTitular=()=>({canal:'telegram',chatId:String(CHAT_ID),threadId:null,numero:null,perfil:'admin',tipoChat:'private'});
+async function avisarPublicacoes(text,ids=[]){
+  let ok=false;
+  if(CHAT_ID) ok=(await mesaTelegram.publicacoes.avisar(_ctxTitular(),text,{todas:ids,ultima:true,resumo:true},t=>envTelegram(t,null,CHAT_ID)).catch(()=>false))===true;
+  if(process.env.LEX_OPERATOR_WHATSAPP) ok=(await envWhatsApp(text,process.env.LEX_OPERATOR_WHATSAPP).catch(()=>false))||ok;
+  return ok;
+}
+// Prazo estimado que ninguém confirmou: lembrete 5 e 2 dias antes, na véspera e no dia (LEX_LEMBRETE_ESTIMADOS=0 desliga).
+const lembreteEstimados=require('./lib/lembrete-estimados').createLembreteEstimados({records:recordStore,sbReq,processStore,avisar:avisarPublicacoes,log:msg=>console.warn(msg)});
+// O que sai no Diário com data de dias atrás: relê 30 dias por dia e 90 aos domingos (LEX_RELEITURA=0 desliga).
+const releituraDiario=require('./lib/releitura-diario').createReleitura({records:recordStore,sbReq,processStore,guardar:diarioAntigo.guardar,avisar:avisarPublicacoes,
+  oabs:()=>{try{return require('./lib/djen-monitor').parseOabs()}catch{return[]}},nomes:()=>{const M=require('./lib/djen-monitor');return M.nomesDasOabs(sbReq,M.parseOabs())},
+  clientOptions:{base:process.env.DJEN_BASE,gatewayKey:process.env.DJEN_GATEWAY_KEY},log:msg=>console.log(msg)});
 // Cada ficha no setor dela, por regra (lib/setores-auto.js). Só roda depois de ligado no banco.
 const setoresAuto=require('./lib/setores-auto').createSetoresAuto({records:recordStore,sbReq,processStore,log:msg=>console.log(msg)});
 // Vigia do PJe (MNI): lista expedientes pendentes, nunca abre teor sozinho.
@@ -981,7 +995,7 @@ async function avisarTitular(text){
 // Cada canal configurado tem o seu controle de entrega: falha num não se perde no outro.
 const djenAlerts=require('./lib/djen-alerts').createDjenAlerts({sbReq,records:recordStore,processStore,log:msg=>console.warn(msg),
   canais:()=>({
-    ...(CHAT_ID?{telegram:text=>envTelegram(text,null,CHAT_ID)}:{}),
+    ...(CHAT_ID?{telegram:(text,quais)=>mesaTelegram.publicacoes.avisar(_ctxTitular(),text,quais,t=>envTelegram(t,null,CHAT_ID))}:{}),
     ...(process.env.LEX_OPERATOR_WHATSAPP?{whatsapp:text=>envWhatsApp(text,process.env.LEX_OPERATOR_WHATSAPP)}:{})
   })});
 const billingRoutes=require('./lib/billing-routes').createBillingRoutes({records:recordStore,authenticate:r=>validarToken(getToken(r)),headers:{},body:lerBody,log:m=>console.warn('[Cobrança]',m)});
@@ -1040,7 +1054,7 @@ const _explicarPublicacao=require('./lib/ultima-publicacao').createExplicador({l
 const _periodoDoDiario=cnjs=>require('./lib/ultima-publicacao').periodoLido({sbReq,records:recordStore},cnjs);
 const mesaTelegram=require('./lib/mesa-telegram').createMesa({
   escritorio:()=>escritorioParaDocumentos(),salvarEscritorio:p=>salvarEscritorioLex(p),
-  records:recordStore,processStore,engine:taskEngine,pedidos:pedidosLex,log:m=>console.warn(m),
+  records:recordStore,processStore,engine:taskEngine,pedidos:pedidosLex,sbReq,log:m=>console.warn(m),
   iaLigada:()=>_iaLigada(),motivoSemIA:()=>process.env.LEX_AI_NO_CREDIT!=='1'&&!aiAvailable()?'a IA não está ligada neste servidor':null,aoErroIA:e=>creditGuard.registrarErro(e),
   oabs:()=>(lexOab.get()||[]).map(o=>String(o.oab||'')+String(o.uf||'')),
   exigencias:new Proxy({},{get:(_,area)=>typeof EXIGENCIAS_POR_CASO==='undefined'?undefined:EXIGENCIAS_POR_CASO[area]}),
@@ -13846,6 +13860,14 @@ djenVigia.start();
 diarioAntigo.start();diarioNomeAntigo.start();diarioPorNumero.start();
 if(process.env.LEX_SETORES_AUTO!=='0') setoresAuto.start();
 if(process.env.LEX_LEMBRETE_COMPROMISSOS!=='0') lembreteCompromissos.start();
+if(process.env.LEX_LEMBRETE_ESTIMADOS!=='0') lembreteEstimados.start();
+if(process.env.LEX_RELEITURA!=='0') releituraDiario.start();
+// Uma vez só: publicações dos últimos 60 dias guardadas caladas que ainda podem ter prazo. Voltam à lista já; o aviso sai das 8h às 22h, como o do Diário.
+const _resgate=setInterval(async()=>{
+  const h=Number(require('./lib/deadline-scheduler').brasiliaParts(new Date()).hour);const fora=h<8||h>22;
+  try{const r=await diarioAntigo.resgatar(fora?{soAcordar:true}:{avisar:avisarPublicacoes});if(!fora&&!r.erro)clearInterval(_resgate)}
+  catch(e){console.warn('[Diário] publicações guardadas: '+(e?.message||e))}
+},5*60*1000);_resgate.unref?.();
 // Criação (ou desfazer) das fichas do Diário pedida pelo dono: roda uma vez e registra o resultado.
 for(const min of [1.5,10,30])setTimeout(()=>require('./lib/carteira-diario').cumprirPedido({records:recordStore,sbReq,processStore})
   .then(r=>{if(r)console.log('[Carteira] pedido de fichas: '+r.status+(r.resultado?' · '+Object.entries(r.resultado).filter(([,v])=>typeof v==='number').map(([k,v])=>k+' '+v).join(' · '):' · '+r.erro))})

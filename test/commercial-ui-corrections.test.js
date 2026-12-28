@@ -38,13 +38,13 @@ test('chat do LEX envia contexto do processo selecionado',()=>{
 
 test('filtros de prazo separam legado de prazo confirmado',()=>{
   assert.match(js,/function deadlineConfirmed\(p\)/);
-  assert.match(js,/revisar:all\.filter\(x=>!x\.confirmed\)/);
+  assert.match(js,/revisar:all\.filter\(x=>!x\.confirmed&&!x\.estimado\)/);
   assert.match(js,/vencidos:all\.filter\(x=>x\.confirmed&&x\.d<0\)/);
-  assert.match(js,/hoje:all\.filter\(x=>x\.confirmed&&x\.d===0\)/);
-  assert.match(js,/dias7:all\.filter\(x=>x\.confirmed&&x\.d>0&&x\.d<=7\)/);
-  for(const [id,nome,conta] of [['revisar','A conferir','revisar'],['vencidos','Vencidos','vencidos'],['todos','Todos','todos']])assert.ok(js.includes("aba('"+id+"','"+nome+"',b."+conta+".length)"),nome);
-  assert.match(js,/Nenhum prazo confirmado vence hoje/);
-  assert.match(js,/Nenhum prazo confirmado vence nos próximos 7 dias/);
+  assert.match(js,/hoje:all\.filter\(x=>\(x\.confirmed\|\|x\.estimado\)&&x\.d===0\)/);
+  assert.match(js,/dias7:all\.filter\(x=>\(x\.confirmed\|\|x\.estimado\)&&x\.d>0&&x\.d<=7\)/);
+  for(const [id,nome,conta] of [['revisar','A conferir','revisar'],['vencidos','Vencidos','vencidos'],['estimados','Estimados','estimados'],['todos','Todos','todos']])assert.ok(js.includes("aba('"+id+"','"+nome+"',b."+conta+".length)"),nome);
+  assert.match(js,/Nenhum prazo vence hoje/);
+  assert.match(js,/Nenhum prazo vence nos próximos 7 dias/);
   assert.match(js,/Anotado no LEX, ainda não conferido no tribunal/);
   assert.match(js,/PRAZO A CONFERIR NO TRIBUNAL/);
 });
