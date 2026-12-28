@@ -78,7 +78,7 @@ function formEscrever(eu){
       const d=await w.lexApi(ROTA+'continuar',{method:'POST',body:JSON.stringify({texto,ultimo,chave:chave(),request_id:w.crypto.randomUUID()}),timeoutMs:90000});
       campo.value='';aviso(f,d.respondeu?'':'O LEX recebeu. Se houver resposta, ela aparece aqui.');
     }catch(e){aviso(f,e.message||'Não consegui confirmar. Confira no Telegram antes de repetir.');if(e.status===403){ligado=false;try{localStorage.removeItem(GUARDA)}catch{}}}
-    finally{b.disabled=campo.disabled=false;parado=0;if(aberta===eu)await tique()}
+    finally{b.disabled=campo.disabled=false;parado=0;eu.versao='';if(aberta===eu)await tique()} // sem versão: relê e desce até o que acabou de ser dito
   };
   return f;
 }
