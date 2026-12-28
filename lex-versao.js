@@ -16,7 +16,7 @@ const naEntrada=()=>{const e=d.getElementById('login-screen');return !!e&&getCom
 let retomando=false;
 try{const em=Number(sessionStorage.getItem(TROCA));sessionStorage.removeItem(TROCA);retomando=em>0&&Math.abs(Date.now()-em)<PRAZO}catch{/* sem armazenamento: pede a senha */}
 // Enquanto a página nova monta, a entrada não aparece à toa. index.html tira a classe ao terminar.
-if(retomando)d.documentElement.classList.add('lex-retomando');
+if(retomando){d.documentElement.classList.add('lex-retomando');const e=d.createElement('style');e.textContent='html.lex-retomando #login-screen{display:none!important}';d.head.append(e)}
 if(/[?&]versao=/.test(w.location.search||''))w.history.replaceState(null,'',w.location.pathname+w.location.hash);
 
 // Envio em andamento (arquivo subindo, ordem ao LEX) não pode ser cortado no meio.

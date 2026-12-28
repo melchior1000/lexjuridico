@@ -14,7 +14,7 @@ function abrir({resposta='{"v":"NOVA0001"}',campos=[],foco=null,entrada='none',s
   const ouve={},corpo=[],feito=[],classes=[];let agora=1e6;
   const el=()=>({style:{},dataset:{},setAttribute(){},append(...x){this.filhos=x}});
   const doc={hidden:false,activeElement:foco,querySelector:s=>/office-ui/.test(s)?{getAttribute:()=>'office-ui.js?v=VELHA001'}:null,querySelectorAll:()=>campos,
-    documentElement:{classList:{add:c=>classes.push(c)}},getElementById:id=>id==='login-screen'?{display:entrada}:id==='login-senha'?{value:senha}:id==='lex-versao-nova'?corpo.find(x=>x.id===id)||null:null,createElement:el,body:{append:x=>corpo.push(x)},addEventListener:(n,f)=>{(ouve[n]||=[]).push(f)}};
+    documentElement:{classList:{add:c=>classes.push(c)}},getElementById:id=>id==='login-screen'?{display:entrada}:id==='login-senha'?{value:senha}:id==='lex-versao-nova'?corpo.find(x=>x.id===id)||null:null,createElement:el,body:{append:x=>corpo.push(x)},head:{append(){}},addEventListener:(n,f)=>{(ouve[n]||=[]).push(f)}};
   class Relogio extends Date{static now(){return agora}}
   const w={fetch:async()=>({ok:true,json:async()=>JSON.parse(resposta)}),addEventListener(){},history:{replaceState(){}},location:{pathname:'/',search:'',hash:'#/prazos',reload:()=>feito.push('recarregou'),replace:u=>feito.push(u)}};
   const armazem={getItem:k=>guardada[k]??null,setItem:(k,v)=>{guardada[k]=v},removeItem:k=>{delete guardada[k]}};

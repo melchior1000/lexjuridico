@@ -3130,10 +3130,11 @@ async function renderCardTempoUso(container) {
   container.innerHTML = linhas || '<div style="font-size:12px;color:var(--text3)">Nenhum registro de uso encontrado.</div>';
 }
 
-function ativarApp(perfil,{semAbertura=false}={}){
+let _semAbertura=false; // só na troca de versão feita pelo próprio LEX
+function ativarApp(perfil){
   usuarioAtivo=perfil;
   // Abertura de painel ao entrar (senha aceita); a central monta por trás dela.
-  try{ if(!semAbertura&&typeof window.lexAbertura==='function') window.lexAbertura(); }catch(e){}
+  try{ if(!_semAbertura&&typeof window.lexAbertura==='function') window.lexAbertura(); }catch(e){}
   document.getElementById('login-screen').style.display='none';
   document.getElementById('login-erro').style.display='none';
   try{document.getElementById('perfil-label').textContent=PERFIS[perfil]?.label||_perms.label||perfil;}catch(e){ console.warn('[Lex] Erro silenciado:', (e && e.message) ? e.message : e); }
@@ -4162,7 +4163,7 @@ window.onload=()=>{
   const _retoma=!!window.lexVersao?.retomar?.()&&!!_sp?.token;
   if(_retoma){
     const _tela=(location.hash.match(/^#\/([\w-]+)/)||[])[1];
-    _perms=_sp.perms||{};ativarApp(_sp.perfil,{semAbertura:true});
+    _perms=_sp.perms||{};_semAbertura=true;ativarApp(_sp.perfil);_semAbertura=false;
     if(_tela&&_tela!=='painel')try{ir(_tela);}catch(e){ console.warn('[Lex] Erro silenciado:', e?.message||e); }
   }
   document.documentElement.classList.remove('lex-retomando');
