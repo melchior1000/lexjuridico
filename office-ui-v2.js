@@ -362,6 +362,14 @@ function diarioData(ymd){const m=String(ymd||'').match(/^(\d{4})-(\d{2})-(\d{2})
 // O número vai dentro de onclick="...('nº')": só letras, números, - e _ (o resto não gera botão).
 function diarioId(v){const s=String(v??'');return /^[A-Za-z0-9_-]{1,40}$/.test(s)?s:null}
 function linkDoTribunal(i){return/^https:\/\/[a-z0-9.-]+\.jus\.br\//i.test(i.link_oficial||'')?'<a class="lex-diario-segura" target="_blank" rel="noopener noreferrer" href="'+esc(i.link_oficial)+'">Abrir no tribunal</a>':''}
+function leituraDiario(i){
+  const l=i.leitura;if(!l)return '';
+  const detalhe=[i.resgatada&&'Recuperada',l.entrada&&'Entrada no LEX em '+pubHora(l.entrada),
+    i.telegram_em?'Telegram aceitou o aviso em '+pubHora(i.telegram_em):'Sem registro de envio individual',
+    i.tratamento&&'Conferência por '+(i.tratamento.conferido_por||i.tratamento.por||'perfil não identificado')+' em '+pubHora(i.tratamento.em)];
+  return '<div class="lex-fz-resumo"><small>'+esc('DJEN '+i.djen_id+' · '+detalhe.filter(Boolean).join(' · '))+'</small><b>'+esc(l.resumo)+'</b>'+
+    [l.destino&&'Destinatário indicado — '+l.destino,l.prazo&&'Prazo no trecho — '+l.prazo,l.outras&&'Confira também as outras determinações.',l.fonte&&'“'+l.fonte+'”'].filter(Boolean).map(v=>'<p>'+esc(v)+'</p>').join('')+'<small>Triagem automática. Confira a íntegra.</small></div>';
+}
 function diarioCard(i){
   const orfa=i.situacao==='processo_nao_cadastrado',naoLigada=i.situacao==='a_conferir',id=diarioId(i.djen_id),aTratar=!i.tratamento&&(orfa||naoLigada||i.situacao==='prazo_a_confirmar');
   const quem=i.processo||(orfa?'Processo não cadastrado':naoLigada?'Processo a conferir':'Processo');
@@ -385,7 +393,7 @@ function diarioCard(i){
   return'<article class="lex-diario-item'+(i.urgente&&aTratar?' urgente':'')+'"><div class="lex-pub-quem"><b>'+esc(quem)+'</b><small>'+esc(linha)+'</small><small>'+esc(i.tipo)+' · disponibilizada em '+diarioData(i.disponibilizada_em)+(i.publicada_em?' · publicada em '+diarioData(i.publicada_em):'')+'</small></div>'
     +(i.achada_pelo_nome?'<p class="lex-pub-prazo">Achada pelo nome do advogado, '+(i.inscricao_achada?'com a OAB '+esc(i.inscricao_achada):'sem a OAB')+'. Confira se não é de homônimo.</p>':'')
     +(orfa&&aTratar?'<p class="lex-pub-prazo">Este processo não está no LEX.</p>':naoLigada&&aTratar?'<p class="lex-pub-prazo">O LEX não conseguiu ligar ao processo. Confira e anote o prazo.</p>':'')
-    +alerta
+    +alerta+leituraDiario(i)
     +(trecho?'<p class="lex-pub-texto">'+esc(trecho)+'</p>':'')
     +(texto&&texto!==trecho?'<details><summary>Ler o texto</summary><p class="lex-pub-texto">'+esc(texto)+'</p></details>':'')
     +(id&&i.previa_parcial?'<button type="button" class="lex-diario-segura" onclick="lexDiarioInteiro(this,\''+id+'\')">Ler o texto inteiro</button>':'')+linkDoTribunal(i)
@@ -394,7 +402,7 @@ function diarioCard(i){
 // Publicações: tudo o que saiu no Diário, por cliente, por advogado ou por OAB. A tela só diz "nada
 // novo" quando o servidor confirma que o Diário foi lido hoje.
 let pubVer='tratar',pubPor='fazer',pubQuery='',pubDados=null,pubEquipe=null;
-const PUB_POR=[['fazer','O que fazer'],['clientes','Clientes'],['advogado','Por advogado'],['oab','Por OAB']];
+const PUB_POR=[['fazer','O que fazer'],['fila','Pendências'],['clientes','Clientes'],['advogado','Por advogado'],['oab','Por OAB']];
 function pubHora(iso){const d=new Date(iso);if(Number.isNaN(d.getTime()))return'';const f=o=>new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',...o}).format(d);return f({day:'2-digit',month:'2-digit'})+' às '+f({hour:'2-digit',minute:'2-digit'})}
 function pubEstado(l){
   const oabs=Array.isArray(l?.oabs)?l.oabs:[];
@@ -423,6 +431,7 @@ function pubAdvogados(i){
   return[c?.nome||(i.oab?'OAB '+i.oab+' (nome não informado)':'Achadas pelo nome, sem OAB')];
 }
 function pubGrupos(lista){
+  if(pubPor==='fila')return [{nome:'Publicações',itens:lista.slice().sort((a,b)=>Number(b.sem_texto)-Number(a.sem_texto)||Number(b.resgatada)-Number(a.resgatada)||Number(b.urgente)-Number(a.urgente))}];
   const mapa=new Map();
   for(const i of lista)for(const nome of pubPor==='cliente'?[pubCliente(i)]:pubPor==='advogado'?pubAdvogados(i):[i.oab?'OAB '+i.oab:'Sem OAB na publicação']){
     const k=simples(nome);if(!mapa.has(k))mapa.set(k,{nome,itens:[]});mapa.get(k).itens.push(i);
@@ -431,7 +440,7 @@ function pubGrupos(lista){
 }
 const PUB_PASSO=40;let pubLimite=PUB_PASSO;
 function pubTemPrazo(i){return!!(i.prazo_proposto||i.alerta_texto||i.prazos_no_texto?.length)}
-function pubTextoBusca(i,grupo){return simples([grupo,i.processo,i.cnj_formatado,i.cnj,i.tribunal,i.tipo,i.oab,i.djen_id,i.texto,i.trecho,...(i.advogados||[]).map(a=>a.nome)].filter(Boolean).join(' '))}
+function pubTextoBusca(i,grupo){return simples([grupo,i.leitura?.resumo,i.leitura?.destino,i.resgatada?'recuperada':'',i.sem_texto?'sigilo':'',i.processo,i.cnj_formatado,i.cnj,i.tribunal,i.tipo,i.oab,i.djen_id,i.texto,i.trecho,...(i.advogados||[]).map(a=>a.nome)].filter(Boolean).join(' '))}
 function pubListaHtml(){
   const toda=pubDados?.lista||[],lista=pubVer==='prazo'?toda.filter(pubTemPrazo):toda,estado=pubEstado(pubDados?.leitura);
   if(!lista.length)return'<p class="lex-vazio">'+(pubVer==='prazo'?'Nenhuma publicação com prazo no texto.':pubVer==='tratar'?'Nenhuma publicação esperando você.':'Nenhuma publicação nos últimos 30 dias.')+(estado.ok?'':' Isso não quer dizer que não houve publicação: a leitura do Diário não está em dia.')+'</p>';
@@ -482,9 +491,10 @@ window.lexPublicacoes=async function(){
   if(pubVer!=='recentes')diarioResumo={total:Number(r?.total)||0,orfas:Number(r?.orfas)||0,urgentes:Number(r?.urgentes)||0};
   const e=pubEstado(pubDados.leitura);
   alvo.innerHTML='<div class="lex-pub-estado'+(e.ok?'':' falta')+'"><span>'+esc(e.texto)+'</span>'+(e.botao?'<button type="button" class="lex-btn" onclick="lexOab()">'+e.botao+'</button>':'')+'</div>';
+  if(r?.controle_indisponivel)alvo.insertAdjacentHTML('beforeend','<p role="alert">Controle de avisos incompleto. Confira os envios.</p>');
   pubDesenhar();window.lexAtualizarContas?.();
 };
-window.lexPubPor=k=>{pubPor=PUB_POR.some(x=>x[0]===k)?k:'fazer';window.lexPublicacoes()};
+window.lexPubPor=k=>{if(k==='fila')pubVer='tratar';pubPor=PUB_POR.some(x=>x[0]===k)?k:'fazer';window.lexPublicacoes()};
 window.lexPubVer=k=>{pubVer=['recentes','prazo'].includes(k)?k:'tratar';window.lexPublicacoes()};
 window.lexPubBuscar=q=>{pubQuery=String(q||'');pubLimite=PUB_PASSO;pubDesenhar()};
 window.lexPubMais=()=>{pubLimite+=PUB_PASSO;pubDesenhar()};
