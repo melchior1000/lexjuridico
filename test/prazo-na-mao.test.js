@@ -98,6 +98,13 @@ test('"decidir publicações" abre a lista; frase parecida não',async()=>{
   assert.equal(await e.pub.comando(e.ctx,'decidir publicações'),true);assert.match(e.ultima().texto,/^2 publicações esperam você[\s\S]*PUBLICAÇÃO 1 de 2/);assert.match(e.ultima().texto,/nº 800000052/,'a em sigilo vem primeiro');
 });
 
+test('a data segura passou e a do tribunal não: continua na lista e no lembrete, com o aviso',async()=>{
+  const {cartao}=require('../lib/publicacoes-telegram'),i={djen_id:'800000095',situacao:'prazo_a_confirmar',processo:'Celina Exemplo',tipo:'Intimação',tribunal:'TJMG',disponibilizada_em:'2026-11-25',prazo_proposto:'2027-01-21',prazo_seguro:'2026-12-18',dias_ate_prazo_proposto:24,dias_prazo:15,trecho:'no prazo de 15 dias'};
+  assert.equal(T.dataQueManda(i),'2027-01-21');const e=T.estimados({pendentes:[i]});assert.equal(e.estimados[0].quando,'2027-01-21');assert.equal(e.estimados[0].falta,24);
+  assert.match(cartao(i),/até 21\/01\/2027[\s\S]*seria 18\/12\/2026, que já passou\. Confira nos autos/);
+  assert.equal(T.dataQueManda({...i,prazo_seguro:'2027-01-20'}),'2027-01-20','as duas pela frente: vale a mais cedo');assert.equal(T.dataQueManda({prazo_proposto:null}),null);
+});
+
 // ---- O que ficou guardado calado ----
 const HIST={status:'ignorada',request_id:T.HISTORICO,processo_id:null,raw_receipt:''};
 test('guardadas caladas que ainda podem ter prazo voltam, ligadas à ficha, com um aviso só; o resto segue história',async()=>{
