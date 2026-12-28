@@ -34,6 +34,21 @@
           "value": "no-store"
         }
       ]
+    },
+    {
+      "source": "/servidor/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-store"
+        }
+      ]
+    }
+  ],
+  "rewrites": [
+    {
+      "source": "/servidor/api/:path*",
+      "destination": "https://lex-juridico.onrender.com/api/:path*"
     }
   ]
 }
