@@ -85,19 +85,30 @@ test('sem envio de e-mail configurado: 503 igual para todos (não revela se a co
   assert.equal(m.enviados.length,0);
 });
 
-test('falha no envio do e-mail: 502 e nenhum código fica valendo',async()=>{
-  const m=montar({enviarEmail:async()=>{throw new Error('smtp fora')}});
-  await assert.rejects(()=>m.rec.pedir({email:'ana@ex.com'}),e=>e.status===502);
+// Pedido por e-mail: a falha não muda a resposta (sem enumeração; fica no console).
+// Pedido do perfil Administrador: a falha aparece (502), não há o que descobrir.
+test('falha no envio do e-mail: mesma resposta por e-mail, 502 pelo perfil, e nenhum código fica valendo',async()=>{
+  const m=montar({enviarEmail:async()=>{throw new Error('smtp fora')},log:()=>{}});
+  assert.deepEqual(await m.rec.pedir({email:'ana@ex.com'}),{ok:true,msg:MSG_PEDIDO});
+  await assert.rejects(()=>m.rec.pedir({perfil:'admin'}),e=>e.status===502);
   await assert.rejects(()=>m.rec.redefinir({email:'ana@ex.com'},'123456','NovaSenha123'),/inválido ou vencido/);
 });
 
-test('limite de pedidos: 1 por minuto e 5 por hora',async()=>{
-  const m=montar();
+test('limite de pedidos: 1 por minuto e 5 por hora (por e-mail, sem mudar a resposta; pelo perfil, 429)',async()=>{
+  const m=montar({log:()=>{}});
   await m.rec.pedir({email:'ana@ex.com'});
-  await assert.rejects(()=>m.rec.pedir({email:'ana@ex.com'}),e=>e.status===429);
+  assert.deepEqual(await m.rec.pedir({email:'ana@ex.com'}),{ok:true,msg:MSG_PEDIDO});
+  assert.equal(m.enviados.length,1,'o segundo pedido no mesmo minuto não envia');
   for(let i=0;i<4;i++){m.avancar(61*1000);await m.rec.pedir({email:'ana@ex.com'})}
   m.avancar(61*1000);
-  await assert.rejects(()=>m.rec.pedir({email:'ana@ex.com'}),e=>e.status===429&&/1 hora/.test(e.message));
+  assert.deepEqual(await m.rec.pedir({email:'ana@ex.com'}),{ok:true,msg:MSG_PEDIDO});
+  assert.equal(m.enviados.length,5,'no máximo 5 por hora');
+  const a=montar();
+  await a.rec.pedir({perfil:'admin'});
+  await assert.rejects(()=>a.rec.pedir({perfil:'admin'}),e=>e.status===429);
+  for(let i=0;i<4;i++){a.avancar(61*1000);await a.rec.pedir({perfil:'admin'})}
+  a.avancar(61*1000);
+  await assert.rejects(()=>a.rec.pedir({perfil:'admin'}),e=>e.status===429&&/1 hora/.test(e.message));
 });
 
 test('código novo anula o anterior',async()=>{

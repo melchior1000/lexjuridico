@@ -17,7 +17,8 @@ function trechoDaRota(rota){
 
 test('renovação do token mantém a conta individual',()=>{
   const rota=trechoDaRota('/api/refresh-token');
-  assert.match(rota,/gerarToken\(perfil,\s*contaDoToken\(tk\)/);
+  // gerarTokenNovoLex: mesmo gerarToken, garantindo que o novo não coincide com o antigo (revogado).
+  assert.match(rota,/gerarToken(?:NovoLex)?\(perfil,\s*contaDoToken\(tk\)/);
   assert.doesNotMatch(rota,/gerarToken\(perfil\)\s*;/);
 });
 

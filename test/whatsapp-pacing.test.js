@@ -75,10 +75,15 @@ test('servidor: lembretes ao cliente passam pelo ritmo e só são marcados se sa
   const src=fs.readFileSync(path.join(__dirname,'..','bot.js'),'utf8');
   assert.match(src,/createAutomaticSender\(\{records:recordStore,send:\(numero,texto,opcoes\)=>envWhatsApp\(texto,numero,opcoes\)\}\)/);
   const f=src.indexOf('async function _executarFollowupClientesPendentes(');
-  const corpo=src.slice(f,f+4200);
+  const corpo=src.slice(f,src.indexOf('\n}\n',f));
   assert.match(corpo,/if\(_followupClientesEmCurso\) return;/,'nunca duas rodadas ao mesmo tempo');
+  // Desde 23/12/2026 a marca é gravada ANTES do envio (banco recusando não repete o lembrete a
+  // cada hora) e volta se o lembrete não saiu: _marcarEAvisar.
   for(const flag of ['lembrete_docs_10d_enviado','lembrete_48h_enviado','lembrete_24h_enviado'])
-    assert.match(corpo,new RegExp('if\\(await _lembreteAutomatico\\(c,[\\s\\S]{0,260}?\\)\\)\\s*c\\.'+flag+' = true;'),flag);
+    assert.match(corpo,new RegExp("await _marcarEAvisar\\(c, '"+flag+"', \\(\\)=>_lembreteAutomatico\\(c,"),flag);
+  const marcar=src.slice(src.indexOf('async function _marcarEAvisar('),src.indexOf('let _followupClientesEmCurso'));
+  assert.match(marcar,/if\(!await _salvarPerfilCliente\(c\)\) \{ c\[campo\] = false;[^\n]*return false; \}/,'sem marca gravada, não manda');
+  assert.match(marcar,/if\(!ok && !mantemSeFalhar\) c\[campo\] = false;/,'lembrete que não saiu não fica marcado');
   assert.doesNotMatch(corpo,/await env\(/,'nenhum lembrete sai por fora do ritmo');
 });
 
