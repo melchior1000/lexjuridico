@@ -216,3 +216,35 @@ test('de hora em hora: o que o tribunal põe com data de ontem é pego no mesmo 
   diario.push(bruto(800000092,B,'2027-02-09'));agora=new Date(HOJE+'T14:00:00Z');
   o=await r.tick();assert.equal(o.faltavam,1);assert.equal(tocou,1,'o aviso do Diário sai na hora');assert.equal(e.row(800000092).status,'casada');
 });
+
+test('o cartão diz em uma linha o que é e o que fazer; sem leitura segura ou sem texto, não inventa',async()=>{
+  const e=mesa([linha(800000071,A,'Intime-se a parte autora para, no prazo de 15 dias, emendar a inicial, juntando comprovante de residência.'),linha(800000072,A,'Vistos. Autos conclusos.'),linha(800000073,A,SIGILO),
+    linha(800000074,A,'Interposta apelação, intime-se o apelado para contrarrazões em 15 dias.')]);
+  await e.avisar(['800000071']);assert.match(e.ultima().texto,/Em resumo: O juiz pediu para completar a ação\.\nO que fazer: Juntar o que falta: sem isso o processo pode ser extinto\.\n\nPrazo estimado: 15 dias úteis/);
+  await e.avisar(['800000072']);assert.doesNotMatch(e.ultima().texto,/Em resumo/);
+  await e.avisar(['800000073']);assert.doesNotMatch(e.ultima().texto,/Em resumo/);assert.match(e.ultima().texto,/abra os autos/i);
+  await e.avisar(['800000074']);assert.match(e.ultima().texto,/só depois de outro ato/);assert.doesNotMatch(e.ultima().texto,/Prazo estimado/);
+});
+
+test('curatela e alimentos no recesso: a data de sempre fica, mas a mais cedo aparece e o botão não confirma a mais tarde',async()=>{
+  const {dataSemRecesso}=require('../lib/forensic-calendar');
+  assert.equal(dataSemRecesso('2026-12-21',5),'2026-12-30','pula Natal, sábado e domingo');assert.equal(dataSemRecesso('2026-12-21',0),null);
+  const termo='Nomeio a mãe curadora provisória. Intime-se a parte autora para juntar o termo de compromisso assinado no prazo de 5 dias.';
+  const l=(id,classe,texto,saiu='2026-12-21')=>linha(id,A,texto,{classe,classe_ato:classe,data_disponibilizacao:saiu}),ver=async(r,hoje='2026-12-28')=>T.itemDe(await T.comProposta(r),{hoje,nomes:new Map()});
+  const i=await ver(l(800000081,'INTERDIÇÃO',termo));
+  assert.equal(i.data_sem_recesso,'2026-12-30');assert.ok(i.prazo_proposto>'2027-01-20','a conta de sempre não muda');assert.equal(i.urgente,true);assert.equal(T.dataQueManda(i),'2026-12-30');
+  assert.match(i.alerta_texto,/pode não parar no recesso \(CPC, art\. 215, II\)\. Se não parar, o prazo vence em 30\/12\/2026/);
+  const dois=await ver(l(800000086,'INTERDIÇÃO','Nomeio curadora provisória pelo prazo de 90 (noventa) dias. Deverá a curadora juntar o termo no prazo de 05 (cinco) dias.'));assert.equal(dois.prazo_proposto,null,'com dois prazos não escolhe');assert.match(dois.alerta_texto,/o prazo menor do texto, de 5 dias, vence em 30\/12\/2026/);assert.equal(dois.urgente,true);assert.equal(T.dataQueManda(dois),null);
+  const passou=await ver(l(800000081,'INTERDIÇÃO',termo),'2027-01-05');assert.match(passou.alerta_texto,/já venceu em 30\/12\/2026/);assert.equal(T.dataQueManda(passou),passou.prazo_proposto,'a que passou não esconde a que ainda corre');
+  // Fora do recesso, em processo comum ou no interdito proibitório, nada muda.
+  for(const r of [l(800000082,'INTERDIÇÃO',termo,'2027-02-08'),l(800000083,'PROCEDIMENTO COMUM CÍVEL',QUINZE),l(800000084,'INTERDITO PROIBITÓRIO',QUINZE)]){const x=await ver(r);assert.equal(x.data_sem_recesso,null);assert.ok(x.prazo_proposto);assert.equal(x.alerta_texto,null)}
+  const e=mesa([l(800000085,'INTERDIÇÃO',termo)],{agora:'2026-12-28T13:00:00Z'});await e.avisar(['800000085']);
+  assert.match(e.ultima().texto,/vence em 30\/12\/2026[\s\S]*Prazo com a suspensão do recesso: até \d\d\/01\/2027/);assert.ok(!rotulos(e.ultima()).some(r=>/^Confirmar/.test(r)));assert.ok(rotulos(e.ultima()).includes('Informar a data do prazo'));
+});
+
+test('quem conferiu: com conta própria fica o nome; sem conta, o perfil',async()=>{
+  const e=mesa([linha(800000091,A,QUINZE),linha(800000092,A,QUINZE)]);
+  await T.tratar(e.d.deps,{djenId:'800000091',acao:'sem_prazo',perfil:'advogado',autor:'  Dra. Ana   Modelo ',now:e.agora});await T.tratar(e.d.deps,{djenId:'800000092',acao:'sem_prazo',perfil:'admin',now:e.agora});
+  const itens=(await T.lerEstado(e.d.deps.records)).itens,por=id=>T.itemDe(e.row(id),{hoje:HOJE,nomes:new Map(),tratamento:itens[id]}).controle.conferida_por;
+  assert.equal(por('800000091'),'Dra. Ana Modelo');assert.equal(itens['800000091'].por,'advogado');assert.equal(por('800000092'),'admin');
+});
