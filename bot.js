@@ -977,6 +977,8 @@ async function avisarPublicacoes(text,ids=[]){
   return ok;
 }
 // Prazo estimado que ninguém confirmou: lembrete 5 e 2 dias antes, na véspera e no dia (LEX_LEMBRETE_ESTIMADOS=0 desliga).
+// Em sigilo ou sem texto: um aviso só dela, com botões, até 10 por dia (LEX_AVISOS_SIGILO=0 desliga).
+const avisosSigilo=require('./lib/avisos-sigilo').createAvisosSigilo({records:recordStore,sbReq,processStore,mostrar:async id=>CHAT_ID?mesaTelegram.publicacoes.mostrar(_ctxTitular(),{fila:[id]}):false,log:msg=>console.warn(msg)});
 const lembreteEstimados=require('./lib/lembrete-estimados').createLembreteEstimados({records:recordStore,sbReq,processStore,avisar:avisarPublicacoes,log:msg=>console.warn(msg)});
 // O que sai no Diário com data de dias atrás: relê 30 dias por dia e 90 aos domingos (LEX_RELEITURA=0 desliga).
 const releituraDiario=require('./lib/releitura-diario').createReleitura({records:recordStore,sbReq,processStore,guardar:diarioAntigo.guardar,avisar:avisarPublicacoes,avisarNovas:()=>djenAlerts.tick(),
@@ -13835,6 +13837,7 @@ if(process.env.LEX_SETORES_AUTO!=='0') setoresAuto.start();
 if(process.env.LEX_LEMBRETE_COMPROMISSOS!=='0') lembreteCompromissos.start();
 if(process.env.LEX_LEMBRETE_ESTIMADOS!=='0') lembreteEstimados.start();
 if(process.env.LEX_RELEITURA!=='0') releituraDiario.start();
+if(process.env.LEX_AVISOS_SIGILO!=='0') avisosSigilo.start();
 // Uma vez só: publicações dos últimos 60 dias guardadas caladas que ainda podem ter prazo. Voltam à lista já; o aviso sai das 8h às 22h, como o do Diário.
 const _resgate=setInterval(async()=>{
   const h=Number(require('./lib/deadline-scheduler').brasiliaParts(new Date()).hour);const fora=h<8||h>22;

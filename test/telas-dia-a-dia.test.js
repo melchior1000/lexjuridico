@@ -188,9 +188,10 @@ test('prazo que o LEX não calcula aparece na tela: no Início, na publicação 
   assert.equal(c.f({alerta:'prazo_com_data',data_marcada:'2027-02-26'}),'<strong>data marcada 26/02</strong>');
   assert.equal(c.f({alerta:'prazo_em_dobro',prazo_proposto:'2027-02-10'}),'vence 10/02');assert.equal(c.f({}),'sem data');
 });
-test('publicação mostra quando saiu, quando o LEX leu e quando avisou; atraso de mais de um dia fica escrito',()=>{
-  const ctx={Date,Intl};vm.createContext(ctx);vm.runInContext(V2.match(/function pubHora\(.*/)[0]+V2.slice(V2.indexOf('function diarioHoras('),V2.indexOf('function diarioCard('))+';globalThis.h=diarioHoras;',ctx);
-  assert.match(ctx.h({lida_em:'2026-12-28T12:05:00Z',avisada_em:'2026-12-28T12:06:00Z',atraso_dias:0}),/LEX leu em 28\/12 às 09:05 · avisou em 28\/12 às 09:06<\/small>/);
-  assert.match(ctx.h({lida_em:'2026-12-28T12:05:00Z',atraso_dias:3}),/leu em 28\/12 às 09:05 · <span class="lex-vencido">3 dias depois de sair/);
+test('publicação mostra quando o LEX leu, avisou, e quem abriu e conferiu; atraso fica escrito',()=>{
+  const ctx={Date,Intl,esc:x=>String(x)};vm.createContext(ctx);vm.runInContext(V2.match(/function pubHora\(.*/)[0]+V2.slice(V2.indexOf('function diarioHoras('),V2.indexOf('function diarioCard('))+';globalThis.h=diarioHoras;',ctx);
+  const h=ctx.h({lida_em:'2026-12-28T12:05:00Z',atraso_dias:0,controle:{propria:'2026-12-28T12:06:00Z',aberta:'2026-12-28T12:10:00Z',aberta_por:'admin'}});
+  assert.match(h,/LEX leu em 28\/12 às 09:05 · aviso próprio enviado em 28\/12 às 09:06 · aberta em 28\/12 às 09:10 por admin · <b>falta conferir/);assert.doesNotMatch(h,/recebid/i);
+  assert.match(ctx.h({lida_em:'2026-12-28T12:05:00Z',atraso_dias:3,atrasada:true,controle:{conferida:'2026-12-28T13:00:00Z',conferida_por:'advogado'}}),/<span class="lex-vencido">3 dias depois de sair<\/span> · sem registro de aviso · conferida em 28\/12 às 10:00 por advogado/);
   assert.equal(ctx.h({}),'');
 });

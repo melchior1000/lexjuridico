@@ -166,16 +166,40 @@ test('botão que abre o ato no tribunal: endereço oficial, sem fechar a pergunt
   await e.avisar(['800000072']);assert.ok(!rotulos(e.ultima()).includes('Abrir no tribunal'));
 });
 
-test('saiu, leu e avisou: a hora da primeira entrega fica guardada, e o atraso de mais de um dia vai escrito',async()=>{
+test('saiu, leu, avisou, abriu, conferiu: cada publicação guarda o seu caminho, e o atraso vai escrito',async()=>{
   const velha=linha(800000081,A,QUINZE,{data_disponibilizacao:'2027-02-05',importado_em:HOJE+'T12:30:00Z'}),certa=linha(800000082,A,QUINZE,{importado_em:HOJE+'T12:30:00Z'}),e=mesa([velha,certa]);
-  e.envia=false;assert.equal(await e.pub.avisar(e.ctx,'x',{todas:['800000081']},async()=>false),false);
-  const reg=async()=>(await e.d.deps.records.read('lex_avisos_publicacao'))?.value?.quando||{};assert.deepEqual(await reg(),{},'sem entrega, sem hora');
-  e.envia=true;await e.avisar(['800000081','800000082']);const um=await reg();assert.deepEqual(Object.keys(um).sort(),['800000081','800000082']);
-  e.agora=new Date(HOJE+'T19:00:00Z');await e.avisar(['800000081']);assert.deepEqual(await reg(),um,'vale a primeira');
-  assert.match(e.msgs.find(m=>/800000081/.test(m.texto)).texto,/ATRASO: chegou ao LEX 5 dias depois de sair no Diário/);assert.doesNotMatch(e.msgs.find(m=>/800000082/.test(m.texto)).texto,/ATRASO/);
-  const i=(await T.listarRecentes(e.d.deps,{now:e.agora})).publicacoes.find(x=>x.djen_id==='800000081');
-  assert.equal(i.atraso_dias,5);assert.equal(i.lida_em,HOJE+'T12:30:00Z');assert.equal(i.avisada_em,um['800000081']);
-  assert.match(require('../lib/djen-alerts').compose([{...velha}],new Map()),/ATRASO: saiu no Diário há 5 dias/);assert.doesNotMatch(require('../lib/djen-alerts').compose([certa],new Map()),/ATRASO/);
+  const reg=async()=>(await e.d.deps.records.read('lex_avisos_publicacao'))?.value?.itens||{},de=async id=>(await T.listarRecentes(e.d.deps,{now:e.agora})).publicacoes.find(x=>x.djen_id===id);
+  e.envia=false;assert.equal(await e.pub.avisar(e.ctx,'x',{todas:['800000081']},async()=>false),false);assert.deepEqual(await reg(),{},'sem entrega, sem registro');
+  // Num resumo: avisada, mas sem aviso próprio.
+  e.envia=true;await e.pub.avisar(e.ctx,'resumo',{todas:['800000081','800000082'],resumo:true},async()=>true);let c=(await de('800000081')).controle;assert.ok(c.avisada);assert.equal(c.propria,null);assert.equal(c.aberta,null);assert.equal(c.conferida,null);
+  const primeira=c.avisada;e.agora=new Date(HOJE+'T15:00:00Z');await e.avisar(['800000081']);c=(await de('800000081')).controle;assert.equal(c.avisada,primeira,'vale a primeira');assert.equal(c.propria,HOJE+'T15:00:00.000Z');
+  assert.match(e.ultima().texto,/ATRASO: chegou ao LEX 5 dias depois de sair no Diário/);
+  await e.toca('Depois');c=(await de('800000081')).controle;assert.equal(c.aberta,HOJE+'T15:00:00.000Z');assert.equal(c.aberta_por,'admin');assert.equal(c.conferida,null,'abrir não é conferir');
+  await e.avisar(['800000081']);await e.toca('Sem prazo');c=(await de('800000081')).controle;assert.ok(c.conferida);assert.equal(c.conferida_por,'admin');
+  const i=await de('800000081');assert.equal(i.atraso_dias,5);assert.equal(i.atrasada,true);assert.equal((await de('800000082')).atrasada,false);
+  const {compose}=require('../lib/djen-alerts');assert.match(compose([velha],new Map()),/ATRASO: saiu no Diário há 5 dias/);assert.doesNotMatch(compose([certa],new Map()),/ATRASO/);
+});
+test('em sigilo: um aviso só dela, com botões, dentro do horário e do limite; e não sai da pendência sem conferência',async()=>{
+  const {createAvisosSigilo,LIMITE}=require('../lib/avisos-sigilo'),ids=Array.from({length:12},(_,i)=>String(800000100+i));
+  const e=mesa([...ids.map((id,n)=>linha(id,A,SIGILO,{data_disponibilizacao:'2027-01-'+String(10+n),importado_em:'2027-01-28T12:00:00Z'})),linha(800000199,B,QUINZE)]);
+  const job=createAvisosSigilo({...e.d.deps,mostrar:id=>e.pub.mostrar(e.ctx,{fila:[id]}),now:()=>e.agora,entreMs:0});
+  e.agora=new Date(HOJE+'T04:00:00Z');assert.equal((await job.tick()).skipped,'fora_horario');
+  e.agora=new Date(HOJE+'T13:00:00Z');e.envia=false;assert.equal((await job.tick()).enviados,0);e.envia=true;
+  let r=await job.tick();assert.equal(r.enviados,LIMITE);assert.equal(r.faltam,2);assert.equal(e.msgs.length,LIMITE);assert.match(e.msgs[0].texto,/800000111/,'a mais nova primeiro');assert.ok(rotulos(e.msgs[0]).includes('Já vi nos autos'));
+  assert.equal((await job.tick()).skipped,'limite_do_dia');e.agora=new Date('2027-02-11T13:00:00Z');assert.equal((await job.tick()).enviados,2);assert.equal((await job.tick()).enviados,0,'não repete');
+  // Avisar, reler o Diário e gravar de novo a mesma publicação não tiram ninguém da lista.
+  const M=require('../lib/djen-monitor'),pend=async()=>T.pendencias(await T.listarPendentes(e.d.deps,{now:e.agora}));assert.equal((await pend()).sigilo,12);
+  const {importado_em,processo_id,prazo_cunhado,prazo_sugestao,classe,advogados,destinatarios,...lida}=e.row(ids[0]);
+  await M.classificar({...e.d.deps,row:{...lida,status:'nova'},resumo:{consultadas:0,casadas:0,orfas:0,canceladas:0,duplicadas:0,falhas_classificacao:[]},now:e.agora});assert.equal((await pend()).sigilo,12,'outra leitura não resolve pendência');
+  e.agora=new Date('2027-11-01T13:00:00Z');assert.equal((await pend()).sigilo,12,'nem o tempo');
+  await T.tratar(e.d.deps,{djenId:ids[0],acao:'tratada_fora',perfil:'advogado',now:e.agora});assert.equal((await pend()).sigilo,11);
+});
+test('texto que fala em intimação pessoal ou pelo sistema: não mostra data como certa nem botão com ela',async()=>{
+  const {contaDeOutroDia:f}=require('../lib/deadline-suggestion');
+  for(const t of ['O prazo será contado a partir da intimação pessoal da parte.','Intime-se o réu pessoalmente.','Intimem-se as partes eletronicamente.','com início na ciência expressa'])assert.equal(f(t),true,t);
+  for(const t of ['Não haverá intimação pessoal.','independentemente de intimação pessoal deste juízo','Sentença registrada eletronicamente. Intimem-se.','Intimem-se. Assinado eletronicamente.',QUINZE,'consulta no portal do TJMG'])assert.equal(f(t),false,t);
+  const e=mesa([linha(800000121,A,QUINZE+' Intime-se pelo portal eletrônico.')]);await e.avisar(['800000121']);const m=e.ultima();
+  assert.match(m.texto,/CONFERIR: o texto fala em intimação pessoal ou pelo sistema[\s\S]*Só pelo Diário seria/);assert.doesNotMatch(m.texto,/Prazo estimado/);assert.ok(!rotulos(m).some(r=>/^Confirmar/.test(r)));assert.ok(rotulos(m).includes('Informar a data do prazo'));
 });
 test('de hora em hora: o que o tribunal põe com data de ontem é pego no mesmo dia, sem regravar o que já está',async()=>{
   const e=mesa([linha(800000091,A,QUINZE)]);let agora=new Date(HOJE+'T13:00:00Z'),tocou=0;const diario=[bruto(800000091,A,HOJE)],pedidos=[],gravou=[];
