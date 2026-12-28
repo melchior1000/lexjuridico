@@ -1674,9 +1674,18 @@ async function tratarRota(req, res, url, deps) {
 
   const depsPlus = Object.assign({}, deps, { CORS });
 
-  const escritas = ['/api/vivo/aplicar','/api/vivo/peca/gerar','/api/vivo/gerar_peca'];
-  if(escritas.includes(url) && deps.perfil !== 'admin') {
-    jsonResponse(res, 403, {error:'Sem permissao para alterar processos ou gerar pecas.'}, CORS);
+  // Rotas que alteram processo, redigem peça ou pesquisam o julgador: só o perfil que pode
+  // (Secretária tem podeEditar/podePeticao/podeRelatorio desligados em PERMS).
+  const restritas = {
+    '/api/vivo/aplicar': 'alterar processos',
+    '/api/vivo/peca/gerar': 'gerar ou redigir peças',
+    '/api/vivo/gerar_peca': 'gerar ou redigir peças',
+    '/api/vivo/peca/conversar': 'gerar ou redigir peças',
+    '/api/vivo/juiz/conversar': 'pesquisar o perfil do julgador',
+    '/api/vivo/perfil_juiz': 'pesquisar o perfil do julgador'
+  };
+  if(Object.hasOwn(restritas, url) && deps.perfil !== 'admin') {
+    jsonResponse(res, 403, {error:'Seu perfil não tem permissão para '+restritas[url]+'. Peça ao Administrador.'}, CORS);
     return true;
   }
 
