@@ -361,6 +361,7 @@ let diarioResumo=null,diarioLista=[];
 function diarioData(ymd){const m=String(ymd||'').match(/^(\d{4})-(\d{2})-(\d{2})/);return m?m[3]+'/'+m[2]+'/'+m[1]:'—'}
 // O número vai dentro de onclick="...('nº')": só letras, números, - e _ (o resto não gera botão).
 function diarioId(v){const s=String(v??'');return /^[A-Za-z0-9_-]{1,40}$/.test(s)?s:null}
+function linkDoTribunal(i){return/^https:\/\/[a-z0-9.-]+\.jus\.br\//i.test(i.link_oficial||'')?'<a class="lex-diario-segura" target="_blank" rel="noopener noreferrer" href="'+esc(i.link_oficial)+'">Abrir no tribunal</a>':''}
 function diarioCard(i){
   const orfa=i.situacao==='processo_nao_cadastrado',naoLigada=i.situacao==='a_conferir',id=diarioId(i.djen_id),aTratar=!i.tratamento&&(orfa||naoLigada||i.situacao==='prazo_a_confirmar');
   const quem=i.processo||(orfa?'Processo não cadastrado':naoLigada?'Processo a conferir':'Processo');
@@ -373,7 +374,7 @@ function diarioCard(i){
       +(i.prazo_seguro?'<span>Data segura: '+diarioData(i.prazo_seguro)+', sem contar as suspensões do tribunal</span>':'')+'<span>Proposta do LEX. Confira no texto.</span></div>'
     :i.prazos_no_texto?.length?'<div class="lex-pub-prazo"><span>O texto fala em '+i.prazos_no_texto.map(Number).join(', ').replace(/, (\d+)$/,' e $1')+' dias. '+(i.depende_de_outro_ato?'Parece começar só depois de outro ato. Leia e confira.':'Leia e veja qual é o seu.')+'</span></div>'
     :alerta?'':'<div class="lex-pub-prazo"><span>O LEX não achou prazo no texto. Leia e informe a data.</span></div>';
-  const feito=i.tratamento?esc(i.tratamento.descricao||'Tratada')+' em '+diarioData(String(i.tratamento.em||'').slice(0,10)):i.situacao==='prazo_confirmado'?'Prazo confirmado':i.situacao==='cancelada'?'Cancelada no Diário':'';
+  const feito=i.tratamento?esc(i.tratamento.descricao||'Tratada')+' em '+diarioData(String(i.tratamento.em||'').slice(0,10)):i.situacao==='prazo_confirmado'?'Prazo confirmado':i.situacao==='cancelada'?'Cancelada no Diário':i.situacao==='guardada'?'Publicação antiga, guardada sem pedir ação. Na dúvida, confira nos autos.':'';
   const conta=i.prazo_proposto&&i.dias_prazo&&['cpc','clt'].includes(i.regime)?'<button type="button" class="ghost" onclick="lexDiarioConta(\''+id+'\')">Ver a conta</button>':'';
   const botoes=!aTratar?'<span class="lex-pub-prazo">'+feito+'</span>':!id?'<small>Número inválido. Trate esta publicação pela conversa com o LEX.</small>':orfa
     ?'<button onclick="lexDiarioCadastrar(\''+id+'\')">Cadastrar processo</button>'+conta+'<button class="ghost" onclick="lexDiarioTratar(\''+id+'\',\'nao_e_nosso\')">Não é nosso</button>'
@@ -387,6 +388,7 @@ function diarioCard(i){
     +alerta
     +(trecho?'<p class="lex-pub-texto">'+esc(trecho)+'</p>':'')
     +(texto&&texto!==trecho?'<details><summary>Ler o texto</summary><p class="lex-pub-texto">'+esc(texto)+'</p></details>':'')
+    +(id&&i.previa_parcial?'<button type="button" class="lex-diario-segura" onclick="lexDiarioInteiro(this,\''+id+'\')">Ler o texto inteiro</button>':'')+linkDoTribunal(i)
     +prazo+'<div class="lex-diario-acoes">'+botoes+'</div></article>';
 }
 // Publicações: tudo o que saiu no Diário, por cliente, por advogado ou por OAB. A tela só diz "nada
@@ -440,7 +442,7 @@ function pubListaHtml(){
   const html=grupos.map(g=>{const mostra=g.vistos.slice(0,Math.max(0,resta));resta-=mostra.length;escondidas+=g.vistos.length-mostra.length;
     return mostra.length?'<section class="lex-pub-grupo"><h2>'+esc(g.nome)+'<span>'+g.vistos.length+(g.vistos.length===1?' publicação':' publicações')+'</span></h2>'+mostra.map(diarioCard).join('')+'</section>':''}).join('');
   return html+(escondidas?'<button type="button" class="lex-btn lex-pub-mais" onclick="lexPubMais()">Mostrar mais ('+escondidas+')</button>':'')
-    +(pubDados.incompleta?'<p class="lex-vazio">A lista mostra as 500 mais recentes.</p>':'');
+    +(pubDados.incompleta?'<p class="lex-vazio">A lista é muito grande e não coube inteira. Procure pelo número do processo.</p>':'');
 }
 function pubTratadasHtml(){
   const t=pubVer==='tratar'?pubDados?.tratadas||[]:[];if(!t.length)return'';
@@ -449,6 +451,11 @@ function pubTratadasHtml(){
 function pubDesenhar(){
   const box=$('#lex-pub-lista');if(!box)return;box.innerHTML=pubListaHtml()+pubTratadasHtml();
 }
+window.lexDiarioInteiro=async(b,id)=>{
+  if(b.disabled)return;b.disabled=true;b.textContent='Lendo…';
+  try{const d=await lexApi('/api/escritorio/intimacoes/texto?id='+encodeURIComponent(id)),p=document.createElement('p');p.className='lex-pub-texto';p.textContent=d.texto||'O Diário não trouxe o texto. Abra os autos.';b.replaceWith(p)}
+  catch{b.disabled=false;b.textContent='Não abriu. Tentar de novo'}
+};
 window.lexPublicacoes=async function(){
   navMark('publicacoes');pubLimite=PUB_PASSO;
   const abas='<div class="lex-abas" role="tablist">'+PUB_POR.map(([k,t])=>'<button type="button" role="tab" aria-selected="'+(pubPor===k)+'" class="'+(pubPor===k?'on':'')+'" onclick="lexPubPor(\''+k+'\')">'+t+'</button>').join('')+'</div>';
@@ -505,7 +512,7 @@ function diarioFolhaHtml(i,ato){
       +'<p class="lex-sheet-lead">'+(iso?'Proposta do LEX: <b>'+diarioData(iso)+'</b>'+(i.dias_prazo?', '+esc(i.dias_prazo)+' dias':'')+(['cpc','clt'].includes(i.regime)?', contados pela regra do '+i.regime.toUpperCase():'')+'. Confira no texto antes de confirmar.':i.alerta_texto?'Leia o texto e escolha a data.':'O LEX não achou prazo no texto. Leia e escolha a data.')+'</p>'
       +(segura&&segura!==iso?'<button type="button" class="lex-diario-segura" data-diario-segura="'+esc(segura)+'">Usar a data segura: '+diarioData(segura)+'<small>Sem contar as suspensões do tribunal. Na dúvida, fique com esta.</small></button>':'')
     :'<p class="lex-sheet-lead">'+esc(a.pergunta)+' Ela sai do que falta tratar, fica registrada com o seu nome e pode ser reaberta.</p><label class="lex-diario-campo">Motivo (se quiser)<input type="text" data-diario-motivo maxlength="300" placeholder="Ex.: publicação só para ciência"></label>';
-  return '<div class="lex-diario-folha"><section class="lex-diario-texto" aria-label="Texto da intimação"><b>'+esc(i.processo||i.cnj_formatado||'Processo não identificado')+'</b><small>'+esc([i.processo?i.cnj_formatado:null,i.tribunal,'intimação nº '+i.djen_id,'publicada '+diarioData(i.publicada_em)].filter(Boolean).join(' · '))+'</small><p data-diario-corpo>'+esc(i.texto||i.trecho||'O Diário não trouxe o texto. Abra no site do tribunal antes de decidir.')+(i.previa_parcial?'…':'')+'</p>'+(i.previa_parcial?'<button type="button" class="lex-diario-segura" data-diario-inteiro>Ler o texto inteiro</button>':'')+'</section>'
+  return '<div class="lex-diario-folha"><section class="lex-diario-texto" aria-label="Texto da intimação"><b>'+esc(i.processo||i.cnj_formatado||'Processo não identificado')+'</b><small>'+esc([i.processo?i.cnj_formatado:null,i.tribunal,'intimação nº '+i.djen_id,'publicada '+diarioData(i.publicada_em)].filter(Boolean).join(' · '))+'</small><p data-diario-corpo>'+esc(i.texto||i.trecho||'O Diário não trouxe o texto. Abra no site do tribunal antes de decidir.')+(i.previa_parcial?'…':'')+'</p>'+linkDoTribunal(i)+(i.previa_parcial?'<button type="button" class="lex-diario-segura" data-diario-inteiro>Ler o texto inteiro</button>':'')+'</section>'
     +'<section class="lex-diario-decisao">'+campo+'<p class="lex-sheet-msg" role="status" aria-live="polite"></p><button type="button" class="lex-sheet-main" data-diario-ok>'+a.botao+'</button></section></div>';
 }
 function diarioAbrirFolha(id,ato,gravar,depois=()=>window.lexPublicacoes()){

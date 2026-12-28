@@ -155,3 +155,11 @@ test('ligado no servidor: aviso com botões, lembrete, releitura e o resgate de 
   const s=require('node:fs').readFileSync(require('node:path').join(__dirname,'..','bot.js'),'utf8');
   for(const x of [/pedidos:pedidosLex,sbReq,log/,/lembreteEstimados\.start\(\)/,/releituraDiario\.start\(\)/,/diarioAntigo\.resgatar\(\{avisar:avisarPublicacoes\}\)/])assert.match(s,x);
 });
+
+test('botão que abre o ato no tribunal: endereço oficial, sem fechar a pergunta',async()=>{
+  const e=mesa([linha(800000071,A,QUINZE,{link:'https://pje.tjmg.jus.br/doc?ca=1'}),linha(800000072,A,SIGILO,{link:'https://golpe.exemplo.com/'})]);
+  await e.avisar(['800000071']);const t=teclado(e.ultima().p).inline_keyboard.flat(),b=t.find(x=>x.text==='Abrir no tribunal');
+  assert.deepEqual(b,{text:'Abrir no tribunal',url:'https://pje.tjmg.jus.br/doc?ca=1'});assert.ok(t.filter(x=>x!==b).every(x=>x.callback_data&&!x.url));
+  await e.toca('Abrir no tribunal');assert.match(e.ultima().texto,/^No tribunal: https:\/\/pje\.tjmg\.jus\.br/);assert.equal(e.row(800000071).prazo_cunhado,false);
+  await e.avisar(['800000072']);assert.ok(!rotulos(e.ultima()).includes('Abrir no tribunal'));
+});
