@@ -9668,6 +9668,7 @@ function corsHeaders(req) {
 
 // Rate limit no login — max 5 tentativas por IP em 15min
 if(!global._loginAttempts) global._loginAttempts = new Map();
+// Cinco senhas erradas por aparelho em 15 min. Entrada certa zera a conta: antes ela também gastava tentativa.
 function _checkLoginRate(ip) {
   const now = Date.now();
   const key = String(ip||'unknown');
@@ -9684,6 +9685,9 @@ function _checkLoginRate(ip) {
   }
   return entry.count <= 5;
 }
+function _loginCertoLex(ip) { global._loginAttempts?.delete(String(ip||'unknown')); }
+// Por que a entrada foi recusada, sem e-mail, senha nem endereço de quem tentou.
+function _loginRecusadoLex(motivo) { console.log('[acesso] entrada recusada:', motivo); }
 
 if(!global._tokensRevogados) global._tokensRevogados = new Set();
 if(!global._sessaoAtividade) global._sessaoAtividade = new Map();
@@ -10053,6 +10057,11 @@ function ipClienteLex(req) {
   const saltos = Number.parseInt(env.LEX_TRUSTED_PROXY_HOPS ?? '1', 10);
   const direto = (req.socket && req.socket.remoteAddress) || '';
   if(!Number.isSafeInteger(saltos) || saltos <= 0) return direto || 'desconhecido';
+  // No Render, o último valor de x-forwarded-for é um proxy de dentro, o mesmo para todo mundo: cinco erros de
+  // qualquer pessoa travavam a entrada de todas. Quem chega passa antes pela Cloudflare, que escreve (e
+  // sobrescreve) o endereço verdadeiro em cf-connecting-ip.
+  const cf = env.RENDER && !env.LEX_TRUSTED_PROXY_HOPS ? String((req.headers && req.headers['cf-connecting-ip']) || '').trim() : '';
+  if(/^[0-9a-f.:]{3,45}$/i.test(cf)) return cf;
   const lista = String((req.headers && req.headers['x-forwarded-for']) || '').split(',').map(v => v.trim()).filter(Boolean);
   if(lista.length >= saltos) return lista[lista.length - saltos];
   return direto || lista[0] || 'desconhecido';
@@ -10963,6 +10972,7 @@ const server = http.createServer(async (req, res) => {
     try {
       const clientIp = ipClienteLex(req);
       if(!_checkLoginRate(clientIp)) {
+        _loginRecusadoLex('muitas tentativas');
         res.writeHead(429, corsHeaders(req));
         res.end(JSON.stringify({error:'Muitas tentativas. Aguarde 15 minutos.'}));
         return;
@@ -10974,7 +10984,8 @@ const server = http.createServer(async (req, res) => {
         const ehAdminEmail = !conta && await _ehEmailAdminLex(b.email) && !(await equipeLex.buscarAtivaPorEmail(b.email));
         if(ehAdminEmail) {
           const senhaAdm = typeof b.senha === 'string' && b.senha ? await obterSenhaValida('admin') : null;
-          if(!senhaAdm || !conferirSenhaLex(b.senha, senhaAdm)) { res.writeHead(401,corsHeaders(req)); res.end(JSON.stringify({error:'E-mail ou senha incorretos'})); return; }
+          if(!senhaAdm || !conferirSenhaLex(b.senha, senhaAdm)) { _loginRecusadoLex(senhaAdm ? 'senha do administrador não confere' : 'senha do administrador não carregada'); res.writeHead(401,corsHeaders(req)); res.end(JSON.stringify({error:'E-mail ou senha incorretos'})); return; }
+          _loginCertoLex(clientIp);
           const tokenAdm = gerarToken('admin');
           global._sessaoAtividade.set(tokenAdm, Date.now());
           _registrarTempoUso('admin', 'login', Date.now()).catch(()=>{});
@@ -10983,7 +10994,8 @@ const server = http.createServer(async (req, res) => {
           res.end(JSON.stringify({ok:true, token:tokenAdm, perfil:'admin', ...PERMS.admin, ...(codigoAdm?{codigoRecuperacao:codigoAdm}:{})}));
           return;
         }
-        if(!conta || !Object.hasOwn(PERMS, conta.papel)) { res.writeHead(401,corsHeaders(req)); res.end(JSON.stringify({error:'E-mail ou senha incorretos'})); return; }
+        if(!conta || !Object.hasOwn(PERMS, conta.papel)) { _loginRecusadoLex('e-mail sem conta ou senha da conta não confere'); res.writeHead(401,corsHeaders(req)); res.end(JSON.stringify({error:'E-mail ou senha incorretos'})); return; }
+        _loginCertoLex(clientIp);
         const tokenConta = gerarToken(conta.papel, conta.id);
         global._sessaoAtividade.set(tokenConta, Date.now());
         const codigoConta = await _codigoSeFaltarLex({ chave:'conta:'+conta.id, tipo:'conta', id:conta.id });
@@ -11003,6 +11015,7 @@ const server = http.createServer(async (req, res) => {
         res.end(JSON.stringify({error:'Senha nao configurada. Configure a senha do perfil no servidor.'}));
         return;
       } else if(!conferirSenhaLex(b.senha, senhaCorreta)) {
+        _loginRecusadoLex('senha do perfil não confere');
         res.writeHead(401,corsHeaders(req));
         res.end(JSON.stringify({error:'Senha incorreta'}));
         return;
@@ -11012,6 +11025,7 @@ const server = http.createServer(async (req, res) => {
         Promise.resolve().then(()=>salvarSenhaSupabase(b.perfil, b.senha)).catch(()=>{});
       }
       
+      _loginCertoLex(clientIp);
       const token = gerarToken(b.perfil);
       global._sessaoAtividade.set(token, Date.now());
       _registrarTempoUso(b.perfil, 'login', Date.now()).catch(e=>
