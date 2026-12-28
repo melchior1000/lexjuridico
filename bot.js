@@ -996,7 +996,7 @@ async function avisarTitular(text){
   return ok;
 }
 // Cada canal configurado tem o seu controle de entrega: falha num não se perde no outro.
-const djenAlerts=require('./lib/djen-alerts').createDjenAlerts({sbReq,records:recordStore,processStore,log:msg=>console.warn(msg),
+const djenAlerts=require('./lib/djen-alerts').createDjenAlerts({individual:process.env.LEX_DJEN_INDIVIDUAL!=='0',sbReq,records:recordStore,processStore,log:msg=>console.warn(msg),
   canais:()=>({
     ...(CHAT_ID?{telegram:(text,quais)=>mesaTelegram.publicacoes.avisar(_ctxTitular(),text,quais,t=>envTelegram(t,null,CHAT_ID))}:{}),
     ...(process.env.LEX_OPERATOR_WHATSAPP?{whatsapp:text=>envWhatsApp(text,process.env.LEX_OPERATOR_WHATSAPP)}:{})
@@ -13863,7 +13863,7 @@ if(process.env.LEX_SETORES_AUTO!=='0') setoresAuto.start();
 if(process.env.LEX_LEMBRETE_COMPROMISSOS!=='0') lembreteCompromissos.start();
 if(process.env.LEX_LEMBRETE_ESTIMADOS!=='0') lembreteEstimados.start();
 if(process.env.LEX_RELEITURA!=='0') releituraDiario.start();
-if(process.env.LEX_AVISOS_SIGILO!=='0') avisosSigilo.start();
+if(process.env.LEX_AVISOS_SIGILO!=='0'&&(!CHAT_ID||process.env.LEX_DJEN_INDIVIDUAL==='0')) avisosSigilo.start();
 // Uma vez só: publicações dos últimos 60 dias guardadas caladas que ainda podem ter prazo. Voltam à lista já; o aviso sai das 8h às 22h, como o do Diário.
 const _resgate=setInterval(async()=>{
   const h=Number(require('./lib/deadline-scheduler').brasiliaParts(new Date()).hour);const fora=h<8||h>22;
