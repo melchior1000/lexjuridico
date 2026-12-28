@@ -15,6 +15,9 @@ jobs:
         with:
           node-version: '22'
       - run: npm install --no-save --ignore-scripts playwright && npx playwright install --with-deps webkit chromium
-      - run: node navegador/entrada-reserva.mjs
+      - run: |
+          git fetch --depth=1 origin fix/entrada-tentativas && git worktree add /tmp/nova FETCH_HEAD
+          node navegador/repasse-local.mjs /tmp/nova & sleep 2
+          node navegador/entrada-reserva.mjs
         env:
-          LEX_URL: https://lexjuridico-git-fix-entrada-tentativas-melchior1000s-projects.vercel.app/
+          LEX_URL: http://localhost:4173/
