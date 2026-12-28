@@ -18,3 +18,4 @@ jobs:
       - run: node navegador/escrever-safari.mjs
         env:
           LEX_URL: https://lexjuridico.vercel.app/
+          NO_AR: '1'

@@ -8,8 +8,12 @@ const TIPO={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=u
 const srv=novoServidor();srv.canais.telegram={conectado:true,bot:'Lex_Modelo_Bot',lendo:true};
 const ctx=await b.newContext({...devices['iPhone 14']}),p=await ctx.newPage(),erros=[];p.on('pageerror',e=>erros.push(e.message));p.setDefaultTimeout(15000);
 const cab={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'};
-await ctx.route(SITE+'/**',r=>{let n=new URL(r.request().url()).pathname;if(n==='/')n='/index.html';const f=path.join(raiz,n);if(!f.startsWith(raiz+path.sep)||!fs.existsSync(f)||!fs.statSync(f).isFile())return r.fulfill({status:404,body:''});return r.fulfill({status:200,contentType:TIPO[path.extname(f)]||'application/octet-stream',body:fs.readFileSync(f)})});
+if(!process.env.NO_AR)await ctx.route(SITE+'/**',r=>{let n=new URL(r.request().url()).pathname;if(n==='/')n='/index.html';const f=path.join(raiz,n);if(!f.startsWith(raiz+path.sep)||!fs.existsSync(f)||!fs.statSync(f).isFile())return r.fulfill({status:404,body:''});return r.fulfill({status:200,contentType:TIPO[path.extname(f)]||'application/octet-stream',body:fs.readFileSync(f)})});
 await ctx.route(API+'/**',async r=>{const q=r.request();if(q.method()==='OPTIONS')return r.fulfill({status:204,headers:cab});const [c,d]=await srv.responder(q.method(),q.url(),q.postData());return r.fulfill({status:c,headers:{...cab,'Content-Type':q.url().includes('/api/sse')?'text/event-stream':'application/json'},body:typeof d==='string'?d:JSON.stringify(d)})});
+if(process.env.NO_AR){
+ const v=await (await fetch(SITE+'/versao.json',{cache:'no-store'})).json(),aqui=JSON.parse(fs.readFileSync('versao.json','utf8'));nota(v.v===aqui.v,'no ar: versão da tela',v.v);
+ for(const base of [API,SITE+'/servidor'])for(const r of ['aparelho','continuar']){const x=await fetch(base+'/api/escritorio/conversa/'+r,{method:'POST',headers:{'Content-Type':'application/json'},body:'{"acao":"codigo"}'});nota(x.status===401||x.status===403,'no ar: sem entrar no LEX, '+r+' é recusado ('+(base===API?'direto':'segundo caminho')+')',String(x.status))}
+}
 const passo=async(t,f)=>{try{await f();nota(true,'Safari: '+t)}catch(e){nota(false,'Safari: '+t,String(e.message).split('\n')[0]+' | '+(await p.evaluate(()=>document.body.innerText)).replace(/\s+/g,' ').slice(0,400))}};
 const ver=t=>p.getByText(t).first().waitFor(),form='.lex-minha-form';
 await passo('entra com a conta inventada',async()=>{await p.goto(SITE+'/');await p.fill('#login-email','ana@exemplo.invalid');await p.fill('#login-senha','senha-inventada');await p.tap('#btn-login');await p.waitForFunction(()=>document.getElementById('login-screen').style.display==='none')});
