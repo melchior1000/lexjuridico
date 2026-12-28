@@ -19,7 +19,7 @@ async function lexApi(path,options={}) {
     if(typeof response.text!=='function') data=await response.json();
     else{const raw=await response.text();
     try{data=raw?JSON.parse(raw):{}}catch{throw new Error(response.ok?'Resposta inválida do servidor.':'O servidor respondeu com erro '+response.status+'. Tente de novo em instantes.')}}
-    if(!response.ok || data.ok===false) throw new Error(data.error||data.erro||'Não foi possível confirmar a operação.');
+    if(!response.ok || data.ok===false) throw Object.assign(new Error(data.error||data.erro||'Não foi possível confirmar a operação.'),{status:response.status});
     return data;
   }catch(error){
     if(error?.name==='AbortError'||/aborted|abort/i.test(String(error?.message||''))){

@@ -42,7 +42,7 @@ test('chips do coordenador são uma linha rolável em qualquer largura (nunca gr
 
 test('retorno atrasado do mesmo contato não substitui histórico mais novo',async()=>{
   const vm=require('node:vm');
-  const start=ui.indexOf('window.lexSelectChannelContact=async function');
+  const start=ui.indexOf('function bolhasCliente(');
   const end=ui.indexOf('window.lexCloseChannelContact=',start);
   assert.ok(start>=0&&end>start);
 

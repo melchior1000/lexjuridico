@@ -648,7 +648,7 @@ function channelListHtml(){
   return rows.map(row=>{
     const key=channelKey(row),active=channelDesk.selected===key?' active':'',archived=row.status==='arquivado';
     return '<button class="lex-channel-contact'+active+'" onclick="lexSelectChannelContact(\''+esc(String(row.origem||'whatsapp'))+'\',\''+esc(String(row.id||row.numero||''))+'\')"><span class="lex-channel-avatar">'+esc(initials(row.nome||'Contato'))+'</span><span class="lex-channel-contact-copy"><strong>'+esc(row.nome||'Contato')+'</strong><small>'+esc(row.ultima_mensagem||'Sem mensagem')+'</small><em>'+esc(channelWhen(row.atualizado_em))+'</em></span><span class="lex-channel-contact-meta"><span>'+channelIcon(row.origem)+' '+esc(channelWhen(row.atualizado_em))+'</span>'+(row.urgente?'<b>urgente</b>':'')+(archived?'<i>arquivada</i>':'')+'</span></button>';
-  }).join('')||'<p class="lex-vazio">'+(channelDesk.query?'Nenhuma conversa com esse nome ou texto.':'Nenhuma conversa '+(channelDesk.channel==='all'?'ainda.':'no '+channelName(channelDesk.channel)+'.'))+'</p>';
+  }).join('')||'<p class="lex-vazio">'+(channelDesk.query?'Nenhuma conversa com esse nome ou texto.':'Nenhum atendimento de cliente '+(channelDesk.channel==='all'?'ainda.':'no '+channelName(channelDesk.channel)+'.'))+'</p>';
 }
 function renderChannelList(){
   const list=$('#lex-channel-list');if(list)list.innerHTML=channelListHtml();
@@ -686,6 +686,31 @@ async function conferirCanaisDaTela(){
   let admin=false;try{admin=typeof window.podeConfig==='function'&&!!window.podeConfig()}catch{}
   aviso.innerHTML='<div class="lex-pub-estado falta"><span>'+fora.map(channelName).join(' e ')+(fora.length>1?' estão desligados':' está desligado')+'. Mensagem nova não chega ao LEX por '+(fora.length>1?'eles':'ele')+'.'+(admin?'':' Peça ao administrador para ligar.')+'</span>'+(admin?'<button type="button" class="lex-btn" onclick="goLex(\''+fora[0]+'\')">'+(fora[0]==='whatsapp'&&window.lexWhatsappFora?.(c?.detalheWhatsapp)?'Ver o que falta':'Ligar')+'</button>':'')+'</div>';
 }
+function bolhasCliente(history){
+    return history.map(m=>{
+      const outgoing=m.direcao!=='entrada',who=m.direcao==='saida_operador'?'Equipe':m.direcao==='saida_lex'?'LEX':'Contato';
+      return '<div class="lex-channel-bubble '+(outgoing?'out':'in')+'"><small>'+esc(who)+'</small><p>'+esc(m.texto||'')+'</p><time>'+esc(channelWhen(m.criado_em))+'</time></div>';
+    }).join('')||'<div class="lex-empty">Sem histórico registrado.</div>';
+}
+window.lexRelerCliente=async function(){
+  const key=channelDesk.selected,generation=channelDesk.historyGeneration,box=$('#lex-channel-messages');
+  if(!key||!box)return;
+  const [origem,id]=key.split(':');
+  const atual=()=>box.isConnected&&channelDesk.selected===key&&generation===channelDesk.historyGeneration;
+  try{
+    const d=await lexApi('/api/escritorio/recepcao/historico?origem='+encodeURIComponent(origem)+'&id='+encodeURIComponent(id));
+    if(!atual())return;
+    if(!Array.isArray(d?.historico))throw new Error();
+    box.parentElement.querySelector('[data-reler-erro]')?.remove();
+    const html=bolhasCliente(d.historico);
+    if(box._lido!==html){
+      const fim=box.scrollHeight-box.scrollTop-box.clientHeight<80,topo=box.scrollTop;
+      box.innerHTML=html;box._lido=html;box.scrollTop=fim?box.scrollHeight:topo;
+    }
+  }catch{
+    if(atual()&&!box.parentElement.querySelector('[data-reler-erro]'))box.insertAdjacentHTML('afterend','<small role="status" data-reler-erro>Histórico desatualizado. Tentando novamente.</small>');
+  }
+};
 window.lexSelectChannelContact=async function(origem,id){
   window.lexFecharMinha?.();
   const key=String(origem)+':'+String(id);channelDesk.selected=key;const generation=++channelDesk.historyGeneration;renderChannelList();
@@ -700,10 +725,7 @@ window.lexSelectChannelContact=async function(origem,id){
     ]);
     if(generation!==channelDesk.historyGeneration||channelDesk.selected!==key||!chat.isConnected)return;
     const history=Array.isArray(d.historico)?d.historico:[];
-    const msgs=history.map(m=>{
-      const outgoing=m.direcao!=='entrada',who=m.direcao==='saida_operador'?'Você':m.direcao==='saida_lex'?'LEX':'Contato';
-      return '<div class="lex-channel-bubble '+(outgoing?'out':'in')+'"><small>'+esc(who)+'</small><p>'+esc(m.texto||'')+'</p><time>'+esc(channelWhen(m.criado_em))+'</time></div>';
-    }).join('')||'<div class="lex-empty">Sem histórico registrado.</div>';
+    const msgs=bolhasCliente(history);
     chat.innerHTML='<header class="lex-channel-chat-head"><button class="lex-channel-back" onclick="lexCloseChannelContact()" aria-label="Voltar às conversas">'+ico('voltar',20)+'</button><span class="lex-channel-avatar">'+esc(initials(row.nome||'Contato'))+'</span><div><strong>'+esc(row.nome||'Contato')+'</strong><small>'+esc(channelName(origem))+' · '+esc(String(id))+'</small></div><button class="lex-channel-archive" onclick="lexArchiveChannelContact(\''+esc(origem)+'\',\''+esc(String(id))+'\')" '+(row.status==='arquivado'?'disabled':'')+'>'+(row.status==='arquivado'?'Arquivado':'Arquivar')+'</button></header><div class="lex-channel-messages" id="lex-channel-messages">'+msgs+'</div><div class="lex-channel-command-status" id="lex-channel-command-status"></div><form class="lex-channel-compose" onsubmit="lexSendChannelCommand(event)"><textarea id="lex-channel-compose-text" rows="1" maxlength="3500" placeholder="Dê uma ordem ao LEX…"></textarea><button type="submit">Executar</button></form>';
     const messages=$('#lex-channel-messages');if(messages)messages.scrollTop=messages.scrollHeight;$('#lex-channel-compose-text')?.focus();
     const jobs=Array.isArray(pending?.jobs)?pending.jobs:[],latest=jobs.length?jobs[jobs.length-1]:null;
