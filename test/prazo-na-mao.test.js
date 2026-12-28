@@ -165,3 +165,26 @@ test('botão que abre o ato no tribunal: endereço oficial, sem fechar a pergunt
   await e.toca('Abrir no tribunal');assert.match(e.ultima().texto,/^No tribunal: https:\/\/pje\.tjmg\.jus\.br/);assert.equal(e.row(800000071).prazo_cunhado,false);
   await e.avisar(['800000072']);assert.ok(!rotulos(e.ultima()).includes('Abrir no tribunal'));
 });
+
+test('saiu, leu e avisou: a hora da primeira entrega fica guardada, e o atraso de mais de um dia vai escrito',async()=>{
+  const velha=linha(800000081,A,QUINZE,{data_disponibilizacao:'2027-02-05',importado_em:HOJE+'T12:30:00Z'}),certa=linha(800000082,A,QUINZE,{importado_em:HOJE+'T12:30:00Z'}),e=mesa([velha,certa]);
+  e.envia=false;assert.equal(await e.pub.avisar(e.ctx,'x',{todas:['800000081']},async()=>false),false);
+  const reg=async()=>(await e.d.deps.records.read('lex_avisos_publicacao'))?.value?.quando||{};assert.deepEqual(await reg(),{},'sem entrega, sem hora');
+  e.envia=true;await e.avisar(['800000081','800000082']);const um=await reg();assert.deepEqual(Object.keys(um).sort(),['800000081','800000082']);
+  e.agora=new Date(HOJE+'T19:00:00Z');await e.avisar(['800000081']);assert.deepEqual(await reg(),um,'vale a primeira');
+  assert.match(e.msgs.find(m=>/800000081/.test(m.texto)).texto,/ATRASO: chegou ao LEX 5 dias depois de sair no Diário/);assert.doesNotMatch(e.msgs.find(m=>/800000082/.test(m.texto)).texto,/ATRASO/);
+  const i=(await T.listarRecentes(e.d.deps,{now:e.agora})).publicacoes.find(x=>x.djen_id==='800000081');
+  assert.equal(i.atraso_dias,5);assert.equal(i.lida_em,HOJE+'T12:30:00Z');assert.equal(i.avisada_em,um['800000081']);
+  assert.match(require('../lib/djen-alerts').compose([{...velha}],new Map()),/ATRASO: saiu no Diário há 5 dias/);assert.doesNotMatch(require('../lib/djen-alerts').compose([certa],new Map()),/ATRASO/);
+});
+test('de hora em hora: o que o tribunal põe com data de ontem é pego no mesmo dia, sem regravar o que já está',async()=>{
+  const e=mesa([linha(800000091,A,QUINZE)]);let agora=new Date(HOJE+'T13:00:00Z'),tocou=0;const diario=[bruto(800000091,A,HOJE)],pedidos=[],gravou=[];
+  const fetchImpl=async u=>{const q=new URL(u).searchParams,de=q.get('dataDisponibilizacaoInicio'),ate=q.get('dataDisponibilizacaoFim');pedidos.push(de+'/'+ate);const l=diario.filter(x=>x.data_disponibilizacao>=de&&x.data_disponibilizacao<=ate);return new Response(JSON.stringify({count:l.length,items:l}),{status:200})};
+  const sbReq=async(m,t,b,q,h)=>{if(m!=='GET'&&t==='djen_comunicacoes')gravou.push(m);return e.d.deps.sbReq(m,t,b,q,h)};
+  await e.d.deps.records.change(RELEITURA,()=>({dia:HOJE,em:HOJE+'T11:00:00Z',longa_em:HOJE}));
+  const r=createReleitura({...e.d.deps,sbReq,oabs:()=>[{oab:'100001',uf:'MG'}],guardar:async()=>({ids:[]}),avisarNovas:async()=>{tocou++},now:()=>agora,clientOptions:{fetchImpl,passagem:null,retries:0,interRequestDelayMs:0}});
+  let o=await r.tick();assert.equal(o.rapida,true);assert.equal(o.faltavam,0);assert.deepEqual([...new Set(pedidos)],['2027-02-07/2027-02-10']);assert.equal(gravou.length,0,'o que já está não é regravado');assert.equal(tocou,0);
+  agora=new Date(HOJE+'T13:20:00Z');assert.equal((await r.tick()).skipped,'ja_releu');
+  diario.push(bruto(800000092,B,'2027-02-09'));agora=new Date(HOJE+'T14:00:00Z');
+  o=await r.tick();assert.equal(o.faltavam,1);assert.equal(tocou,1,'o aviso do Diário sai na hora');assert.equal(e.row(800000092).status,'casada');
+});
