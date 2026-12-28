@@ -24,7 +24,7 @@ test('Anthropic mantém o modelo TOP em todos os agentes, inclusive com tiers an
 
 function scheduler(now, extra = {}) {
   const timers = [];
-  const context = load('async function enviarAlertas()', 'setInterval(_executarFollowupClientesPendentes', {
+  const context = load('async function enviarAlertas(', 'setInterval(_executarFollowupClientesPendentes', {
     HORARIOS_NORMAIS:[8,12,17],HORA_LIMITE:18,horaBrasilia:()=>new Date(now),
     getPrazos:()=>[], getProcPrep:()=>[], envTelegram:async()=>true,
     setTimeout:(fn,delay)=>timers.push({fn,delay}), ...extra

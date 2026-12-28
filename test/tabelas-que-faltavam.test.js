@@ -15,6 +15,7 @@ test('a criação só acrescenta: não apaga, não esvazia, fecha para fora e a 
   assert.match(codigo,/enable row level security/);assert.match(codigo,/from anon/);assert.match(codigo,/case when t='auditoria' then ''/);
 });
 test('arquivo morto: só tira da lista depois que o banco confirma que guardou (antes apagava sem guardar)',()=>{
+  const f=bot.slice(bot.indexOf('async function _arquivarClienteMorto('));assert.match(f.slice(0,f.indexOf('\n}\n')),/arquivo_morto_indice[\s\S]*ficha: c[\s\S]*r\.ok === true/);
   const i=bot.indexOf("url==='/api/arquivo-morto/limpar'"),t=bot.slice(i,bot.indexOf("url.startsWith('/api/arquivo-morto/consultar')",i));
-  assert.match(t,/requireSuccess\(await sbUpsert\('arquivo_morto_indice'[\s\S]*ficha: c[\s\S]*'Guardar no arquivo morto'\);\s*requireSuccess\(await sbDelete\('clientes_pendentes'/);
+  assert.match(t,/if\(!await _arquivarClienteMorto\(c\)\)[\s\S]*continue;[\s\S]*sbDelete\('clientes_pendentes'/);
 });

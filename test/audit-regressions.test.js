@@ -13,7 +13,7 @@ const {webhookAuthStatus}=require('../lib/integration-status');
 test('analisador real envia imagens e PDF como conteúdo visual e DOCX como texto',async()=>{
   let sent;
   const ctx=vm.createContext({Buffer,console,require:createRequire(path.join(__dirname,'../bot.js')),
-    MODELO_TOP:'test',_extrairTextoDocxBasico:()=> 'texto extraído',ia:async messages=>{sent=messages[0].content;return '{}';}});
+    MODELO_TOP:'test',_extrairTextoDocxBasico:()=> 'texto extraído',_idLex:()=>({escritorioFrase:'escritório Teste'}),ia:async messages=>{sent=messages[0].content;return '{}';}});
   vm.runInContext(source.slice(source.indexOf('async function analisarDoc('),source.indexOf('// FIX-PDF-GIGANTE')),ctx);
   const bytes=Buffer.from([0,255,137,80,78,71]);
   for(const [name,pdf,type,mime] of [['foto.PNG',false,'image','image/png'],['foto.jpeg',false,'image','image/jpeg'],['foto.webp',false,'image','image/webp'],['foto.gif',false,'image','image/gif'],['autos.pdf',true,'document','application/pdf']]){
