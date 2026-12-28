@@ -87,7 +87,7 @@ function rodape(){
   const eu=aberta,t=lista?.bot,tg=eu.canal==='telegram',url=tg?w.lexEnderecoTelegram?.(t):'',form=pe.querySelector('form');
   form?.remove(); // o que está escrito nele não se perde: volta abaixo
   pe.innerHTML=(eu.falha?'<p role="status">Sem ligação com o LEX agora. A tela tenta de novo sozinha.</p>':tg&&t?.lendo===false?'<p role="status">A leitura do Telegram está parada agora.</p>':lista?.ligado?.[eu.canal]===false?'<p role="status">O '+NOME[eu.canal]+' está desligado. Mensagem nova não chega por ele.</p>':'')
-    +'<div>'+(url?'<a class="lex-btn principal" target="_blank" rel="noopener" href="'+esc(url)+'">Abrir no Telegram</a>':'')+(tg&&ligado===false&&!form?'<button type="button" class="lex-btn" data-ligar>Escrever por aqui</button>':'')+(tg&&ligado?'':'<button type="button" class="lex-btn" onclick="lexChat(\'\')">Falar com o LEX</button>')+'</div>';
+    +'<div>'+(url?'<a class="lex-btn principal" target="_blank" rel="noopener" href="'+esc(url)+'">Abrir no Telegram</a>':'')+(tg&&ligado===false&&!form?'<button type="button" class="lex-btn" data-ligar>Escrever por aqui</button>':'')+(tg&&ligado!==null?'':'<button type="button" class="lex-btn" onclick="lexChat(\'\')">Falar aqui</button>')+'</div>';
   if(form)pe.prepend(form);else if(tg&&ligado)pe.prepend(formEscrever(eu));
   const a=pe.querySelector('a');if(a)a.onclick=ev=>w.lexAbrirTelegram?w.lexAbrirTelegram(ev,t.bot):true;
   const l=pe.querySelector('[data-ligar]');
