@@ -1,8 +1,25 @@
 diff --git a/lib/djen-alerts.js b/lib/djen-alerts.js
-index c809cae..7993075 100644
+index c809cae..f7ec840 100644
 --- a/lib/djen-alerts.js
 +++ b/lib/djen-alerts.js
-@@ -166,19 +166,26 @@ function createDjenAlerts({sbReq,records,processStore,canais,log=()=>{},now=()=>
+@@ -110,12 +110,14 @@ function detalhar(rows,nomes,desde){
+   const criticas=rows.filter(r=>sigilo(r)||r.status==='ignorada'||r.data_disponibilizacao<desde);
+   const especiais=new Set(criticas);
+   criticas.sort((a,b)=>Number(sigilo(b))-Number(sigilo(a)));
+-  for(let i=0;i<criticas.length&&avisos.length<MAX_PARTES;i+=12){
++  const comuns=rows.filter(r=>!especiais.has(r));
++  // Mesmo com arquivo atrasado, reserve ao menos metade da rodada para atos atuais.
++  const limite=comuns.length?Math.ceil(MAX_PARTES/2):MAX_PARTES;
++  for(let i=0;i<criticas.length&&avisos.length<limite;i+=12){
+     const lote=criticas.slice(i,i+12);
+     const linhas=lote.map(r=>'• DJEN '+String(r.djen_id).slice(0,40)+' · '+brDate(r.data_disponibilizacao)+' · '+String(r.tribunal||'').slice(0,20)+(sigilo(r)?' · SIGILO, abra os autos':' · conferir importação'));
+     avisos.push({ids:lote.map(r=>String(r.djen_id)),texto:['⚠️ Confira agora em Publicações. A data do aviso pode ser posterior à do ato.',...linhas,'Confira o prazo no portal com acesso autorizado.'].join('\n')});
+   }
+-  const comuns=rows.filter(r=>!especiais.has(r));
+   for(let i=0;i<comuns.length&&avisos.length<MAX_PARTES;i+=MAX_ITENS){
+     const lote=comuns.slice(i,i+MAX_ITENS);
+     const parte=partes(lote,nomes)[0];
+@@ -166,19 +168,26 @@ function createDjenAlerts({sbReq,records,processStore,canais,log=()=>{},now=()=>
        const current=now();
        const desde=ymd(new Date(current.getTime()-janelaDias*86400000));
        const rows=await lerJanela(sbReq,desde);
@@ -31,7 +48,16 @@ index c809cae..7993075 100644
        let nomes=null,ok=true,maxNovas=0,entregou=false;
        const porCanal={};
        // Avisável: classificada (casada/órfã) ou "nova" parada (não ligada ao processo há 15 min).
-@@ -239,6 +246,7 @@ function createDjenAlerts({sbReq,records,processStore,canais,log=()=>{},now=()=>
+@@ -220,7 +229,7 @@ function createDjenAlerts({sbReq,records,processStore,canais,log=()=>{},now=()=>
+             const ja=novas.filter(r=>emOutro.has(String(r.djen_id))&&String(r.data_disponibilizacao||'')<corte);
+             if(ja.length){mandarEstas=novas.filter(r=>!ja.includes(r));jaEntregues=ja.map(r=>String(r.djen_id));if(!mandarEstas.length&&!canceladas.length){porCanal[canal]={ok:true,novas:0,primeira};continue}}
+           }
+-          const preparadas=await Promise.all(mandarEstas.map(r=>sigilo(r)?r:comProposta(r)));
++          const preparadas=await Promise.all(mandarEstas.map(r=>sigilo(r)||r.data_disponibilizacao<desde?r:comProposta(r)));
+           const envios=conferirEntradas?detalhar(preparadas,nomes,desde):preparadas.length?partes(preparadas,nomes):[];
+           if(canceladas.length)envios.push({texto:composeCanceladas(canceladas,nomes),ids:[],canceladas:canceladas.map(r=>String(r.djen_id))});
+           let faltou=false;
+@@ -239,6 +248,7 @@ function createDjenAlerts({sbReq,records,processStore,canais,log=()=>{},now=()=>
          if(algumOk){if(!cur?.sem_entrega)return cur;const {sem_entrega,...resto}=cur;return resto}
          return{...(cur||{ligado_em:current.toISOString(),canais:{}}),sem_entrega:{desde:cur?.sem_entrega?.desde||current.toISOString(),novas:maxNovas}};
        });
@@ -88,10 +114,10 @@ index e49ab52..25bdcb9 100644
        const lidoHoje=!!depois&&FMT_DIA.format(new Date(depois))===hoje;
        // "false" é a resposta de quem tentou e não entregou; aí o aviso fica devendo e volta na próxima rodada.
 diff --git a/test/djen-alerts.test.js b/test/djen-alerts.test.js
-index dc1dc0d..6cf9a63 100644
+index dc1dc0d..8bde58d 100644
 --- a/test/djen-alerts.test.js
 +++ b/test/djen-alerts.test.js
-@@ -239,3 +239,17 @@ test('releitura não encurta lacuna anterior e usa blocos de até sete dias',()=
+@@ -239,3 +239,24 @@ test('releitura não encurta lacuna anterior e usa blocos de até sete dias',()=
    assert.equal(w.length,4);
    assert.equal(syncWindows('2026-08-12',now(),7,21)[0].inicio,'2026-08-12');
  });
@@ -108,4 +134,11 @@ index dc1dc0d..6cf9a63 100644
 +  const T=require('../lib/djen-tratamento'),db=fakeDb(Array.from({length:501},(_,i)=>pub(i,{status:'ignorada'})));
 +  const d=await T.listarRecentes({records:memoryRecords(),sbReq:db.sbReq},{now:now()});
 +  assert.equal(d.total,501);assert.equal(d.incompleta,false);
++});
++test('importação de arquivo não bloqueia aviso atual',async()=>{
++  const atrasadas=Array.from({length:90},(_,i)=>pub('antiga'+i,{data_disponibilizacao:'2026-09-11',importado_em:now().toISOString()}));
++  const sbReq=async(m,t,b,q)=>({status:200,ok:true,body:q.importado_em?atrasadas:[pub('atual')]});
++  const sent=[];
++  const a=createDjenAlerts({sbReq,records:memoryRecords(),now,conferirEntradas:true,canais:{telegram:async t=>{sent.push(t);return true}}});
++  await a.tick();assert.ok(sent.some(t=>t.includes('nº atual')));
 +});
