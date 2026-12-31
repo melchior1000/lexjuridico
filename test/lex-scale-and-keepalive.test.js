@@ -4,9 +4,9 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const {directReplyFromCommand,noCreditMessage}=require('../lib/channel-direct-reply');
 
-test('keep-alive externo do Render roda a cada 5 minutos',()=>{
+test('keep-alive externo do Render roda a cada 5 minutos, fora da pausa da madrugada',()=>{
   const yml=fs.readFileSync('.github/workflows/manter-servidor-acordado.yml','utf8');
-  assert.match(yml,/cron:\s*['"]\*\/5 \* \* \* \*['"]/);
+  assert.match(yml,/cron:\s*['"]\*\/5 0-3,7-23 \* \* \*['"]/);
   assert.match(yml,/\/health/);
   assert.doesNotMatch(yml,/\*\/10 \* \* \* \*/);
 });

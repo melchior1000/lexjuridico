@@ -801,9 +801,14 @@ const _PJE_INTERVALO_PADRAO_HORAS = 6;
 // ════════════════════════════════════════════════════════════════════════════
 // SUPABASE — REST helpers (com tratamento real de erro, não silencioso)
 // ════════════════════════════════════════════════════════════════════════════
+// Franquia grátis do banco: mede, para de insistir quando ele recusa e avisa (lib/economia-banco.js).
+const economiaBanco = require('./lib/economia-banco').createEconomiaBanco({diaDaConta:Number(process.env.LEX_BANCO_DIA_DA_CONTA)||2,
+  ...(Number(process.env.LEX_BANCO_FRANQUIA_GB)>0?{franquia:Number(process.env.LEX_BANCO_FRANQUIA_GB)*1e9}:{}),vivas:()=>sbRaw.publicacoes,log:m=>console.warn(m)});
 // Modo comercial: um processo = um escritório, banco com RLS. Não liga fora disso.
 require('./lib/tenant-guard').enforceTenantBoot();
-const sbRaw = require('./lib/modo-ensaio').protegerBanco(createSupabaseRequest({url: SB_URL, key: SB_KEY, https}));
+const sbRaw = require('./lib/modo-ensaio').protegerBanco(createSupabaseRequest({url: SB_URL, key: SB_KEY, https, economia:economiaBanco}));
+// Lista de publicações em memória, atualizada só pelo que mudou (lib/publicacoes-vivas.js). LEX_PUBLICACOES_MEMORIA=0 desliga.
+if(sbRaw.jsonFields&&process.env.LEX_PUBLICACOES_MEMORIA!=='0') sbRaw.publicacoes=require('./lib/publicacoes-vivas').createPublicacoesVivas(sbRaw);
 const processStore = new ProcessStore(sbRaw, {guardar:true,antesDeExcluir:(f,q)=>copiaCarteira.antesDeExcluir(f,q),onCommit:(rows,version,device)=>{
   processos.splice(0,processos.length,...rows);
   processosVersao=version;
@@ -814,6 +819,7 @@ const processStore = new ProcessStore(sbRaw, {guardar:true,antesDeExcluir:(f,q)=
 // Todos os caminhos de processos usam o mesmo repositório, incluindo agentes legados.
 const sbReq = (method,table,data,query,headers) => table==='processos'
   ? processStore.gateway(method,data,query||{}) : sbRaw(method,table,data,query,headers);
+sbReq.publicacoes = sbRaw.publicacoes;
 const recordStore = new RecordStore(sbRaw, process.env.CONFIG_TABLE || 'configuracoes');
 // Cópia diária do cadastro, conferida, com volta pela tela (lib/copia-carteira.js).
 const copiaCarteira = require('./lib/copia-carteira').createCopiaCarteira({records:recordStore,processStore,notify:text=>avisarTitular(text),log:msg=>console.log(msg)});
@@ -927,6 +933,19 @@ const lexOab={
 async function _analisarPrazoDjen(input){
   return ia([{role:'user',content:JSON.stringify(input)}],PromptsIA.PRAZO,500,MODELO_ECO);
 }
+// Um aviso por dia no Telegram e duas leituras do Diário (pedido do titular, 31/12/2026). LEX_AVISO_DO_DIA=0 volta ao jeito antigo.
+const Horarios=require('./lib/horarios-diario'),AVISO_UNICO=process.env.LEX_AVISO_DO_DIA!=='0';
+// Dentro de uma conversa (ele escreveu, tocou num botão ou está com o LEX aberto) a resposta sai na hora.
+const _emConversa=new (require('node:async_hooks').AsyncLocalStorage)();
+const _falaNoAviso=(nome,jeitoAntigo)=>AVISO_UNICO?(texto,quais)=>avisoDoDia.notificar(nome,texto,quais):jeitoAntigo;
+// Perícia, audiência ou prazo estimado de hoje ou amanhã que chegou depois do aviso das 9h não espera o próximo.
+let _urgentesEm=0;
+async function _urgentesDepoisDoAviso({leu=false}={}){
+  if(!avisoDoDia.enviadoHoje()||(!leu&&Date.now()-_urgentesEm<2*60*60*1000))return;
+  _urgentesEm=Date.now();
+  if(process.env.LEX_LEMBRETE_COMPROMISSOS!=='0')await lembreteCompromissos.tick({urgente:text=>avisarTitular('Não dá para esperar o aviso de amanhã.\n\n'+text,{agora:true})});
+  if(process.env.LEX_LEMBRETE_ESTIMADOS!=='0')await lembreteEstimados.tick({urgente:(text,ids)=>avisarPublicacoes('Não dá para esperar o aviso de amanhã.\n\n'+text,ids,{agora:true})});
+}
 const deadlineScheduler=createDeadlineScheduler({
   records:recordStore,
   run:async (now,opcoes={})=>{const result=await runDailyOfficeJobs({
@@ -940,19 +959,19 @@ const deadlineScheduler=createDeadlineScheduler({
     }
   });
   // Intimação nova no Diário: aviso na hora (WhatsApp + Telegram), sem esperar o resumo.
-  if(result?.djen?.enabled)await djenAlerts.tick().catch(e=>console.warn('[DJEN avisos] '+e.message));
+  if(!AVISO_UNICO&&result?.djen?.enabled)await djenAlerts.tick().catch(e=>console.warn('[DJEN avisos] '+e.message));
   return result;},
   // Aviso de PRAZOS sai na hora (Telegram + WhatsApp). O resumo do dia só sai uma vez por janela:
   // aviso de prazo esperando nele chegava atrasado. Sem canal que confirme, vai para o resumo.
   notify:async text=>{const ok=await avisarTitular(text).catch(()=>false);if(!ok)await notificationDigest.enqueue(text,CHAT_ID||'central');return ok},
-  log:msg=>console.warn(msg)
+  log:msg=>console.warn(msg),semContagem:AVISO_UNICO
 });
-// Vigia do Diário (lib/djen-vigia.js): lê de hora em hora (6h–22h), avisa na hora o que chegou,
-// prepara a sugestão de prazo das novas e dá ALARME se o Diário de hoje não foi lido até as 8h.
+// Vigia do Diário (lib/djen-vigia.js): lê às 6h e às 15h (lib/horarios-diario.js) e prepara a sugestão de prazo das novas.
+// O que chegou sai no aviso do dia, às 9h, que também diz se o Diário não foi lido.
 const djenVigia=require('./lib/djen-vigia').createDjenVigia({records:recordStore,sbReq,processStore,
   oabs:()=>{try{return require('./lib/djen-monitor').parseOabs()}catch{return[]}},
   syncDjen:args=>require('./lib/djen-monitor').syncDjen(args),
-  alertsTick:()=>djenAlerts.tick(),
+  alertsTick:x=>AVISO_UNICO?_urgentesDepoisDoAviso(x):djenAlerts.tick(),...(AVISO_UNICO?{devida:Horarios.devida,calado:true}:{}),
   sugerir:()=>require('./lib/djen-monitor').proporPendentes(sbReq,{iaDesde:new Date(Date.now()-10*864e5).toISOString().slice(0,10),aiAnalyze:aiAvailable()?input=>_analisarPrazoDjen(input):null,calendarioVerificado:false}),
   notify:text=>avisarTitular(text).catch(()=>false),
   clientOptions:{base:process.env.DJEN_BASE,gatewayKey:process.env.DJEN_GATEWAY_KEY},
@@ -968,43 +987,71 @@ const diarioNomeAntigo=(A=>A.createDiarioAntigo({records:recordStore,sbReq,proce
   clientOptions:{base:process.env.DJEN_BASE,gatewayKey:process.env.DJEN_GATEWAY_KEY},log:msg=>console.warn(msg)}))(require('./lib/diario-antigo'));
 // Diário pelo número do processo, para o que não sai com a nossa OAB. Também só com pedido (lib/diario-por-numero.js).
 const diarioPorNumero=require('./lib/diario-por-numero').createDiarioPorNumero({records:recordStore,sbReq,processStore,guardar:diarioAntigo.guardar,
-  avisar:async(text,ids)=>{const foi=await avisarTitular(text);if(foi===true)await require('./lib/avisos-publicacao').anotar(recordStore,ids).catch(()=>{});return foi},
+  ...(AVISO_UNICO?{voltaNova:Horarios.voltaNova}:{}),
+  avisar:async(text,ids)=>{if(AVISO_UNICO)return avisoDoDia.juntar(text,ids);const foi=await avisarTitular(text);if(foi===true)await require('./lib/avisos-publicacao').anotar(recordStore,ids).catch(()=>{});return foi},
   oabs:()=>{try{return require('./lib/djen-monitor').parseOabs()}catch{return[]}},
   clientOptions:{base:process.env.DJEN_BASE,gatewayKey:process.env.DJEN_GATEWAY_KEY},log:msg=>console.warn(msg)});
 // Perícia e audiência: lembrete ao escritório sete dias antes, na véspera e no dia (LEX_LEMBRETE_COMPROMISSOS=0 desliga).
-const lembreteCompromissos=require('./lib/lembrete-compromissos').createLembreteCompromissos({records:recordStore,sbReq,processStore,notify:text=>avisarTitular(text),log:msg=>console.warn(msg)});
+const lembreteCompromissos=require('./lib/lembrete-compromissos').createLembreteCompromissos({records:recordStore,sbReq,processStore,notify:_falaNoAviso('compromissos',text=>avisarTitular(text)),...(AVISO_UNICO?{ate:22}:{}),log:msg=>console.warn(msg)});
 // Aviso de publicações com o botão para decidir uma por uma (Telegram); no WhatsApp, só o texto.
 const _ctxTitular=()=>({canal:'telegram',chatId:String(CHAT_ID),threadId:null,numero:null,perfil:'admin',tipoChat:'private'});
-async function avisarPublicacoes(text,ids=[]){
+async function avisarPublicacoes(text,ids=[],{agora=false,quais=null}={}){
+  if(AVISO_UNICO&&!agora)return avisoDoDia.juntar(text,ids);
   let ok=false;
-  if(CHAT_ID) ok=(await mesaTelegram.publicacoes.avisar(_ctxTitular(),text,{todas:ids,ultima:true,resumo:true},t=>envTelegram(t,null,CHAT_ID)).catch(()=>false))===true;
+  if(CHAT_ID) ok=(await mesaTelegram.publicacoes.avisar(_ctxTitular(),text,{todas:ids,ultima:true,resumo:true,...(quais||{})},t=>envTelegram(t,null,CHAT_ID,{agora:true})).catch(()=>false))===true;
   if(process.env.LEX_OPERATOR_WHATSAPP) ok=(await envWhatsApp(text,process.env.LEX_OPERATOR_WHATSAPP).catch(()=>false))||ok;
   return ok;
 }
 // Prazo estimado que ninguém confirmou: lembrete 5 e 2 dias antes, na véspera e no dia (LEX_LEMBRETE_ESTIMADOS=0 desliga).
 // Em sigilo ou sem texto: um aviso só dela, com botões, até 10 por dia (LEX_AVISOS_SIGILO=0 desliga).
-const avisosSigilo=require('./lib/avisos-sigilo').createAvisosSigilo({records:recordStore,sbReq,processStore,mostrar:async id=>CHAT_ID?mesaTelegram.publicacoes.mostrar(_ctxTitular(),{fila:[id]}):false,log:msg=>console.warn(msg)});
-const lembreteEstimados=require('./lib/lembrete-estimados').createLembreteEstimados({records:recordStore,sbReq,processStore,avisar:avisarPublicacoes,log:msg=>console.warn(msg)});
+const avisosSigilo=require('./lib/avisos-sigilo').createAvisosSigilo({records:recordStore,sbReq,processStore,...(AVISO_UNICO?{avisar:_falaNoAviso('sigilo')}:{}),mostrar:async id=>CHAT_ID?mesaTelegram.publicacoes.mostrar(_ctxTitular(),{fila:[id]}):false,log:msg=>console.warn(msg)});
+const lembreteEstimados=require('./lib/lembrete-estimados').createLembreteEstimados({records:recordStore,sbReq,processStore,avisar:_falaNoAviso('prazos',avisarPublicacoes),...(AVISO_UNICO?{ate:22,sigiloAvisa:process.env.LEX_AVISOS_SIGILO!=='0'}:{}),log:msg=>console.warn(msg)});
 // O que sai no Diário com data de dias atrás: relê 30 dias por dia e 90 aos domingos (LEX_RELEITURA=0 desliga).
-const releituraDiario=require('./lib/releitura-diario').createReleitura({records:recordStore,sbReq,processStore,guardar:diarioAntigo.guardar,avisar:avisarPublicacoes,avisarNovas:()=>djenAlerts.tick(),
+const releituraDiario=require('./lib/releitura-diario').createReleitura({records:recordStore,sbReq,processStore,guardar:diarioAntigo.guardar,avisar:avisarPublicacoes,avisarNovas:()=>AVISO_UNICO?null:djenAlerts.tick(),...(AVISO_UNICO?{devida:Horarios.devida,horaInicio:6}:{}),
   oabs:()=>{try{return require('./lib/djen-monitor').parseOabs()}catch{return[]}},nomes:()=>{const M=require('./lib/djen-monitor');return M.nomesDasOabs(sbReq,M.parseOabs())},
   clientOptions:{base:process.env.DJEN_BASE,gatewayKey:process.env.DJEN_GATEWAY_KEY},log:msg=>console.log(msg)});
 // Cada ficha no setor dela, por regra (lib/setores-auto.js). Só roda depois de ligado no banco.
 const setoresAuto=require('./lib/setores-auto').createSetoresAuto({records:recordStore,sbReq,processStore,log:msg=>console.log(msg)});
 // Vigia do PJe (MNI): lista expedientes pendentes, nunca abre teor sozinho.
-// Aviso imediato ao titular pelos canais (Telegram + WhatsApp do operador). É a iniciativa do LEX:
-// intimação nova, minuta pronta, tarefa travada — ele fala na hora, não espera o resumo do dia.
-async function avisarTitular(text){
+// Aviso ao titular (Telegram + WhatsApp do operador). O que parte do LEX espera o aviso do dia, às 9h (lib/aviso-do-dia.js);
+// {agora:true} é só para o que não pode esperar: resposta, tarefa pedida, perícia ou prazo de hoje ou amanhã que chegou depois do aviso.
+async function avisarTitular(text,{agora=false}={}){
+  if(AVISO_UNICO&&!agora&&!_emConversa.getStore())return avisoDoDia.juntar(text);
   let ok=false;
-  if(CHAT_ID) ok=(await envTelegram(text,null,CHAT_ID).catch(()=>false))||ok;
+  if(CHAT_ID) ok=(await envTelegram(text,null,CHAT_ID,{agora:true}).catch(()=>false))||ok;
   if(process.env.LEX_OPERATOR_WHATSAPP) ok=(await envWhatsApp(text,process.env.LEX_OPERATOR_WHATSAPP).catch(()=>false))||ok;
   return ok;
 }
 // Cada canal configurado tem o seu controle de entrega: falha num não se perde no outro.
+// Tudo o que o LEX diz por conta própria, junto, às 9h: perícia e audiência, prazo chegando, publicação nova, sigilosa, resumo.
+const _resumoNoAviso=new NotificationDigest(recordStore,async texto=>({ok:(await avisoDoDia.notificar('resumo',texto))===true}));
+const avisoDoDia=require('./lib/aviso-do-dia').createAvisoDoDia({records:recordStore,log:msg=>console.warn(msg),
+  enviar:(texto,quais)=>avisarPublicacoes(texto,quais.todas,{agora:true,quais}),
+  pronto:async()=>{const s=await _leituraDoDiario();return s.semOab||s.hoje},
+  cabecalho:async({now,vazio})=>{
+    const d=Horarios.dia(now),s=await _leituraDoDiario().catch(()=>null);
+    return'Aviso do dia, '+d.slice(8,10)+'/'+d.slice(5,7)+'. '+(!s?'O banco do LEX está fora do ar e não sei dizer se o Diário de hoje foi lido. Confira em comunica.pje.jus.br, pela OAB.':s.semOab?'Nenhuma OAB ligada: o Diário não está sendo lido.'
+      :s.hoje?'Diário lido hoje às '+s.quando+'.':'ATENÇÃO: não consegui ler o Diário de hoje por completo'+(s.quando?' (a última leitura completa foi em '+s.quando+')':'')+'. Confira as intimações em comunica.pje.jus.br, pela OAB. Continuo tentando.')+(vazio?' Nenhuma novidade.':'');
+  },
+  fontes:[
+    ...(process.env.LEX_LEMBRETE_COMPROMISSOS!=='0'?[{nome:'compromissos',rodar:()=>lembreteCompromissos.tick()}]:[]),
+    ...(process.env.LEX_LEMBRETE_ESTIMADOS!=='0'?[{nome:'prazos',rodar:()=>lembreteEstimados.tick()}]:[]),
+    {nome:'novas',rodar:()=>djenAlerts.tick()},
+    ...(process.env.LEX_AVISOS_SIGILO!=='0'?[{nome:'sigilo',rodar:()=>avisosSigilo.tick()}]:[]),
+    {nome:'resumo',rodar:()=>_resumoNoAviso.flush(CHAT_ID,processos,{force:true})},
+    {nome:'bomdia',rodar:()=>process.env.LEX_BOM_DIA!=='0'?morningBrief.tick():null},
+    {nome:'painel',rodar:()=>process.env.LEX_PAINEL_SEMANAL!=='0'?painelSemanal.tick():null}
+  ]});
+async function _leituraDoDiario(){
+  const oabs=(lexOab.get()||[]).filter(o=>o?.oab&&o?.uf);if(!oabs.length)return{semOab:true};
+  const em=await require('./lib/djen-vigia').ultimaLeituraCompleta(sbReq,oabs);if(!em)return{hoje:false};
+  const f=o=>new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',hourCycle:'h23',hour:'2-digit',minute:'2-digit',...o}).format(new Date(em)).replace(',',''),hoje=Horarios.dia(em)===Horarios.dia(new Date());
+  return{hoje,quando:f(hoje?{}:{day:'2-digit',month:'2-digit'})};
+}
 const djenAlerts=require('./lib/djen-alerts').createDjenAlerts({sbReq,records:recordStore,processStore,log:msg=>console.warn(msg),
   canais:()=>({
-    ...(CHAT_ID?{telegram:(text,quais)=>mesaTelegram.publicacoes.avisar(_ctxTitular(),text,quais,t=>envTelegram(t,null,CHAT_ID))}:{}),
-    ...(process.env.LEX_OPERATOR_WHATSAPP?{whatsapp:text=>envWhatsApp(text,process.env.LEX_OPERATOR_WHATSAPP)}:{})
+    ...(CHAT_ID?{telegram:_falaNoAviso('novas',(text,quais)=>mesaTelegram.publicacoes.avisar(_ctxTitular(),text,quais,t=>envTelegram(t,null,CHAT_ID)))}:{}),
+    ...(process.env.LEX_OPERATOR_WHATSAPP&&!(AVISO_UNICO&&CHAT_ID)?{whatsapp:text=>envWhatsApp(text,process.env.LEX_OPERATOR_WHATSAPP)}:{})
   })});
 const billingRoutes=require('./lib/billing-routes').createBillingRoutes({records:recordStore,authenticate:r=>validarToken(getToken(r)),headers:{},body:lerBody,log:m=>console.warn('[Cobrança]',m)});
 const pjeMonitor = createPjeMonitor({
@@ -1017,11 +1064,11 @@ const pjeMonitor = createPjeMonitor({
 async function _entregarTarefa(notice,result){
   let ok=false;
   if(CHAT_ID&&result?.id&&typeof mesaTelegram!=='undefined')ok=await mesaTelegram.entregar({canal:'telegram',chatId:String(CHAT_ID),perfil:'admin'},result).catch(e=>{console.warn('[Mesa] entrega: '+(e?.message||e));return false});
-  if(!ok)return avisarTitular(notice);
+  if(!ok)return avisarTitular(notice,{agora:true});
   if(process.env.LEX_OPERATOR_WHATSAPP)await envWhatsApp(notice,process.env.LEX_OPERATOR_WHATSAPP).catch(()=>false);
   return true;
 }
-const telegramPoller = createTelegramPoller({token:TK,requestJson,adapter:adapterTelegram,records:recordStore,notify:text=>avisarTitular(text),takeoverWebhook:process.env.TELEGRAM_POLLING_TAKEOVER==='1'});
+const telegramPoller = createTelegramPoller({token:TK,requestJson,adapter:msg=>_emConversa.run(true,()=>adapterTelegram(msg)),records:recordStore,notify:text=>avisarTitular(text,{agora:true}),takeoverWebhook:process.env.TELEGRAM_POLLING_TAKEOVER==='1'});
 let officeProfile={...ESCRITORIO};
 // Citações conferidas na base aberta do STJ, sem IA e sem custo. LEX_CONFERIR_FONTE=0 desliga.
 const leitorSTJ=require('./lib/stj-dados-abertos').criarLeitorSTJ();
@@ -1762,10 +1809,13 @@ const _avisoWhatsApp = require('./lib/config-persistida').criarAvisoComIntervalo
 function _motivoWhatsApp(motivo, detalhe) {
   _avisoWhatsApp(motivo, '[WhatsApp] não enviado — '+motivo+(detalhe ? ': '+String(detalhe).slice(0,200) : ''));
 }
+// WhatsApp fora do ar: descansa 12 horas antes de tentar de novo. Cada tentativa acorda o serviço dele, que gasta as mesmas
+// horas grátis do LEX. Com a pessoa na tela, tenta sempre.
 async function envWhatsApp(texto, numero, {podeEnviar} = {}) {
+  if(Date.now()<(envWhatsApp.descansa||0)&&typeof _emConversa!=='undefined'&&!_emConversa.getStore()) { _motivoWhatsApp('descansando', 'sem conexão na última tentativa'); return false; }
   if(!EVO_URL || !EVO_KEY || !EVO_INST || !numero) { _motivoWhatsApp('nao_configurado', !numero ? 'sem número de destino' : 'faltam EVOLUTION_URL/EVOLUTION_KEY/EVOLUTION_INSTANCE'); return false; }
   try {
-    if(LEX_WHATSAPP_NUMBER && !await _inicializarConexaoWhatsApp()) { _motivoWhatsApp('conexao_fechada', 'estado '+((typeof _estadoWhatsApp!=='undefined'&&_estadoWhatsApp?.estado)||'desconhecido')+((typeof _configRuntime!=='undefined'&&_configRuntime?.whatsapp?.ativo) ? '' : '; canal desativado na configuração')); return false; }
+    if(LEX_WHATSAPP_NUMBER && !await _inicializarConexaoWhatsApp()) { envWhatsApp.descansa=Date.now()+12*3600e3; _motivoWhatsApp('conexao_fechada', 'estado '+((typeof _estadoWhatsApp!=='undefined'&&_estadoWhatsApp?.estado)||'desconhecido')+((typeof _configRuntime!=='undefined'&&_configRuntime?.whatsapp?.ativo) ? '' : '; canal desativado na configuração')); return false; }
     if(typeof podeEnviar === 'function' && !(await podeEnviar())) { _motivoWhatsApp('envio_cancelado', 'o contato pediu para parar ou a mensagem perdeu a validade'); return false; }
     const r = await requestJson(evolutionEndpoint(EVO_URL, 'message/sendText/'+encodeURIComponent(EVO_INST)), {
       method:'POST', data:{number:numero, text:String(texto).substring(0,4000)}, headers:{apikey:EVO_KEY}
@@ -11129,6 +11179,8 @@ Objetivos:
 const server = http.createServer(async (req, res) => {
   const url = req.url.split('?')[0];
   const CORS = corsHeaders(req);
+  // Quem está com o LEX aberto recebe na hora o que pediu; o resto espera o aviso do dia.
+  if(typeof _emConversa!=='undefined'&&url.startsWith('/api/')&&validarToken(getToken(req))) _emConversa.enterWith(true);
   if(req.method==='OPTIONS') { res.writeHead(204, corsHeaders(req)); res.end(); return; }
   if(url==='/api/conector/parear' && req.method==='POST') {
     if(validarToken(getToken(req))!=='admin'){res.writeHead(403,CORS);res.end(JSON.stringify({error:'Acesso de administrador necessário'}));return;}
@@ -13762,6 +13814,8 @@ async function _salvarMensagemChat(plataforma, direcao, chatId, mensagem, proces
 // Wrapper para envTelegram com persistência
 const _envTelegramOriginal = envTelegram;
 envTelegram = async function(texto, tId, chatId, opts) {
+  // O que o LEX manda ao titular por conta própria espera o aviso do dia. Resposta, mesa de perguntas e {agora:true} saem já.
+  if(typeof AVISO_UNICO!=='undefined'&&AVISO_UNICO&&CHAT_ID&&String(chatId||CHAT_ID)===String(CHAT_ID)&&!opts?.agora&&!opts?.daMesa&&!_emConversa.getStore()){const ok=await avisoDoDia.juntar(texto);return opts?.detalhe===true?{ok}:ok;}
   const resultado = await _envTelegramOriginal(texto, tId, chatId, opts);
   const enviado = resultado === true || resultado?.ok === true;
   try {
@@ -13782,7 +13836,7 @@ async function _flushNotificacoes() {
       await notificationDigest.enqueue(item.msg,item.chatId||CHAT_ID,item.opts);
       global._filaNotificacoes.shift();
     }
-    await notificationDigest.flush(CHAT_ID,processos);
+    if(typeof AVISO_UNICO==='undefined'||!AVISO_UNICO)await notificationDigest.flush(CHAT_ID,processos);
     const secId=_getSecretariaChatId();if(secId) await notificationDigest.flush(secId,[]);
   }catch(e){console.warn('[Resumo] Falha; confira a central:',e.message);}
   finally{_flushNotificacoesEmCurso=false;}
@@ -13866,6 +13920,7 @@ const HORA_LIMITE = 18;
 // madrugada) e o dia ficava marcado como usado, então às 8h não saía nada.
 async function enviarAlertas({novos=true}={}) {
   const agora=new Date();
+  if(typeof AVISO_UNICO!=='undefined'&&AVISO_UNICO) return {enviado:false,no_aviso_do_dia:true};
   if(!dentroJanelaManha(agora)) return {enviado:false,fora_da_janela:true};
   const result=await notificationDigest.flush(CHAT_ID,processos,{now:agora,novos});
   if(result.incerto) throw new Error('Envio não confirmado. Confira o canal antes de reenviar.');
@@ -14140,11 +14195,20 @@ console.log('[LEX] Motor Proativo agendado — verificação a cada 6h, 7h-22h (
 deadlineScheduler.start();
 djenVigia.start();
 diarioAntigo.start();diarioNomeAntigo.start();diarioPorNumero.start();
+// Vigia do banco: avisa perto do limite e quando ele para. Parado, o Diário é lido direto e a lista vai ao titular.
+const diarioSemBanco=require('./lib/diario-sem-banco').createDiarioSemBanco({oabs:()=>lexOab.get(),conhecidas:()=>sbRaw.publicacoes?.conhecidas()||null,notify:text=>avisarTitular(text),...(AVISO_UNICO?{devida:Horarios.devida}:{}),
+  clientOptions:{base:process.env.DJEN_BASE,gatewayKey:process.env.DJEN_GATEWAY_KEY},log:msg=>console.warn(msg)});
+if(!LEX_ENSAIO)economiaBanco.createVigia({records:recordStore,notify:text=>avisarTitular(text),semBanco:x=>diarioSemBanco.ler(x),aoVoltar:async()=>{
+  // Ligou com o banco fora: a carteira ficou vazia na memória. Ele voltou, ela é lida de novo; e o Diário é lido já.
+  if(!processosVersao)await _carregarDoBanco();
+  djenVigia.rodada().catch(e=>console.warn('[Diário] leitura ao voltar: '+e.message));
+}}).start();
 if(process.env.LEX_SETORES_AUTO!=='0') setoresAuto.start();
-if(process.env.LEX_LEMBRETE_COMPROMISSOS!=='0') lembreteCompromissos.start();
-if(process.env.LEX_LEMBRETE_ESTIMADOS!=='0') lembreteEstimados.start();
+if(AVISO_UNICO) avisoDoDia.start();
+if(!AVISO_UNICO&&process.env.LEX_LEMBRETE_COMPROMISSOS!=='0') lembreteCompromissos.start();
+if(!AVISO_UNICO&&process.env.LEX_LEMBRETE_ESTIMADOS!=='0') lembreteEstimados.start();
 if(process.env.LEX_RELEITURA!=='0') releituraDiario.start();
-if(process.env.LEX_AVISOS_SIGILO!=='0') avisosSigilo.start();
+if(!AVISO_UNICO&&process.env.LEX_AVISOS_SIGILO!=='0') avisosSigilo.start();
 // Uma vez só: publicações dos últimos 60 dias guardadas caladas que ainda podem ter prazo. Voltam à lista já; o aviso sai das 8h às 22h, como o do Diário.
 const _resgate=setInterval(async()=>{
   const h=Number(require('./lib/deadline-scheduler').brasiliaParts(new Date()).hour);const fora=h<8||h>22;
@@ -14170,21 +14234,21 @@ const morningBrief=createMorningBrief({
   hour:Number(process.env.LEX_BOM_DIA_HORA)||7,
   compose:now=>dailyBriefText({records:recordStore,engine:taskEngine,processStore,pje:pjeMonitor},{
     now,workQueue:()=>executeNaturalOfficeCommand({records:recordStore,engine:taskEngine,processStore,log:()=>{}},{text:'veja o que precisa de mim',profile:'admin'})
-  }).then(text=>'☀️ Bom dia! '+text),
-  deliver:entregarAoTitularComReserva,
+  }).then(text=>(AVISO_UNICO?'':'☀️ Bom dia! ')+text),
+  deliver:_falaNoAviso('bomdia',entregarAoTitularComReserva),...(AVISO_UNICO?{lastHour:23}:{}),
   log:msg=>console.warn(msg)
 });
-if(_titularTemCanal() && process.env.LEX_BOM_DIA!=='0') morningBrief.start();
+if(!AVISO_UNICO && _titularTemCanal() && process.env.LEX_BOM_DIA!=='0') morningBrief.start();
 // Painel do escritório toda segunda-feira, 8h, no WhatsApp do titular (LEX_PAINEL_SEMANAL=0 desliga):
 // produção, êxito, prazos, honorários e o que pede ação — o mesmo painel que ele pede na conversa.
 const painelSemanal=createMorningBrief({
   records:recordStore,key:'lex_painel_semanal',weekdays:[1],hour:Number(process.env.LEX_PAINEL_SEMANAL_HORA)||8,
   compose:now=>require('./lib/office-queries').executeOfficeQuery({records:recordStore,engine:taskEngine,processStore,log:()=>{}},{action:'office_panel'},{now,profile:'admin'})
-    .then(r=>'📅 Painel da semana\n\n'+String(r?.message||'')),
-  deliver:entregarAoTitularComReserva,
+    .then(r=>(AVISO_UNICO?'':'📅 ')+'Painel da semana\n\n'+String(r?.message||'')),
+  deliver:_falaNoAviso('painel',entregarAoTitularComReserva),...(AVISO_UNICO?{lastHour:23}:{}),
   log:msg=>console.warn(msg)
 });
-if(_titularTemCanal() && process.env.LEX_PAINEL_SEMANAL!=='0') painelSemanal.start();
+if(!AVISO_UNICO && _titularTemCanal() && process.env.LEX_PAINEL_SEMANAL!=='0') painelSemanal.start();
 // Acesso ao tribunal ligado pelo próprio advogado na tela: só lê a lista de intimações, de 2 em 2 horas.
 const acessoTribunal=require('./lib/acesso-tribunal').configurar({records:recordStore,processStore,notify:avisarTitular,log:m=>console.warn(m)});
 if(!LEX_ENSAIO){acessoTribunal.start();copiaCarteira.start()}
@@ -14849,6 +14913,16 @@ function _formatarHorasMinutos(mins) {
   return h+'h '+m+'min';
 }
 
+// Perfil do escritório e carteira, na partida e quando o banco volta depois de uma partida sem ele.
+async function _carregarDoBanco() {
+  const profile=(await recordStore.read('lex_office'))?.value;
+  if(profile){officeProfile=profile;ESCRITORIO={...ESCRITORIO,...profile};officeIdentity.setOfficeProfile(ESCRITORIO);}
+  const state=await processStore.read();
+  processos.splice(0,processos.length,...state.processes);processosVersao=state.version;processosBaseJson=JSON.stringify(state.processes);
+  processosUltimoAparelho=state.device||'banco';
+  console.log('Boot: '+processos.length+' processos; versão '+processosVersao);
+}
+
 async function bootInicio() {
   if(!process.env.AUTH_SECRET) {
     try {
@@ -14857,14 +14931,7 @@ async function bootInicio() {
       console.log('[LEX] Segredo das sessões '+(r.origem==='criado'?'criado e guardado no banco':'lido do banco')+': os logins não caem mais quando o servidor reinicia.');
     } catch(e) { _avisarSegredoTemporarioLex(e.message); }
   }
-  try {
-    const profile=(await recordStore.read('lex_office'))?.value;
-    if(profile){officeProfile=profile;ESCRITORIO={...ESCRITORIO,...profile};officeIdentity.setOfficeProfile(ESCRITORIO);}
-    const state=await processStore.read();
-    processos.splice(0,processos.length,...state.processes);processosVersao=state.version;processosBaseJson=JSON.stringify(state.processes);
-    processosUltimoAparelho=state.device||'banco';
-    console.log('Boot: '+processos.length+' processos; versão '+processosVersao);
-  } catch(e) { console.error('Banco indisponível; sincronização bloqueada até recuperação.'); }
+  try { await _carregarDoBanco(); } catch(e) { console.error('Banco indisponível; sincronização bloqueada até recuperação.'); }
 
   if(LEX_ENSAIO) {
     // Cópia de teste: confere Telegram (sem ler mensagens) e grava o batimento a cada 4 min. No Railway
@@ -14896,7 +14963,7 @@ async function bootInicio() {
   // Plano gratuito do Render: o serviço dorme após ~15 min sem visita. A rotina do GitHub
   // atrasa (rodou a cada 2–5 h), então o próprio LEX visita o endereço público a cada 10 min
   // enquanto está acordado e não chega a dormir. Desligar: LEX_MANTER_ACORDADO=0.
-  const keepAwake=require('./lib/keep-awake').createKeepAwake({url:require('./lib/hospedagem').enderecoPublico(),desligado:process.env.LEX_MANTER_ACORDADO==='0',log:msg=>console.warn(msg)});
+  const keepAwake=require('./lib/keep-awake').createKeepAwake({url:require('./lib/hospedagem').enderecoPublico(),desligado:process.env.LEX_MANTER_ACORDADO==='0',pausa:()=>process.env.LEX_PAUSA_NOITE!=='0'&&Horarios.naPausa(new Date()),log:msg=>console.warn(msg)});
   keepAwake.start();
   creditGuard.start();
   if(keepAwake.ativo)console.log('[LEX] Manter acordado: visita ao próprio /health a cada 10 min.');

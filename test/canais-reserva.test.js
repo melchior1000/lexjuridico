@@ -16,7 +16,7 @@ function bloco(nome){
 
 test('bom dia e painel semanal usam o WhatsApp com reserva no Telegram',()=>{
   for(const nome of ['morningBrief','painelSemanal']){
-    assert.match(bloco(nome),/deliver:entregarAoTitularComReserva/,nome);
+    assert.match(bloco(nome),/deliver:_falaNoAviso\('(bomdia|painel)',entregarAoTitularComReserva\)/,nome+': no aviso do dia; com ele desligado, a reserva');
   }
   const f=src.slice(src.indexOf('async function entregarAoTitularComReserva'),src.indexOf('const _titularTemCanal'));
   assert.match(f,/envWhatsApp\(text,process\.env\.LEX_OPERATOR_WHATSAPP\)/);
@@ -25,8 +25,8 @@ test('bom dia e painel semanal usam o WhatsApp com reserva no Telegram',()=>{
 });
 
 test('bom dia liga com só o Telegram configurado',()=>{
-  assert.match(src,/if\(_titularTemCanal\(\) && process\.env\.LEX_BOM_DIA!=='0'\) morningBrief\.start\(\);/);
-  assert.match(src,/if\(_titularTemCanal\(\) && process\.env\.LEX_PAINEL_SEMANAL!=='0'\) painelSemanal\.start\(\);/);
+  assert.match(src,/if\(!AVISO_UNICO && _titularTemCanal\(\) && process\.env\.LEX_BOM_DIA!=='0'\) morningBrief\.start\(\);/);
+  assert.match(src,/if\(!AVISO_UNICO && _titularTemCanal\(\) && process\.env\.LEX_PAINEL_SEMANAL!=='0'\) painelSemanal\.start\(\);/);
 });
 
 test('falha de envio no Telegram deixa o motivo no registro, sem o token',()=>{

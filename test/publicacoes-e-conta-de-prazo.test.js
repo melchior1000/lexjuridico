@@ -20,8 +20,9 @@ test('últimos 30 dias: traz também a que já tem prazo confirmado e a cancelad
 
 test('leitura do Diário: diz quando foi, por OAB; sem OAB ou com banco fora não finge que leu',async()=>{
   const hoje=await T.lerLeitura(deps([],{last_success_at:'2026-10-13T09:00:00Z'}),{now:NOW});
-  // NOW é 10h em Brasília: leu às 6h e não leu mais. Isso não é "lido hoje e pronto".
-  assert.deepEqual(hoje.oabs,[{oab:'123456/MG',ultima:'2026-10-13T09:00:00Z',lida_hoje:true,parada:true}]);
+  // Duas leituras por dia, às 6h e às 15h. NOW é 10h em Brasília: a das 6h basta. Às 18h, sem a das 15h, a leitura parou.
+  assert.deepEqual(hoje.oabs,[{oab:'123456/MG',ultima:'2026-10-13T09:00:00Z',lida_hoje:true}]);
+  assert.equal((await T.lerLeitura(deps([],{last_success_at:'2026-10-13T09:00:00Z'}),{now:new Date('2026-10-13T21:00:00Z')})).oabs[0].parada,true);
   assert.equal((await T.lerLeitura(deps([],{last_success_at:new Date(NOW.getTime()-2*3600e3).toISOString()}),{now:NOW})).oabs[0].parada,undefined);
   assert.equal((await T.lerLeitura(deps([],{last_success_at:'2026-10-12T09:00:00Z'}),{now:NOW})).oabs[0].lida_hoje,false);
   assert.equal((await T.lerLeitura(deps([],null),{now:NOW})).oabs[0].ultima,null);
