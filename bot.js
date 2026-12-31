@@ -801,9 +801,14 @@ const _PJE_INTERVALO_PADRAO_HORAS = 6;
 // ════════════════════════════════════════════════════════════════════════════
 // SUPABASE — REST helpers (com tratamento real de erro, não silencioso)
 // ════════════════════════════════════════════════════════════════════════════
+// Franquia grátis do banco: mede, para de insistir quando ele recusa e avisa (lib/economia-banco.js).
+const economiaBanco = require('./lib/economia-banco').createEconomiaBanco({diaDaConta:Number(process.env.LEX_BANCO_DIA_DA_CONTA)||2,
+  ...(Number(process.env.LEX_BANCO_FRANQUIA_GB)>0?{franquia:Number(process.env.LEX_BANCO_FRANQUIA_GB)*1e9}:{}),vivas:()=>sbRaw.publicacoes,log:m=>console.warn(m)});
 // Modo comercial: um processo = um escritório, banco com RLS. Não liga fora disso.
 require('./lib/tenant-guard').enforceTenantBoot();
-const sbRaw = require('./lib/modo-ensaio').protegerBanco(createSupabaseRequest({url: SB_URL, key: SB_KEY, https}));
+const sbRaw = require('./lib/modo-ensaio').protegerBanco(createSupabaseRequest({url: SB_URL, key: SB_KEY, https, economia:economiaBanco}));
+// Lista de publicações em memória, atualizada só pelo que mudou (lib/publicacoes-vivas.js). LEX_PUBLICACOES_MEMORIA=0 desliga.
+if(sbRaw.jsonFields&&process.env.LEX_PUBLICACOES_MEMORIA!=='0') sbRaw.publicacoes=require('./lib/publicacoes-vivas').createPublicacoesVivas(sbRaw);
 const processStore = new ProcessStore(sbRaw, {guardar:true,antesDeExcluir:(f,q)=>copiaCarteira.antesDeExcluir(f,q),onCommit:(rows,version,device)=>{
   processos.splice(0,processos.length,...rows);
   processosVersao=version;
@@ -814,6 +819,7 @@ const processStore = new ProcessStore(sbRaw, {guardar:true,antesDeExcluir:(f,q)=
 // Todos os caminhos de processos usam o mesmo repositório, incluindo agentes legados.
 const sbReq = (method,table,data,query,headers) => table==='processos'
   ? processStore.gateway(method,data,query||{}) : sbRaw(method,table,data,query,headers);
+sbReq.publicacoes = sbRaw.publicacoes;
 const recordStore = new RecordStore(sbRaw, process.env.CONFIG_TABLE || 'configuracoes');
 // Cópia diária do cadastro, conferida, com volta pela tela (lib/copia-carteira.js).
 const copiaCarteira = require('./lib/copia-carteira').createCopiaCarteira({records:recordStore,processStore,notify:text=>avisarTitular(text),log:msg=>console.log(msg)});
@@ -14140,6 +14146,14 @@ console.log('[LEX] Motor Proativo agendado — verificação a cada 6h, 7h-22h (
 deadlineScheduler.start();
 djenVigia.start();
 diarioAntigo.start();diarioNomeAntigo.start();diarioPorNumero.start();
+// Vigia do banco: avisa perto do limite e quando ele para. Parado, o Diário é lido direto e a lista vai ao titular.
+const diarioSemBanco=require('./lib/diario-sem-banco').createDiarioSemBanco({oabs:()=>lexOab.get(),conhecidas:()=>sbRaw.publicacoes?.conhecidas()||null,notify:text=>avisarTitular(text),
+  clientOptions:{base:process.env.DJEN_BASE,gatewayKey:process.env.DJEN_GATEWAY_KEY},log:msg=>console.warn(msg)});
+if(!LEX_ENSAIO)economiaBanco.createVigia({records:recordStore,notify:text=>avisarTitular(text),semBanco:x=>diarioSemBanco.ler(x),aoVoltar:async()=>{
+  // Ligou com o banco fora: a carteira ficou vazia na memória. Ele voltou, ela é lida de novo; e o Diário é lido já.
+  if(!processosVersao)await _carregarDoBanco();
+  djenVigia.rodada().catch(e=>console.warn('[Diário] leitura ao voltar: '+e.message));
+}}).start();
 if(process.env.LEX_SETORES_AUTO!=='0') setoresAuto.start();
 if(process.env.LEX_LEMBRETE_COMPROMISSOS!=='0') lembreteCompromissos.start();
 if(process.env.LEX_LEMBRETE_ESTIMADOS!=='0') lembreteEstimados.start();
@@ -14849,6 +14863,16 @@ function _formatarHorasMinutos(mins) {
   return h+'h '+m+'min';
 }
 
+// Perfil do escritório e carteira, na partida e quando o banco volta depois de uma partida sem ele.
+async function _carregarDoBanco() {
+  const profile=(await recordStore.read('lex_office'))?.value;
+  if(profile){officeProfile=profile;ESCRITORIO={...ESCRITORIO,...profile};officeIdentity.setOfficeProfile(ESCRITORIO);}
+  const state=await processStore.read();
+  processos.splice(0,processos.length,...state.processes);processosVersao=state.version;processosBaseJson=JSON.stringify(state.processes);
+  processosUltimoAparelho=state.device||'banco';
+  console.log('Boot: '+processos.length+' processos; versão '+processosVersao);
+}
+
 async function bootInicio() {
   if(!process.env.AUTH_SECRET) {
     try {
@@ -14857,14 +14881,7 @@ async function bootInicio() {
       console.log('[LEX] Segredo das sessões '+(r.origem==='criado'?'criado e guardado no banco':'lido do banco')+': os logins não caem mais quando o servidor reinicia.');
     } catch(e) { _avisarSegredoTemporarioLex(e.message); }
   }
-  try {
-    const profile=(await recordStore.read('lex_office'))?.value;
-    if(profile){officeProfile=profile;ESCRITORIO={...ESCRITORIO,...profile};officeIdentity.setOfficeProfile(ESCRITORIO);}
-    const state=await processStore.read();
-    processos.splice(0,processos.length,...state.processes);processosVersao=state.version;processosBaseJson=JSON.stringify(state.processes);
-    processosUltimoAparelho=state.device||'banco';
-    console.log('Boot: '+processos.length+' processos; versão '+processosVersao);
-  } catch(e) { console.error('Banco indisponível; sincronização bloqueada até recuperação.'); }
+  try { await _carregarDoBanco(); } catch(e) { console.error('Banco indisponível; sincronização bloqueada até recuperação.'); }
 
   if(LEX_ENSAIO) {
     // Cópia de teste: confere Telegram (sem ler mensagens) e grava o batimento a cada 4 min. No Railway
