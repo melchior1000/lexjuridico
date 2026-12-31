@@ -201,7 +201,7 @@ test('intimação cancelada no Diário depois de avisada: aviso único de CANCEL
 
 test('bot.js chama o aviso do DJEN depois da leitura diária, com controle por canal',()=>{
   const src=require('node:fs').readFileSync(require('node:path').join(__dirname,'..','bot.js'),'utf8');
-  assert.match(src,/createDjenAlerts\(\{[^]{0,300}canais:\(\)=>\(\{[^]{0,120}telegram:\(text,quais\)=>mesaTelegram\.publicacoes\.avisar\(_ctxTitular\(\),text,quais,t=>envTelegram\(t,null,CHAT_ID\)\)[^]{0,200}whatsapp:text=>envWhatsApp\(text,process\.env\.LEX_OPERATOR_WHATSAPP\)/);
+  assert.match(src,/createDjenAlerts\(\{[^]{0,300}canais:\(\)=>\(\{[^]{0,120}telegram:_falaNoAviso\('novas',\(text,quais\)=>mesaTelegram\.publicacoes\.avisar\(_ctxTitular\(\),text,quais,t=>envTelegram\(t,null,CHAT_ID\)\)\)[^]{0,200}whatsapp:text=>envWhatsApp\(text,process\.env\.LEX_OPERATOR_WHATSAPP\)/);
   assert.match(src,/runDailyOfficeJobs\([^]{0,900}djenAlerts\.tick\(\)/);
 });
 
