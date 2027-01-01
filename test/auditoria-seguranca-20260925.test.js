@@ -122,7 +122,7 @@ test('sem AUTH_SECRET em produção o boot avisa em vermelho apontando lex.env.e
   const ini=source.indexOf('let AUTH_SECRET = ');
   const fim=source.indexOf('const AUTH_IDLE_MS',ini);
   const trecho=source.slice(ini,fim)+'\nthis.aviso=_avisarSegredoTemporarioLex;';
-  const run=env=>{const erros=[];const ctx={process:{env},CRYPTO:crypto,console:{error:m=>erros.push(m),warn(){},log(){}}};vm.runInNewContext(trecho,ctx);ctx.aviso('teste');return erros;};
+  const run=env=>{const erros=[];const ctx={process:{env},setInterval:()=>({}),CRYPTO:crypto,console:{error:m=>erros.push(m),warn(){},log(){}}};vm.runInNewContext(trecho,ctx);ctx.aviso('teste');return erros;};
   const e1=run({NODE_ENV:'production'});
   assert.equal(e1.length,1);assert.match(e1[0],/\x1b\[31m/);assert.match(e1[0],/AUTH_SECRET/);assert.match(e1[0],/lex\.env\.example/);
   assert.equal(run({RENDER:'true'}).length,1);

@@ -276,7 +276,7 @@ async function carteiraCheia(){
     const total=await p.js('Number(document.querySelector("[data-grupo=tempo] b").innerText)'),t1=Date.now();
     while(await p.js('document.querySelectorAll(".lex-fz").length')<total&&Date.now()-t1<20000){await p.js('document.querySelector("#lex-fz-lista [data-fz=mais]")?.scrollIntoView({block:"end"})');await p.espera(60)}
     nota(await p.js('document.querySelectorAll(".lex-fz").length')===total&&total>300,onde,'desce até o fim sem trocar de página',total+' cartões em '+(Date.now()-t1)+' ms');
-    await p.js('scrollTo(0,0)');const alvo=await p.js('lexFazerDados().then(d=>d.grupos.conferir[200].numero)');await p.por('#lex-fz-q',alvo);await p.ate('document.querySelectorAll(".lex-fz").length>=1&&document.querySelectorAll(".lex-fz").length<4',4000,'achar pelo número');nota(true,onde,'acha pelo número em qualquer grupo');
+    await p.js('scrollTo(0,0)');const alvo=await p.js('lexFazerDados().then(d=>{const g=Object.values(d.grupos).sort((x,y)=>y.length-x.length)[0];return g[Math.min(200,g.length-1)].numero})');await p.por('#lex-fz-q',alvo);await p.ate('document.querySelectorAll(".lex-fz").length>=1&&document.querySelectorAll(".lex-fz").length<4',4000,'achar pelo número');nota(true,onde,'acha pelo número em qualquer grupo');
     nota(!p.erros.length,onde,'sem erro na página',p.erros.slice(0,3).join(' // '));
   }catch(e){nota(false,onde,'carteira cheia',e.message)}
   await p.fechar();

@@ -125,7 +125,7 @@ test('boot lê o segredo do banco antes de tudo, sem escrever o segredo no regis
 test('o aviso vermelho só aparece em produção quando nem o banco serviu', () => {
   const ini = source.indexOf('let AUTH_SECRET = ');
   const trecho = source.slice(ini, source.indexOf('const AUTH_IDLE_MS', ini)) + '\nthis.aviso=_avisarSegredoTemporarioLex;';
-  const run = (env, motivo) => { const erros = []; const ctx = { process: { env }, CRYPTO: crypto, console: { error: m => erros.push(m) } }; vm.runInNewContext(trecho, ctx); ctx.aviso(motivo); return erros; };
+  const run = (env, motivo) => { const erros = []; const ctx = { process: { env }, setInterval: () => ({}), CRYPTO: crypto, console: { error: m => erros.push(m) } }; vm.runInNewContext(trecho, ctx); ctx.aviso(motivo); return erros; };
   const e = run({ RENDER: 'true' }, 'banco fora');
   assert.equal(e.length, 1); assert.match(e[0], /\x1b\[31m/); assert.match(e[0], /lex\.env\.example/);
   assert.equal(run({ RENDER: 'true', AUTH_SECRET: 'x'.repeat(64) }).length, 0);
