@@ -297,7 +297,25 @@ let AUTH_SECRET = process.env.AUTH_SECRET || CRYPTO.randomBytes(32).toString('he
 function _avisarSegredoTemporarioLex(motivo) {
   if(process.env.AUTH_SECRET || !(process.env.NODE_ENV === 'production' || process.env.RENDER || process.env.RAILWAY_ENVIRONMENT || process.env.RAILWAY_ENVIRONMENT_NAME)) return false;
   console.error('\x1b[31m[LEX][SEGURANÇA] AUTH_SECRET não definido e não foi possível usar o segredo guardado no banco'+(motivo?' ('+motivo+')':'')+': o segredo das sessões está sendo gerado a cada reinício e todos os logins caem quando o servidor reinicia. Defina AUTH_SECRET (mínimo 32 bytes aleatórios) nas variáveis de ambiente — veja config/lex.env.example.\x1b[0m');
+  _relerSegredoDepoisLex();
   return true;
+}
+// O banco falhou na partida: o segredo fica temporário só até ele voltar. Relê a cada 5 minutos e também antes de cada entrada,
+// para ninguém entrar com uma sessão que cairia logo depois.
+let _segredoTemporario = false;
+function _relerSegredoDepoisLex() {
+  _segredoTemporario = true;
+  const volta = setInterval(async () => { await _relerSegredoLex(); if(!_segredoTemporario) clearInterval(volta); }, 5 * 60 * 1000);
+  volta.unref?.();
+}
+async function _relerSegredoLex() {
+  if(!_segredoTemporario) return;
+  try {
+    const r = await require('./lib/segredo-sessao').carregarSegredoSessao({request: sbReq});
+    if(!_segredoTemporario) return;
+    AUTH_SECRET = r.segredo; _segredoTemporario = false;
+    console.log('[LEX] O banco voltou: segredo das sessões lido de novo.');
+  } catch(e) { if(e.databaseStatus === undefined) _segredoTemporario = false; /* valor estranho no banco: insistir não resolve */ }
 }
 const AUTH_IDLE_MS = 30 * 60 * 1000; // 30 min sem atividade invalida token (requisito do titular)
 
@@ -10057,14 +10075,16 @@ function _normEmailLex(e) { return String(e || '').trim().toLowerCase(); }
 async function _emailAdminLex() {
   const agora = Date.now();
   if(global._emailAdminCache && agora - global._emailAdminCache.em < 60000) return global._emailAdminCache.valor;
-  let valor = '';
+  let valor = '', leu = true;
   try {
     const r = await sbReq('GET','config',null,{chave:'eq.ADMIN_EMAIL', select:'valor'});
     const linhas = rowsFromResult(r, 'Ler e-mail do Administrador');
     valor = _normEmailLex(linhas[0] && linhas[0].valor);
-  } catch(e) { console.warn('[LEX] e-mail do Administrador:', e.message); }
+  } catch(e) { leu = false; valor = global._emailAdminCache?.valor || ''; console.warn('[LEX] e-mail do Administrador:', e.message); }
   if(!valor) valor = _normEmailLex(process.env.LEX_ADMIN_EMAIL);
-  global._emailAdminCache = { valor, em: agora };
+  // Não deu para ler e não há valor anterior: "não sei" não vira "não existe", senão o dono ouviria que a senha está errada.
+  global._emailAdminSemLeitura = !leu && !valor;
+  if(!global._emailAdminSemLeitura) global._emailAdminCache = { valor, em: agora };
   return valor;
 }
 async function _ehEmailAdminLex(email) { const a = await _emailAdminLex(); return !!a && _normEmailLex(email) === a; }
@@ -10316,7 +10336,9 @@ function _podeTentarEntrarLex(req) {
   const dito = env.RENDER && (h['x-vercel-id'] || h['x-vercel-forwarded-for']) ? String(h['x-vercel-forwarded-for'] || h['x-forwarded-for'] || '').split(',')[0].trim().slice(0, 45) : '';
   const chave = dito ? 'repasse:' + dito : ipClienteLex(req);
   const pode = _checkLoginRate(chave) && (!dito || _checkLoginRate('repasse', 30));
-  return { pode, acertou() {
+  // Banco fora do ar: a senha nem foi conferida, então a tentativa não conta.
+  const devolver = () => { for(const c of dito ? [chave, 'repasse'] : [chave]) { const t = global._loginAttempts?.get(c); if(t && t.count > 0) t.count--; } };
+  return { pode, devolver, acertou() {
     _loginCertoLex(chave);
     const total = dito && global._loginAttempts?.get('repasse'); if(total && total.count > 0) total.count--;
   } };
@@ -11241,8 +11263,9 @@ const server = http.createServer(async (req, res) => {
 
   // ── AUTH ──
   if(url==='/api/login' && req.method==='POST') {
+    let tentativa;
     try {
-      const tentativa = _podeTentarEntrarLex(req);
+      tentativa = _podeTentarEntrarLex(req);
       if(!tentativa.pode) {
         _loginRecusadoLex('muitas tentativas');
         res.writeHead(429, corsHeaders(req));
@@ -11250,6 +11273,7 @@ const server = http.createServer(async (req, res) => {
         return;
       }
       const b = await lerBody(req);
+      if(typeof _relerSegredoLex==='function') await _relerSegredoLex();
       // Conta individual (e-mail + senha).
       if(typeof b.email === 'string' && b.email.trim()) {
         const conta = typeof b.senha === 'string' ? await equipeLex.autenticar(b.email, b.senha) : null;
@@ -11266,6 +11290,7 @@ const server = http.createServer(async (req, res) => {
           res.end(JSON.stringify({ok:true, token:tokenAdm, perfil:'admin', ...PERMS.admin, ...(codigoAdm?{codigoRecuperacao:codigoAdm}:{})}));
           return;
         }
+        if(!conta && global._emailAdminSemLeitura) throw Object.assign(new Error('E-mail do administrador não lido'), {databaseStatus:0});
         if(!conta || !Object.hasOwn(PERMS, conta.papel)) { _loginRecusadoLex('e-mail sem conta ou senha da conta não confere'); res.writeHead(401,corsHeaders(req)); res.end(JSON.stringify({error:'E-mail ou senha incorretos'})); return; }
         tentativa.acertou();
         const tokenConta = gerarToken(conta.papel, conta.id);
@@ -11305,7 +11330,15 @@ const server = http.createServer(async (req, res) => {
       const codigoPerfil = b.perfil === 'admin' ? await _codigoSeFaltarLex({ chave:'perfil:admin', tipo:'perfil', perfil:'admin' }) : null;
       res.writeHead(200, corsHeaders(req));
       res.end(JSON.stringify({ok:true, token, perfil:b.perfil, ...PERMS[b.perfil], ...(codigoPerfil?{codigoRecuperacao:codigoPerfil}:{})}));
-    } catch(e) { res.writeHead(_statusErroLex(e),corsHeaders(req)); res.end(JSON.stringify({error:e.message})); }
+    } catch(e) {
+      if(e.databaseStatus !== undefined) {
+        tentativa?.devolver(); _loginRecusadoLex('banco fora do ar');
+        res.writeHead(503,corsHeaders(req));
+        res.end(JSON.stringify({error:'O banco de dados do LEX está fora do ar e não consigo conferir a sua senha. O erro não é seu: tente de novo mais tarde. Enquanto isso, confira as intimações em comunica.pje.jus.br, pela OAB.'}));
+        return;
+      }
+      res.writeHead(_statusErroLex(e),corsHeaders(req)); res.end(JSON.stringify({error:e.message}));
+    }
     return;
   }
   
@@ -14884,6 +14917,14 @@ async function bootInicio() {
     setInterval(()=>{bater().catch(()=>{})},4*60*1000).unref?.();
   }
 
+  // Ligado com o banco fora: o titular que escreve fica sabendo, no máximo uma vez a cada 6 horas. Cliente não recebe nada automático.
+  let _avisouSemBanco=0;
+  telegramPoller.semBanco(async mensagens=>{
+    if(!mensagens.some(m=>isTelegramOwner(m,CHAT_ID))||Date.now()-_avisouSemBanco<6*60*60*1000) return true;
+    const foi=await envTelegram('Recebi a sua mensagem, mas o banco de dados do LEX está fora do ar e não consigo atender agora. Ela fica guardada no Telegram por 24 horas: se o banco voltar antes, respondo sozinho. Passando disso, mande de novo. Confira as intimações em comunica.pje.jus.br, pela OAB.',null,CHAT_ID,{agora:true});
+    if(foi!==true) return false;
+    _avisouSemBanco=Date.now(); return true;
+  });
   await telegramPoller.start();
   // Vigia do Telegram: se a leitura parou (token recusado, webhook de outro programa, erro na
   // partida), tenta de novo a cada 10 min. Antes só religava num novo boot do servidor.
