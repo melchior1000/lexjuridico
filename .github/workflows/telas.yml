@@ -13,7 +13,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
       - name: Baixar a versão que está no ar, para comparar a entrada
         run: git fetch --depth=1 origin main && git worktree add /tmp/no-ar FETCH_HEAD
       - run: npm ci --ignore-scripts --omit=dev
